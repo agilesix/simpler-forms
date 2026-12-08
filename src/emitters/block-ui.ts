@@ -25,6 +25,23 @@ const answeredSchema = {
   },
 };
 
+/**
+ * Matches an unanswered source, including a missing one: Ajv fails every type for a missing
+ * value, so a rule without `failWhenUndefined` passes it to `not` every type.
+ */
+const unansweredSchema = {
+  anyOf: [
+    {
+      not: {
+        type: ["null", "boolean", "object", "array", "number", "string"],
+      },
+    },
+    { type: "null" },
+    { const: "" },
+    { type: "array", maxItems: 0 },
+  ],
+};
+
 const conditionSchema = (
   condition: AtomicCondition,
 ): Record<string, unknown> =>
@@ -38,7 +55,9 @@ const conditionSchema = (
           ? condition.requiresAnswer
             ? { allOf: [answeredSchema, { not: { const: condition.value } }] }
             : { not: { const: condition.value } }
-          : { const: condition.value };
+          : condition.orUnanswered
+            ? { anyOf: [unansweredSchema, { const: condition.value }] }
+            : { const: condition.value };
 
 /** A condition over the block root, used only for the bounded cross-field disjunction. */
 const rootConditionSchema = (

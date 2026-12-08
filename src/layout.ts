@@ -307,7 +307,14 @@ function resolve(
         entry,
       );
       if (!source) return undefined;
-      const values = app.args.slice(1).map((arg) => literal(arg.jsValue));
+      // Only @enabledWhenAny takes more than one value; @enabledWhen's third argument is options.
+      const any = app.definition!.name === "@enabledWhenAny";
+      const values = (any ? app.args.slice(1) : app.args.slice(1, 2)).map(
+        (arg) => literal(arg.jsValue),
+      );
+      const options = any
+        ? undefined
+        : (app.args[2]?.jsValue as { whileUnanswered?: boolean } | undefined);
       sourcesRead.push({ entry, source: source.path });
       predicates.push({ kind, source: key(source.path), values });
 
@@ -316,7 +323,7 @@ function resolve(
       const sourcePath = source.path.slice(ctx.scopeBase.length);
       const [value] = values;
       conditions.push(
-        app.definition!.name === "@enabledWhenAny"
+        any
           ? { operator: "in", sourcePath, sourceIsArray, values }
           : kind.negated
             ? {
@@ -328,7 +335,13 @@ function resolve(
                   ? { requiresAnswer: true }
                   : {}),
               }
-            : { operator: "equals", sourcePath, sourceIsArray, value },
+            : {
+                operator: "equals",
+                sourcePath,
+                sourceIsArray,
+                value,
+                ...(options?.whileUnanswered ? { orUnanswered: true } : {}),
+              },
       );
     }
 

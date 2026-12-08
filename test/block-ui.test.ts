@@ -273,6 +273,55 @@ describe("emitBlockUi", () => {
     });
   });
 
+  describe("@UI.enabledWhen with whileUnanswered", () => {
+    it("emits an ENABLE rule that also holds while the source is unanswered", async () => {
+      const ui = await formUi(
+        spec(`
+          ${formMeta("while-unanswered")}
+          model WhileUnanswered {
+            @UI.enabledWhen(WhileUnanswered.country, "USA", #{ whileUnanswered: true })
+            state?: string;
+            country?: string;
+          }
+        `),
+      );
+
+      expect(ui.elements?.[0]).toMatchObject({
+        scope: "#/properties/state",
+        rule: {
+          effect: "ENABLE",
+          condition: {
+            scope: "#/properties/country",
+            schema: {
+              anyOf: [
+                {
+                  anyOf: [
+                    {
+                      not: {
+                        type: [
+                          "null",
+                          "boolean",
+                          "object",
+                          "array",
+                          "number",
+                          "string",
+                        ],
+                      },
+                    },
+                    { type: "null" },
+                    { const: "" },
+                    { type: "array", maxItems: 0 },
+                  ],
+                },
+                { const: "USA" },
+              ],
+            },
+          },
+        },
+      });
+    });
+  });
+
   describe("a condition on a property that lays out as a Group", () => {
     it.each([
       { decorator: "@UI.visibleWhen", effect: "SHOW", type: "QuestionContact" },

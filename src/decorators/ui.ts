@@ -136,21 +136,22 @@ export const $hiddenWhen = (
     negatedCondition(source, equals, { requiresAnswer: true }),
   );
 
+/**
+ * Enable the field while the source equals `equals`, or with `whileUnanswered` also while the
+ * source is unanswered.
+ */
 export const $enabledWhen = (
   ctx: Ctx,
   target: ModelProperty,
   source: ModelProperty,
   equals: unknown,
-) => push(ctx, stateKeys.enabledWhen, target, condition(source, equals));
+  options?: { whileUnanswered?: boolean },
+) =>
+  push(ctx, stateKeys.enabledWhen, target, {
+    ...condition(source, equals),
+    ...(options?.whileUnanswered ? { orUnanswered: true } : {}),
+  });
 
-/**
- * Disable the field while the predicate holds, and enable it otherwise.
- *
- * Recorded as a negated `enabledWhen` rather than as a state of its own, so every consumer
- * that already reads enablement gets this for free and cannot disagree with it about which
- * of the two states is the default. `@UI.disabledWhen(X.province, X.country, CountryCode.USA)`
- * and a hypothetical `enabledWhen(country != USA)` are the same recorded condition.
- */
 export const $disabledWhen = (
   ctx: Ctx,
   target: ModelProperty,
