@@ -24,6 +24,11 @@ interface ConditionBase {
 export interface EqualsCondition extends ConditionBase {
   operator: "equals";
   value: string | number | boolean | null;
+  /**
+   * Also hold while the source is unanswered, for a field that comes before its source:
+   * State stays usable until Country is answered.
+   */
+  orUnanswered?: boolean;
 }
 /**
  * The negation of `equals`, and the only negated operator.

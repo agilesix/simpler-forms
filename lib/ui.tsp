@@ -74,11 +74,18 @@ extern dec hiddenWhen(
   source: ModelProperty,
   equals: valueof unknown
 );
-/** Keep the field visible but enable it only while the predicate holds. */
+/**
+ * Keep the field visible but enable it only while the predicate holds.
+ *
+ * With `whileUnanswered`, also enable it while the source is unanswered. Use it for a field
+ * that comes before its source, like State before Country, so the field stays in the Tab
+ * order until the applicant answers its source.
+ */
 extern dec enabledWhen(
   target: ModelProperty,
   source: ModelProperty,
-  equals: valueof unknown
+  equals: valueof unknown,
+  options?: valueof SimplerForms.ConditionOptions
 );
 /**
  * Keep the field visible but disable it while the predicate holds.

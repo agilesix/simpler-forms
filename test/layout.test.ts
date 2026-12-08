@@ -621,6 +621,51 @@ describe("@UI.layout", () => {
       });
     });
 
+    it("emits an ENABLE rule that also holds while the source is unanswered", async () => {
+      const layout = await ui(`
+        @UI.layout(Contacts)
+        model ContactsLayout {
+          people: {
+            payee: Contacts.payee;
+            @UI.enabledWhen(Contacts.payee::type.title, "none", #{ whileUnanswered: true })
+            manager: Contacts.manager;
+            contacts: Contacts.contacts;
+          };
+        }
+      `);
+      const [, manager] = layout.elements[0].elements;
+      expect(manager.rule).toEqual({
+        effect: "ENABLE",
+        condition: {
+          scope: `${P}/payee/properties/title`,
+          schema: {
+            anyOf: [
+              {
+                anyOf: [
+                  {
+                    not: {
+                      type: [
+                        "null",
+                        "boolean",
+                        "object",
+                        "array",
+                        "number",
+                        "string",
+                      ],
+                    },
+                  },
+                  { type: "null" },
+                  { const: "" },
+                  { type: "array", maxItems: 0 },
+                ],
+              },
+              { const: "none" },
+            ],
+          },
+        },
+      });
+    });
+
     it("warns when a layout's condition replaces the field's own", async () => {
       expectDiagnostics(
         await diagnose(`
@@ -846,6 +891,24 @@ describe("conditions that can hide a required field", () => {
             s: {
               changes: ChangeForm.changes;
               @UI.enabledWhen(ChangeForm.changes::type.pd, YesNo.yes)
+              formerPd: ChangeForm.formerPd;
+              always: ChangeForm.always;
+            };
+          }
+        `),
+      ),
+    );
+  });
+
+  it("accepts a field enabled while unanswered or when it is required", async () => {
+    expectDiagnosticEmpty(
+      await Tester.diagnose(
+        required(`
+          @UI.layout(ChangeForm)
+          model L {
+            s: {
+              changes: ChangeForm.changes;
+              @UI.enabledWhen(ChangeForm.changes::type.pd, YesNo.yes, #{ whileUnanswered: true })
               formerPd: ChangeForm.formerPd;
               always: ChangeForm.always;
             };
