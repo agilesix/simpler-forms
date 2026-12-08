@@ -100,7 +100,8 @@ export const $lib = createTypeSpecLibrary({
     "layout-condition-count": {
       severity: "error",
       messages: {
-        default: paramMessage`${"name"} has ${"count"} display conditions; an entry takes one.`,
+        default: paramMessage`${"name"} mixes display conditions with different effects (${"decorators"}). Stacked conditions combine with AND only when they share an effect.`,
+        negated: paramMessage`${"name"} stacks ${"decorator"} with another condition. Only @UI.visibleWhen, @UI.enabledWhen, @UI.enabledWhenAny, and @UI.readOnlyWhen combine with AND.`,
       },
     },
     "layout-duplicate-label": {

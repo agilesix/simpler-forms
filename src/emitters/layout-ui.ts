@@ -9,6 +9,7 @@ import {
   isList,
 } from "../layout.js";
 import {
+  type AtomicCondition,
   modelLabel,
   propHelpText,
   propLabel,
@@ -78,7 +79,7 @@ function build(
     if (node.condition)
       out.rule = {
         effect: node.condition.effect,
-        condition: jsonFormsCondition(node.condition.condition),
+        condition: allOf(node.condition.conditions),
       };
     return out;
   };
@@ -194,6 +195,12 @@ function build(
 
   return { ui, diagnostics: duplicateLabels(layout, ui) };
 }
+
+/** One JSON Forms condition that holds while every one of `conditions` holds. */
+const allOf = (conditions: AtomicCondition[]): Record<string, unknown> =>
+  conditions.length === 1
+    ? jsonFormsCondition(conditions[0])
+    : { type: "AND", conditions: conditions.map(jsonFormsCondition) };
 
 /** Re-prefix a node's scopes with each of `steps`, outermost first. */
 function rescopeAll(node: UiNode, steps: string[]): UiNode {

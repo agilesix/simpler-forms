@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { allBlocks } from "../src/model.js";
-import { emitBlockUi, type UiNode } from "../src/emitters/block-ui.js";
+import {
+  emitBlockUi,
+  rescopeUi,
+  type UiNode,
+} from "../src/emitters/block-ui.js";
 import { Tester, formMeta } from "./tester.js";
 
 /** Compile a specification and lay out the one form it declares. */
@@ -443,6 +447,46 @@ describe("emitBlockUi", () => {
         "#/properties/place/properties/city",
         "#/properties/place/properties/country",
       ]);
+    });
+  });
+});
+
+describe("rescopeUi", () => {
+  it("re-prefixes each condition an AND rule combines", () => {
+    const control: UiNode = {
+      type: "Control",
+      scope: "#/properties/other",
+      rule: {
+        effect: "ENABLE",
+        condition: {
+          type: "AND",
+          conditions: [
+            { scope: "#/properties/kind", schema: { const: "Revision" } },
+            {
+              scope: "#/properties/type",
+              schema: { not: { const: "E" } },
+              failWhenUndefined: true,
+            },
+          ],
+        },
+      },
+    };
+    expect(rescopeUi(control, "revision").rule).toEqual({
+      effect: "ENABLE",
+      condition: {
+        type: "AND",
+        conditions: [
+          {
+            scope: "#/properties/revision/properties/kind",
+            schema: { const: "Revision" },
+          },
+          {
+            scope: "#/properties/revision/properties/type",
+            schema: { not: { const: "E" } },
+            failWhenUndefined: true,
+          },
+        ],
+      },
     });
   });
 });

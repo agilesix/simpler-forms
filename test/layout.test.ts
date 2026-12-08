@@ -702,6 +702,123 @@ describe("@UI.layout", () => {
   });
 });
 
+describe("stacked conditions", () => {
+  /** The application from the issue, with `decorators` on its revision explanation. */
+  const application = (decorators: string) => `
+    import "simpler-forms";
+    import "@typespec/json-schema";
+    using SimplerForms;
+
+    @JsonSchema.jsonSchema
+    namespace Repro {
+      enum ApplicationType { New, Revision }
+
+      @Meta.form(#{ id: "repro", formName: "Repro" })
+      model Application {
+        applicationType?: ApplicationType;
+        revisionType?: string;
+        revisionOther?: string;
+      }
+
+      @UI.layout(Application)
+      model ApplicationLayout {
+        @UI.label("Application")
+        application: {
+          applicationType: Application.applicationType;
+
+          @UI.enabledWhen(Application.applicationType, ApplicationType.Revision)
+          revisionType: Application.revisionType;
+
+          ${decorators}
+          revisionOther: Application.revisionOther;
+        };
+      }
+    }
+  `;
+
+  const revisionType = {
+    scope: `${P}/revisionType`,
+    schema: { const: "E" },
+  };
+
+  it.each([
+    [
+      "@UI.enabledWhen",
+      "ENABLE",
+      { scope: `${P}/applicationType`, schema: { const: "Revision" } },
+    ],
+    [
+      "@UI.visibleWhen",
+      "SHOW",
+      { scope: `${P}/applicationType`, schema: { const: "Revision" } },
+    ],
+    [
+      "@UI.readOnlyWhen",
+      "DISABLE",
+      { scope: `${P}/applicationType`, schema: { const: "Revision" } },
+    ],
+    [
+      "@UI.enabledWhenAny",
+      "ENABLE",
+      { scope: `${P}/applicationType`, schema: { enum: ["Revision"] } },
+    ],
+  ])(
+    "combines stacked conditions of one effect with AND (%s)",
+    async (decorator, effect, applicationType) => {
+      const sameEffect =
+        decorator === "@UI.enabledWhenAny" ? "@UI.enabledWhen" : decorator;
+      const [result, diagnostics] = await EmitTester.emit(
+        "simpler-forms",
+      ).compileAndDiagnose(
+        application(`
+          ${decorator}(Application.applicationType, ApplicationType.Revision)
+          ${sameEffect}(Application.revisionType, "E")
+        `),
+      );
+      expectDiagnosticEmpty(diagnostics);
+      const ui = JSON.parse(result.outputs["forms/repro/ui.json"]);
+      const revisionOther = ui.elements[0].elements[2];
+      expect(revisionOther.rule).toEqual({
+        effect,
+        condition: { type: "AND", conditions: [applicationType, revisionType] },
+      });
+    },
+  );
+
+  it.each([
+    [
+      "@UI.visibleWhen, @UI.enabledWhen",
+      /mixes display conditions with different effects \(@UI.visibleWhen, @UI.enabledWhen\)/,
+    ],
+    [
+      "@UI.disabledWhen, @UI.disabledWhen",
+      /stacks @UI.disabledWhen with another condition/,
+    ],
+    [
+      "@UI.hiddenWhen, @UI.hiddenWhen",
+      /stacks @UI.hiddenWhen with another condition/,
+    ],
+    [
+      "@UI.visibleWhen, @UI.hiddenWhen",
+      /stacks @UI.hiddenWhen with another condition/,
+    ],
+  ])(
+    "rejects stacked conditions that cannot combine with AND (%s)",
+    async (decorators, message) => {
+      const [first, second] = decorators.split(", ");
+      expectDiagnostics(
+        await EmitTester.diagnose(
+          application(`
+            ${first}(Application.applicationType, ApplicationType.Revision)
+            ${second}(Application.revisionType, "E")
+          `),
+        ),
+        { code: "simpler-forms/layout-condition-count", message },
+      );
+    },
+  );
+});
+
 describe("conditions that can hide a required field", () => {
   const required = (layouts: string) => `
     import "simpler-forms";
@@ -746,6 +863,30 @@ describe("conditions that can hide a required field", () => {
           model L {
             s: {
               changes: ChangeForm.changes;
+              @UI.enabledWhen(ChangeForm.changes::type.org, YesNo.yes)
+              formerPd: ChangeForm.formerPd;
+              always: ChangeForm.always;
+            };
+          }
+        `),
+      ),
+      {
+        code: "simpler-forms/layout-condition-hides-required",
+        message:
+          /required when changes.pd = yes, but this layout makes it usable only when changes.org = yes/,
+      },
+    );
+  });
+
+  it("warns about a stacked condition that narrows when the field is required", async () => {
+    expectDiagnostics(
+      await Tester.diagnose(
+        required(`
+          @UI.layout(ChangeForm)
+          model L {
+            s: {
+              changes: ChangeForm.changes;
+              @UI.enabledWhen(ChangeForm.changes::type.pd, YesNo.yes)
               @UI.enabledWhen(ChangeForm.changes::type.org, YesNo.yes)
               formerPd: ChangeForm.formerPd;
               always: ChangeForm.always;
