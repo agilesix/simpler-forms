@@ -15,6 +15,7 @@ reads a file from disk or depends on any particular corpus of forms.
 | `forms.test.ts`           |   110 | `@Meta.form`, and what it publishes                          |
 | `layout.test.ts`          |   775 | `@UI.layout` entries, references, conditions and diagnostics |
 | `block-ui.test.ts`        |   358 | A form's own presentation in `ui.json`                       |
+| `rules.test.ts`           |   177 | Combining JSON Forms rules on one element                    |
 | `catalogue.test.ts`       |   127 | `@Meta.tags` and `@Meta.entities`, and the catalogue entry   |
 | `tester.ts`               |    58 | Shared harness — `Tester`, `form()`, `bank()`, `formMeta()`  |
 
