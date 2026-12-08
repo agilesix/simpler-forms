@@ -138,8 +138,14 @@ function build(
     ui = present(ui, node);
     if (node.flatten && ui.type === "Group" && !isList(node.prop.type)) {
       const rule = ui.rule;
+      // An element has one rule, so nest a child with its own rule in a Group with the
+      // field's. JSON Forms passes a Group's visibility and enablement to its elements.
       return (ui.elements ?? []).map((child) =>
-        rule && !child.rule ? { ...child, rule } : child,
+        !rule
+          ? child
+          : child.rule
+            ? { type: "Group", elements: [child], rule }
+            : { ...child, rule },
       );
     }
     return [ui];

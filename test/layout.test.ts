@@ -621,6 +621,51 @@ describe("@UI.layout", () => {
       });
     });
 
+    it("nests a child with its own rule in a Group with a flattened field's rule", async () => {
+      const layout = await ui(`
+        @UI.layout(Contacts)
+        model ContactsLayout {
+          @UI.field(Contacts.payee)
+          payee: {
+            title: Person.title;
+            @UI.flatten
+            @UI.disabledWhen(Person.title, "none")
+            address: Person.address;
+          };
+          manager: { manager: Contacts.manager; contacts: Contacts.contacts; };
+        }
+      `);
+      const disabled = {
+        effect: "ENABLE",
+        condition: {
+          scope: `${P}/payee/properties/title`,
+          schema: { not: { const: "none" } },
+        },
+      };
+      const [, street, , state] = layout.elements[0].elements;
+      expect(street).toMatchObject({
+        scope: `${P}/payee/properties/address/properties/street`,
+        rule: disabled,
+      });
+      expect(state).toMatchObject({
+        type: "Group",
+        rule: disabled,
+        elements: [
+          {
+            scope: `${P}/payee/properties/address/properties/state`,
+            rule: {
+              effect: "ENABLE",
+              condition: {
+                scope: `${P}/payee/properties/address/properties/country`,
+                schema: { const: "USA" },
+              },
+            },
+          },
+        ],
+      });
+      expect(state.label).toBeUndefined();
+    });
+
     it("warns when a layout's condition replaces the field's own", async () => {
       expectDiagnostics(
         await diagnose(`
