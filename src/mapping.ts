@@ -42,6 +42,15 @@ export interface MappingNode {
    * objects is an `object`.
    */
   select?: MappingSelection;
+  /**
+   * The field the target is filled from instead while any of its `@Mapping.when` conditions
+   * fails, from its `@Mapping.otherwise`. It's the same kind of field as `source`.
+   */
+  otherwise?: {
+    sourcePath: string[];
+    source: ModelProperty;
+    select?: MappingSelection;
+  };
 }
 
 /** A model's mapping in one target, resolved through every model it composes. */

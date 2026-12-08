@@ -11,7 +11,7 @@ import {
 import { describe, expect, it } from "vitest";
 import { type MappingNode, resolveMapping } from "../src/mapping.js";
 import { resolveMappingFrom } from "../src/mapping-from.js";
-import { propMappedFromLinks, propMappingOtherwise } from "../src/model.js";
+import { propMappedFromLinks } from "../src/model.js";
 import { Tester, formMeta } from "./tester.js";
 
 /**
@@ -296,6 +296,7 @@ describe("Item and Slice in @Mapping.from", () => {
 describe("@Mapping.otherwise", () => {
   const SAME_AS_FORM = `
     model Person { name?: string; }
+    model Contact { name?: string; }
     ${formMeta("contacts")}
     model ContactsForm {
       applicant: string;
@@ -303,6 +304,8 @@ describe("@Mapping.otherwise", () => {
       same?: boolean;
       director?: Person;
       contact?: Person;
+      liaison?: Contact;
+      names?: string[];
     }
   `;
   const XML = "Mappings.Target.xml";
@@ -328,6 +331,12 @@ describe("@Mapping.otherwise", () => {
       otherwise: "contact",
       type: "WirePerson",
     },
+    {
+      property: "a property typed as another model",
+      from: "director",
+      otherwise: "liaison",
+      type: "WirePerson",
+    },
   ])(
     "returns the field $property is filled from while its conditions fail",
     async ({ from, otherwise, type }) => {
@@ -338,10 +347,95 @@ describe("@Mapping.otherwise", () => {
         target?: ${type};
       `);
       expectDiagnosticEmpty(diagnostics);
-      const [target] = program.resolveTypeReference("Wire.Root.target");
-      const { xml } = members(program);
-      const link = propMappingOtherwise(program, target as ModelProperty, xml);
-      expect(link?.source.name).toBe(otherwise);
+      const { form, xml } = members(program);
+      const [node] = resolveMappingFrom(program, form, xml)!.resolved.children;
+      expect(node.otherwise?.sourcePath).toEqual([otherwise]);
+    },
+  );
+
+  it("returns the item Item names as the field's selection", async () => {
+    const [{ program }, diagnostics] = await compile(`
+      @Mapping.from(${XML}, Forms.ContactsForm.applicant)
+      ${WHEN}
+      @Mapping.otherwise(${XML}, Mapping.Item<Forms.ContactsForm.names, 0>)
+      target?: string;
+    `);
+    expectDiagnosticEmpty(diagnostics);
+    const { form, xml } = members(program);
+    const [node] = resolveMappingFrom(program, form, xml)!.resolved.children;
+    expect(node.otherwise).toMatchObject({
+      sourcePath: ["names"],
+      select: { index: 0 },
+    });
+  });
+
+  it("returns the field from each form when forms share the target", async () => {
+    const [{ program }, diagnostics] = await Tester.compileAndDiagnose(
+      spec(
+        `@Mapping.from(${XML}, Forms.ContactsForm)
+         @Mapping.from(${XML}, Forms.OtherForm)
+         model Root {
+           @Mapping.from(${XML}, Forms.ContactsForm.applicant)
+           @Mapping.from(${XML}, Forms.OtherForm.applicant)
+           ${WHEN}
+           @Mapping.otherwise(${XML}, Forms.ContactsForm.nickname)
+           @Mapping.otherwise(${XML}, Forms.OtherForm.preferredName)
+           target?: string;
+         }`,
+        `${SAME_AS_FORM}
+         ${formMeta("other")}
+         model OtherForm { applicant: string; preferredName?: string; }`,
+      ),
+    );
+    expectDiagnosticEmpty(diagnostics);
+    const { xml } = members(program);
+    const otherwise = (name: string) => {
+      const [form] = program.resolveTypeReference(`Forms.${name}`);
+      return resolveMappingFrom(program, form as Model, xml)!.resolved
+        .children[0].otherwise?.sourcePath;
+    };
+    expect(otherwise("ContactsForm")).toEqual(["nickname"]);
+    expect(otherwise("OtherForm")).toEqual(["preferredName"]);
+  });
+
+  it.each([
+    {
+      source: "an item of a field that isn't a list",
+      otherwise: "Mapping.Item<Forms.ContactsForm.nickname, 0>",
+      code: "simpler-forms/mapping-from-select-not-a-list",
+    },
+    {
+      source: "a list",
+      otherwise: "Forms.ContactsForm.names",
+      code: "simpler-forms/mapping-otherwise-shape-mismatch",
+    },
+    {
+      source: "a model",
+      otherwise: "Forms.ContactsForm.contact",
+      code: "simpler-forms/mapping-otherwise-shape-mismatch",
+    },
+    {
+      source: "a field of another form",
+      otherwise: "Forms.OtherForm.preferredName",
+      code: "simpler-forms/mapping-from-unresolved",
+    },
+  ])(
+    "reports @Mapping.otherwise naming $source for a single value",
+    async ({ otherwise, code }) => {
+      const [, diagnostics] = await Tester.compileAndDiagnose(
+        spec(
+          root(`
+            @Mapping.from(${XML}, Forms.ContactsForm.applicant)
+            ${WHEN}
+            @Mapping.otherwise(${XML}, ${otherwise})
+            target?: string;
+          `),
+          `${SAME_AS_FORM}
+           ${formMeta("other")}
+           model OtherForm { preferredName?: string; }`,
+        ),
+      );
+      expectDiagnostics(diagnostics, { code });
     },
   );
 

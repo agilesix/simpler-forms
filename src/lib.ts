@@ -241,6 +241,12 @@ export const $lib = createTypeSpecLibrary({
         default: paramMessage`In mapping ${"mapping"}, ${"target"} reads items of ${"source"} with Item or Slice, but ${"source"} is not a list.`,
       },
     },
+    "mapping-otherwise-shape-mismatch": {
+      severity: "error",
+      messages: {
+        default: paramMessage`In mapping ${"mapping"}, ${"target"} is filled from ${"source"} or, when its conditions fail, ${"otherwise"}, which is a different kind of field. Name an object where the other is an object, and a list where the other is a list.`,
+      },
+    },
     "mapping-otherwise-without-when": {
       severity: "error",
       messages: {

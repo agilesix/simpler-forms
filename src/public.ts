@@ -127,7 +127,7 @@ export {
   propMatch,
   propMappingRequired,
   propMappingConditions,
-  propMappingOtherwise,
+  propMappingOtherwiseLinks,
   declaredTransformSets,
   type MappingLink,
   type MappingPathLink,

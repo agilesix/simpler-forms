@@ -9,8 +9,10 @@ import { createDiagnostic } from "./lib.js";
 import { type MappingNode, type ResolvedMapping, shapeOf } from "./mapping.js";
 import {
   allMappingFromLinks,
+  type MappingFromLink,
   modelProperties,
   propMappedFromLinks,
+  propMappingOtherwiseLinks,
 } from "./model.js";
 
 /**
@@ -24,7 +26,9 @@ import {
  * no `@Mapping.from` whose own properties are filled is a wrapper element, which a tree keyed
  * by the form's properties cannot hold: it is left out, with a `mapping-from-wrapper` problem
  * for an emitter whose output cannot hold it either to report. A field named with `Item` or
- * `Slice` fills its target with some of its items: the node's `select`.
+ * `Slice` fills its target with some of its items: the node's `select`. A field named with
+ * `@Mapping.otherwise` is found the same way, must be the same kind of field (a single value,
+ * an object, or a list of either), and is the node's `otherwise`.
  */
 export function resolveMappingFrom(
   program: Program,
@@ -63,48 +67,9 @@ export function resolveMappingFrom(
           );
         continue;
       }
-      const found = links
-        .map((link) => ({ link, path: pathTo(from, link.source) }))
-        .find((candidate) => candidate.path !== undefined);
-      if (!found) {
-        problems.push(
-          createDiagnostic({
-            code: "mapping-from-unresolved",
-            target: element,
-            format: {
-              mapping: mapping.name,
-              target: describe(element),
-              source: links.map((link) => describe(link.source)).join(" or "),
-              context: from.name || "an anonymous model",
-            },
-          }),
-        );
-        continue;
-      }
-      const { link } = found;
-      const path = found.path!;
-      const source = path.at(-1)!;
-      const sourcePath = [...prefix, ...path.map((p) => p.name)];
-      const listed = shapeOf(source.type);
-      if (link.select && !listed.array) {
-        problems.push(
-          createDiagnostic({
-            code: "mapping-from-select-not-a-list",
-            target: element,
-            format: {
-              mapping: mapping.name,
-              target: describe(element),
-              source: sourcePath.join("."),
-            },
-          }),
-        );
-        continue;
-      }
-      // One item of a list is a single value, or a single object; a slice is still a list.
-      const shape =
-        link.select && "index" in link.select
-          ? { array: false, object: listed.object }
-          : listed;
+      const found = locate(element, from, prefix, links);
+      if (!found) continue;
+      const { link, path, source, sourcePath, shape } = found;
       if (shape.array !== to.array) {
         problems.push(
           createDiagnostic({
@@ -121,6 +86,40 @@ export function resolveMappingFrom(
         );
         continue;
       }
+      const otherwiseLinks = propMappingOtherwiseLinks(
+        program,
+        element,
+        mapping,
+      );
+      const alternative = otherwiseLinks.length
+        ? locate(element, from, prefix, otherwiseLinks)
+        : undefined;
+      const sameShape =
+        alternative?.shape.array === shape.array &&
+        !alternative?.shape.object === !shape.object;
+      if (alternative && !sameShape)
+        problems.push(
+          createDiagnostic({
+            code: "mapping-otherwise-shape-mismatch",
+            target: element,
+            format: {
+              mapping: mapping.name,
+              target: describe(element),
+              source: sourcePath.join("."),
+              otherwise: alternative.sourcePath.join("."),
+            },
+          }),
+        );
+      const otherwise =
+        alternative && sameShape
+          ? {
+              sourcePath: alternative.sourcePath,
+              source: alternative.source,
+              ...(alternative.link.select
+                ? { select: alternative.link.select }
+                : {}),
+            }
+          : undefined;
       const children =
         shape.object && to.object && !stack.includes(to.object)
           ? walk(to.object, shape.object, sourcePath, [...stack, to.object])
@@ -132,9 +131,65 @@ export function resolveMappingFrom(
         kind: shape.array ? "array" : shape.object ? "object" : "leaf",
         children,
         ...(link.select ? { select: link.select } : {}),
+        ...(otherwise ? { otherwise } : {}),
       });
     }
     return nodes;
+  };
+
+  /**
+   * The first of `links` that names a field of `from`, with the shape it fills: one item of a
+   * list is a single value, or a single object; a slice is still a list. Undefined, with a
+   * problem, when none does or `Item` or `Slice` names a field that isn't a list.
+   */
+  const locate = (
+    element: ModelProperty,
+    from: Model,
+    prefix: string[],
+    links: (MappingFromLink & { source: ModelProperty })[],
+  ) => {
+    const found = links
+      .map((link) => ({ link, path: pathTo(from, link.source) }))
+      .find((candidate) => candidate.path !== undefined);
+    if (!found) {
+      problems.push(
+        createDiagnostic({
+          code: "mapping-from-unresolved",
+          target: element,
+          format: {
+            mapping: mapping.name,
+            target: describe(element),
+            source: links.map((link) => describe(link.source)).join(" or "),
+            context: from.name || "an anonymous model",
+          },
+        }),
+      );
+      return undefined;
+    }
+    const { link } = found;
+    const path = found.path!;
+    const source = path.at(-1)!;
+    const sourcePath = [...prefix, ...path.map((p) => p.name)];
+    const listed = shapeOf(source.type);
+    if (link.select && !listed.array) {
+      problems.push(
+        createDiagnostic({
+          code: "mapping-from-select-not-a-list",
+          target: element,
+          format: {
+            mapping: mapping.name,
+            target: describe(element),
+            source: sourcePath.join("."),
+          },
+        }),
+      );
+      return undefined;
+    }
+    const shape =
+      link.select && "index" in link.select
+        ? { array: false, object: listed.object }
+        : listed;
+    return { link, path, source, sourcePath, shape };
   };
 
   const children = walk(target, form, [], [target]);
