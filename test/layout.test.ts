@@ -666,6 +666,50 @@ describe("@UI.layout", () => {
       expect(state.label).toBeUndefined();
     });
 
+    it("nests a child that's shown by its own rule in a Group that disables it with a flattened field's rule", async () => {
+      const layout = await ui(`
+        @UI.layout(Contacts)
+        model ContactsLayout {
+          @UI.field(Contacts.payee)
+          payee: {
+            title: Person.title;
+            @UI.flatten
+            @UI.field(Person.address)
+            @UI.disabledWhen(Person.title, "none")
+            address: {
+              @UI.visibleWhen(Address.country, Country.CAN)
+              province: Address.province;
+            };
+          };
+          manager: { manager: Contacts.manager; contacts: Contacts.contacts; };
+        }
+      `);
+      const province = layout.elements[0].elements[1];
+      expect(province).toEqual({
+        type: "Group",
+        elements: [
+          {
+            type: "Control",
+            scope: `${P}/payee/properties/address/properties/province`,
+            rule: {
+              effect: "SHOW",
+              condition: {
+                scope: `${P}/payee/properties/address/properties/country`,
+                schema: { const: "CAN" },
+              },
+            },
+          },
+        ],
+        rule: {
+          effect: "ENABLE",
+          condition: {
+            scope: `${P}/payee/properties/title`,
+            schema: { not: { const: "none" } },
+          },
+        },
+      });
+    });
+
     it("warns when a layout's condition replaces the field's own", async () => {
       expectDiagnostics(
         await diagnose(`
