@@ -666,6 +666,59 @@ describe("@UI.layout", () => {
       });
     });
 
+    describe("a control with its own enable rule inside a conditional field", () => {
+      const titleIsNotNone = {
+        scope: `${P}/payee/properties/title`,
+        schema: { not: { const: "none" } },
+      };
+      const countryIsUsa = {
+        scope: `${P}/payee/properties/address/properties/country`,
+        schema: { const: "USA" },
+      };
+
+      /** The Control bound to `scope`, wherever the layout places it. */
+      const control = (node: Json, scope: string): Json | undefined =>
+        node.scope === scope
+          ? node
+          : (node.elements ?? [])
+              .map((child: Json) => control(child, scope))
+              .find(Boolean);
+
+      it.each([
+        { field: "flattened", flatten: "@UI.flatten" },
+        { field: "grouped", flatten: "" },
+      ])(
+        "enables the control only while both rules hold ($field)",
+        async ({ flatten }) => {
+          const layout = await ui(`
+            @UI.layout(Contacts)
+            model ContactsLayout {
+              @UI.field(Contacts.payee)
+              payee: {
+                title: Person.title;
+                ${flatten}
+                @UI.disabledWhen(Person.title, "none")
+                address: Person.address;
+              };
+              manager: { manager: Contacts.manager; contacts: Contacts.contacts; };
+            }
+          `);
+          const scope = `${P}/payee/properties/address/properties/state`;
+          expect(control(layout, scope)).toEqual({
+            type: "Control",
+            scope,
+            rule: {
+              effect: "ENABLE",
+              condition: {
+                type: "AND",
+                conditions: [countryIsUsa, titleIsNotNone],
+              },
+            },
+          });
+        },
+      );
+    });
+
     it("warns when a layout's condition replaces the field's own", async () => {
       expectDiagnostics(
         await diagnose(`

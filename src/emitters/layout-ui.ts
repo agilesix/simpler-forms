@@ -8,6 +8,7 @@ import {
   behind,
   isList,
 } from "../layout.js";
+import { inheritEnablement, mergeRules } from "./rules.js";
 import {
   type AtomicCondition,
   modelLabel,
@@ -138,9 +139,14 @@ function build(
     if (!ui) return [];
     ui = present(ui, node);
     if (node.flatten && ui.type === "Group" && !isList(node.prop.type)) {
-      const rule = ui.rule;
+      // An element has one rule, so combine the field's rule with each child's own.
+      const rule = ui.rule as Parameters<typeof mergeRules>[1] | undefined;
       return (ui.elements ?? []).map((child) =>
-        rule && !child.rule ? { ...child, rule } : child,
+        !rule
+          ? child
+          : child.rule
+            ? { ...child, rule: mergeRules(child.rule as typeof rule, rule) }
+            : { ...child, rule },
       );
     }
     return [ui];
@@ -193,7 +199,9 @@ function build(
     ...(label ? { label } : {}),
   };
 
-  return { ui, diagnostics: duplicateLabels(layout, ui) };
+  // JSON Forms ignores a layout's enablement for a control with its own enable rule.
+  const combined = inheritEnablement(ui);
+  return { ui: combined, diagnostics: duplicateLabels(layout, combined) };
 }
 
 /** One JSON Forms condition that holds while every one of `conditions` holds. */
