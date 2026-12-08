@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.4.0](https://github.com/agilesix/simpler-forms/compare/v0.3.2...v0.4.0) (2026-12-08)
+
+
+### Features
+
+* add @Mapping.otherwise for when conditions fail ([#60](https://github.com/agilesix/simpler-forms/issues/60)) ([0c61e6a](https://github.com/agilesix/simpler-forms/commit/0c61e6affc5faa6ac652394a64c05d1d8fb2f920))
+* combine stacked layout conditions with AND ([#57](https://github.com/agilesix/simpler-forms/issues/57)) ([dfc3cb3](https://github.com/agilesix/simpler-forms/commit/dfc3cb336ded6732b2b7348c6bb043456e27a3be))
+* let enabledWhen hold while its source is unanswered ([#58](https://github.com/agilesix/simpler-forms/issues/58)) ([cbbfce2](https://github.com/agilesix/simpler-forms/commit/cbbfce2e70e70c036847f535118f15ceeff38374))
+
+
+### Bug Fixes
+
+* combine a layout's rule with its fields' own ([#59](https://github.com/agilesix/simpler-forms/issues/59)) ([9bb8bbb](https://github.com/agilesix/simpler-forms/commit/9bb8bbb8ebd26d0425f8f997476746f3b932c488))
+
 ## [0.3.2](https://github.com/agilesix/simpler-forms/compare/v0.3.1...v0.3.2) (2026-11-25)
 
 
