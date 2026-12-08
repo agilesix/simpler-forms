@@ -180,7 +180,9 @@ model PointOfContactLayout {
   what changes and keeping the rest in their declared order. References inside it are relative
   to the field, so one entry model can serve several fields.
 - An entry can set a label, help text, a widget, `@UI.omit`, `@UI.flatten` (place a field's
-  children without their group) and one display condition.
+  children without their group) and display conditions. Stacked `@UI.visibleWhen`,
+  `@UI.enabledWhen`, `@UI.enabledWhenAny`, or `@UI.readOnlyWhen` combine with AND when they
+  share an effect.
 - Validation stays on the form, so a `@Validation.*` decorator on a layout entry is an error.
 
 A form has at most one layout.

@@ -22,11 +22,14 @@ import {
   propVisibleWhen,
 } from "./model.js";
 
-/** A rule JSON Forms applies to one entry: the effect, while the condition holds. */
+/** A rule JSON Forms applies to one entry: the effect, while every condition holds. */
 export interface LayoutCondition {
   effect: "SHOW" | "ENABLE" | "DISABLE";
-  /** Its source path is relative to the entry's scope, as a JSON Forms rule's is. */
-  condition: AtomicCondition;
+  /**
+   * The entry's stacked conditions, in source order, combined with AND. Each source path is
+   * relative to the entry's scope, as a JSON Forms rule's is.
+   */
+  conditions: AtomicCondition[];
 }
 
 /** One field placed by a layout. */
@@ -102,6 +105,12 @@ const CONDITIONS: Record<
     verb: "hidden when",
   },
   "@enabledWhen": {
+    effect: "ENABLE",
+    negated: false,
+    whileTrue: true,
+    verb: "enabled when",
+  },
+  "@enabledWhenAny": {
     effect: "ENABLE",
     negated: false,
     whileTrue: true,
@@ -242,41 +251,95 @@ function resolve(
     }
   };
 
-  /** The display condition an entry sets, if any, with its source resolved like a reference. */
+  /**
+   * The display conditions an entry sets, if any, with each source resolved like a reference.
+   * Stacked conditions of one effect combine with AND.
+   */
   const conditionOf = (
     entry: ModelProperty,
     ctx: Context,
     target?: { path: string[]; prop: ModelProperty },
   ): LayoutCondition | undefined => {
-    const apps = entry.decorators.filter(
-      (app) =>
-        app.definition?.namespace.name === "UI" &&
-        app.definition.name in CONDITIONS,
-    );
+    // Read the decorators in source order: the compiler lists them last first.
+    let apps = entry.decorators
+      .filter(
+        (app) =>
+          app.definition?.namespace.name === "UI" &&
+          app.definition.name in CONDITIONS,
+      )
+      .reverse();
     if (!apps.length) return undefined;
-    if (apps.length > 1)
-      report("layout-condition-count", entry, {
-        name: entry.name,
-        count: String(apps.length),
-      });
-    const app = apps[apps.length - 1];
-    const kind = CONDITIONS[app.definition!.name];
-    const source = resolveRef(
-      sourceNode(app),
-      app.args[0]?.value as Type,
-      ctx,
-      entry,
-    );
-    if (!source) return undefined;
-    const value = literal(app.args[1]?.jsValue);
-    const text = `${kind.verb} ${key(source.path)} = ${String(value)}`;
-    sourcesRead.push({ entry, source: source.path });
+    const kindOf = (app: DecoratorApplication) =>
+      CONDITIONS[app.definition!.name];
+    const named = (app: DecoratorApplication) =>
+      `@UI.${app.definition!.name.slice(1)}`;
+    if (apps.length > 1) {
+      const mixed = new Set(apps.map((app) => kindOf(app).effect)).size > 1;
+      const negated = apps.find((app) => kindOf(app).negated);
+      if (mixed)
+        report("layout-condition-count", entry, {
+          name: entry.name,
+          decorators: [...new Set(apps.map(named))].join(", "),
+        });
+      else if (negated)
+        report(
+          "layout-condition-count",
+          entry,
+          { name: entry.name, decorator: named(negated) },
+          "negated",
+        );
+      // Emit only the last condition of a stack that cannot combine.
+      if (mixed || negated) apps = apps.slice(-1);
+    }
+
+    const conditions: AtomicCondition[] = [];
+    const predicates: {
+      kind: (typeof CONDITIONS)[string];
+      source: string;
+      values: unknown[];
+    }[] = [];
+    for (const app of apps) {
+      const kind = kindOf(app);
+      const source = resolveRef(
+        sourceNode(app),
+        app.args[0]?.value as Type,
+        ctx,
+        entry,
+      );
+      if (!source) return undefined;
+      const values = app.args.slice(1).map((arg) => literal(arg.jsValue));
+      sourcesRead.push({ entry, source: source.path });
+      predicates.push({ kind, source: key(source.path), values });
+
+      const sourceIsArray =
+        source.prop.type.kind === "Model" && !!source.prop.type.indexer;
+      const sourcePath = source.path.slice(ctx.scopeBase.length);
+      const [value] = values;
+      conditions.push(
+        app.definition!.name === "@enabledWhenAny"
+          ? { operator: "in", sourcePath, sourceIsArray, values }
+          : kind.negated
+            ? {
+                operator: "notEquals",
+                sourcePath,
+                sourceIsArray,
+                value,
+                ...(app.definition!.name === "@hiddenWhen"
+                  ? { requiresAnswer: true }
+                  : {}),
+              }
+            : { operator: "equals", sourcePath, sourceIsArray, value },
+      );
+    }
 
     if (target) {
       const t = key(target.path);
-      const s = key(source.path);
-      if (s === t || s.startsWith(`${t}.`))
-        report("layout-condition-self", entry, { name: entry.name, source: s });
+      for (const { source: s } of predicates)
+        if (s === t || s.startsWith(`${t}.`))
+          report("layout-condition-self", entry, {
+            name: entry.name,
+            source: s,
+          });
 
       if (ownConditionCount(program, target.prop))
         report("layout-condition-replaces", entry, {
@@ -285,54 +348,50 @@ function resolve(
         });
 
       const required = requiredness(program, target.prop, target.path);
-      const same = (r: { source: string; value: unknown }) =>
-        r.source === s && r.value === value;
       if (required === "always")
-        report(
-          "layout-condition-hides-required",
-          entry,
-          { name: entry.name, condition: text },
-          "always",
-        );
-      else if (kind.whileTrue && required.some((r) => !same(r)))
         report(
           "layout-condition-hides-required",
           entry,
           {
             name: entry.name,
-            required: required
-              .map((r) => `${r.source} = ${String(r.value)}`)
-              .join(" or "),
-            condition: `${key(source.path)} = ${String(value)}`,
+            condition: predicates
+              .map(
+                ({ kind, source, values }) =>
+                  `${kind.verb} ${source} = ${values.map(String).join(" or ")}`,
+              )
+              .join(" and "),
           },
-          "narrower",
+          "always",
         );
-      else if (!kind.whileTrue && required.some(same))
-        report(
-          "layout-condition-hides-required",
-          entry,
-          { name: entry.name, condition: `${s} = ${String(value)}` },
-          "inverted",
-        );
+      else
+        for (const { kind, source: s, values } of predicates) {
+          const shown = `${s} = ${values.map(String).join(" or ")}`;
+          const same = (r: { source: string; value: unknown }) =>
+            r.source === s && values.includes(r.value);
+          if (kind.whileTrue && required.some((r) => !same(r)))
+            report(
+              "layout-condition-hides-required",
+              entry,
+              {
+                name: entry.name,
+                required: required
+                  .map((r) => `${r.source} = ${String(r.value)}`)
+                  .join(" or "),
+                condition: shown,
+              },
+              "narrower",
+            );
+          else if (!kind.whileTrue && required.some(same))
+            report(
+              "layout-condition-hides-required",
+              entry,
+              { name: entry.name, condition: shown },
+              "inverted",
+            );
+        }
     }
 
-    const sourceIsArray =
-      source.prop.type.kind === "Model" && !!source.prop.type.indexer;
-    const sourcePath = source.path.slice(ctx.scopeBase.length);
-    return {
-      effect: kind.effect,
-      condition: kind.negated
-        ? {
-            operator: "notEquals",
-            sourcePath,
-            sourceIsArray,
-            value,
-            ...(app.definition!.name === "@hiddenWhen"
-              ? { requiresAnswer: true }
-              : {}),
-          }
-        : { operator: "equals", sourcePath, sourceIsArray, value },
-    };
+    return { effect: kindOf(apps[0]).effect, conditions };
   };
 
   /** One entry of a model of entries. */

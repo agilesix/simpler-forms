@@ -78,37 +78,46 @@ export interface UiNode {
   rule?: Record<string, unknown>;
 }
 
+/** Re-prefix a rule's condition, and each condition an AND or OR combines, under `propName`. */
+function rescopeCondition(
+  condition: Record<string, unknown>,
+  propName: string,
+): Record<string, unknown> {
+  if (Array.isArray(condition.conditions))
+    return {
+      ...condition,
+      conditions: condition.conditions.map((c: Record<string, unknown>) =>
+        rescopeCondition(c, propName),
+      ),
+    };
+  if (typeof condition.scope === "string" && condition.scope.startsWith("#/"))
+    return {
+      ...condition,
+      scope: `#/properties/${propName}/${condition.scope.slice(2)}`,
+    };
+  if (condition.scope === "#" && condition.schema !== undefined)
+    return {
+      ...condition,
+      schema: {
+        properties: { [propName]: condition.schema },
+        required: [propName],
+      },
+    };
+  return condition;
+}
+
 /** Re-prefix every Control scope so a child's tree sits under `propName`. */
 export function rescopeUi(node: UiNode, propName: string): UiNode {
   const out: UiNode = { ...node };
   if (typeof out.scope === "string" && out.scope.startsWith("#/")) {
     out.scope = `#/properties/${propName}/${out.scope.slice(2)}`;
   }
-  const condition = out.rule?.condition as
-    { scope?: unknown; schema?: unknown } | undefined;
-  if (
-    typeof condition?.scope === "string" &&
-    condition.scope.startsWith("#/")
-  ) {
+  const condition = out.rule?.condition as Record<string, unknown> | undefined;
+  if (condition)
     out.rule = {
       ...out.rule,
-      condition: {
-        ...condition,
-        scope: `#/properties/${propName}/${condition.scope.slice(2)}`,
-      },
+      condition: rescopeCondition(condition, propName),
     };
-  } else if (condition?.scope === "#" && condition.schema !== undefined) {
-    out.rule = {
-      ...out.rule,
-      condition: {
-        ...condition,
-        schema: {
-          properties: { [propName]: condition.schema },
-          required: [propName],
-        },
-      },
-    };
-  }
   if (out.elements)
     out.elements = out.elements.map((c) => rescopeUi(c, propName));
   return out;
