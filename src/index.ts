@@ -71,5 +71,6 @@ export const $decorators = {
     to: d.$to,
     path: d.$path,
     from: d.$from,
+    otherwise: d.$otherwise,
   },
 };

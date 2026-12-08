@@ -124,6 +124,25 @@ extern dec path(
 );
 
 /**
+ * The field a target property is filled from in `mapping` while any of its `@Mapping.when`
+ * conditions fails. `source` follows `@Mapping.from`'s rules: it's relative to the field
+ * the property's parent is filled from, and a model-typed property's own properties are
+ * read relative to it. It needs a `@Mapping.when` and a `@Mapping.from` in the same mapping.
+ *
+ * ```typespec
+ * @Mapping.from(xml, Contacts.projectDirector)
+ * @Mapping.when(PointOfContact.sameAsProjectDirector, Operator.equals, true)
+ * @Mapping.otherwise(xml, Contacts.pointOfContact)
+ * contactPerson?: ContactPerson;
+ * ```
+ */
+extern dec otherwise(
+  target: ModelProperty,
+  mapping: EnumMember,
+  source: Model | ModelProperty
+);
+
+/**
  * In mapping `mapping`, this target model or property takes its value from `source` -- the
  * other direction from `@Mapping.to`, declared on the target instead of the form.
  *

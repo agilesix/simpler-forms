@@ -160,6 +160,18 @@ export const $from = (
     ...(selection(source) ?? { source }),
   } satisfies MappingFromLink);
 
+/** Stored like `@Mapping.from`: the field, and the selection `Item` or `Slice` names. */
+export const $otherwise = (
+  ctx: Ctx,
+  target: ModelProperty,
+  mapping: EnumMember,
+  source: Model | ModelProperty,
+) =>
+  push(ctx, stateKeys.mappingOtherwise, target, {
+    mapping,
+    ...(selection(source) ?? { source }),
+  } satisfies MappingFromLink);
+
 /** The field and selection `Mapping.Item<…>` or `Mapping.Slice<…>` names, or undefined for any other source. */
 function selection(
   source: Model | ModelProperty,

@@ -47,6 +47,9 @@ import {
   declaredMappingSets,
   allLayouts,
   allMappingFromLinks,
+  allMappingOtherwiseLinks,
+  propMappedFromLinks,
+  propMappingConditions,
 } from "./model.js";
 import { resolveMappingWithProblems } from "./mapping.js";
 import { resolveMappingFrom } from "./mapping-from.js";
@@ -458,6 +461,24 @@ function checkMappings(program: Program): void {
       reportDiagnostic(program, problem);
     }
   }
+
+  for (const [target, links] of allMappingOtherwiseLinks(program))
+    for (const { mapping } of links) {
+      undeclared(target, mapping);
+      const format = { mapping: mapping.name, target: target.name };
+      if (!propMappingConditions(program, target).length)
+        reportDiagnostic(program, {
+          code: "mapping-otherwise-without-when",
+          target,
+          format,
+        });
+      if (!propMappedFromLinks(program, target, mapping).length)
+        reportDiagnostic(program, {
+          code: "mapping-otherwise-without-from",
+          target,
+          format,
+        });
+    }
 
   for (const [target, links] of allMappingFromLinks(program)) {
     for (const { mapping } of links) undeclared(target, mapping);
