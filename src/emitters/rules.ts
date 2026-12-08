@@ -74,7 +74,8 @@ export function mergeRules(own: Rule, outer: Rule): Rule {
 
 /**
  * Add each layout's enable rule to the elements under it that have an enable rule of their
- * own. A list's detail scopes its rules to the entry, so start it afresh.
+ * own. A list's detail scopes its rules to the item and can't refer to the form, so start it
+ * afresh: a disabled list doesn't disable an item field with its own enable rule.
  */
 export function inheritEnablement(node: UiNode, outer?: Condition): UiNode {
   const rule = node.rule as Rule | undefined;

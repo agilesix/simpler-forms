@@ -183,6 +183,10 @@ model PointOfContactLayout {
   children without their group) and display conditions. Stacked `@UI.visibleWhen`,
   `@UI.enabledWhen`, `@UI.enabledWhenAny`, or `@UI.readOnlyWhen` combine with AND when they
   share an effect.
+- An entry's condition also combines with AND with the conditions of the fields under it. When
+  one shows or hides and the other enables or disables, the field is hidden wherever it would
+  be disabled. Fields inside a list's items keep only their own conditions, because their rules
+  can only refer to the item.
 - Validation stays on the form, so a `@Validation.*` decorator on a layout entry is an error.
 
 A form has at most one layout.
