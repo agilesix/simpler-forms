@@ -4,11 +4,14 @@ import type {
   ModelProperty,
   Program,
 } from "@typespec/compiler";
-import { expectDiagnostics } from "@typespec/compiler/testing";
+import {
+  expectDiagnosticEmpty,
+  expectDiagnostics,
+} from "@typespec/compiler/testing";
 import { describe, expect, it } from "vitest";
 import { type MappingNode, resolveMapping } from "../src/mapping.js";
 import { resolveMappingFrom } from "../src/mapping-from.js";
-import { propMappedFromLinks } from "../src/model.js";
+import { propMappedFromLinks, propMappingOtherwise } from "../src/model.js";
 import { Tester, formMeta } from "./tester.js";
 
 /**
@@ -288,4 +291,80 @@ describe("Item and Slice in @Mapping.from", () => {
     `);
     expectDiagnostics(diagnostics, { code: "invalid-argument" });
   });
+});
+
+describe("@Mapping.otherwise", () => {
+  const SAME_AS_FORM = `
+    model Person { name?: string; }
+    ${formMeta("contacts")}
+    model ContactsForm {
+      applicant: string;
+      nickname?: string;
+      same?: boolean;
+      director?: Person;
+      contact?: Person;
+    }
+  `;
+  const XML = "Mappings.Target.xml";
+  const WHEN = "@Mapping.when(Forms.ContactsForm.same, Operator.equals, true)";
+  const root = (elements: string) => `
+    model WirePerson { @Mapping.from(${XML}, Forms.Person.name) name?: string; }
+    @Mapping.from(${XML}, Forms.ContactsForm)
+    model Root { ${elements} }
+  `;
+  const compile = (elements: string) =>
+    Tester.compileAndDiagnose(spec(root(elements), SAME_AS_FORM));
+
+  it.each([
+    {
+      property: "a scalar property",
+      from: "applicant",
+      otherwise: "nickname",
+      type: "string",
+    },
+    {
+      property: "a model-typed property",
+      from: "director",
+      otherwise: "contact",
+      type: "WirePerson",
+    },
+  ])(
+    "returns the field $property is filled from while its conditions fail",
+    async ({ from, otherwise, type }) => {
+      const [{ program }, diagnostics] = await compile(`
+        @Mapping.from(${XML}, Forms.ContactsForm.${from})
+        ${WHEN}
+        @Mapping.otherwise(${XML}, Forms.ContactsForm.${otherwise})
+        target?: ${type};
+      `);
+      expectDiagnosticEmpty(diagnostics);
+      const [target] = program.resolveTypeReference("Wire.Root.target");
+      const { xml } = members(program);
+      const link = propMappingOtherwise(program, target as ModelProperty, xml);
+      expect(link?.source.name).toBe(otherwise);
+    },
+  );
+
+  it.each([
+    {
+      missing: "@Mapping.when",
+      decorators: `@Mapping.from(${XML}, Forms.ContactsForm.applicant)`,
+      code: "simpler-forms/mapping-otherwise-without-when",
+    },
+    {
+      missing: "@Mapping.from",
+      decorators: WHEN,
+      code: "simpler-forms/mapping-otherwise-without-from",
+    },
+  ])(
+    "reports @Mapping.otherwise without $missing",
+    async ({ decorators, code }) => {
+      const [, diagnostics] = await compile(`
+        ${decorators}
+        @Mapping.otherwise(${XML}, Forms.ContactsForm.nickname)
+        target?: string;
+      `);
+      expectDiagnostics(diagnostics, { code });
+    },
+  );
 });

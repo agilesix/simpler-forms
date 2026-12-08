@@ -458,6 +458,30 @@ export const propMappingConditions = (p: Program, prop: ModelProperty) =>
       []),
   ].reverse();
 
+/**
+ * The link `@Mapping.otherwise` gives a target property in `mapping`: the field it's filled
+ * from while any of its `@Mapping.when` conditions fails, and the items `Item` or `Slice`
+ * names. Read it relative to the same field as the property's `@Mapping.from`.
+ */
+export const propMappingOtherwise = (
+  p: Program,
+  prop: ModelProperty,
+  mapping: EnumMember,
+) =>
+  (
+    (g(p, stateKeys.mappingOtherwise, prop) as MappingFromLink[] | undefined) ??
+    []
+  ).find(
+    (link) => link.mapping === mapping && link.source.kind === "ModelProperty",
+  ) as (MappingFromLink & { source: ModelProperty }) | undefined;
+
+/** Every `@Mapping.otherwise` on each target property, in every mapping. */
+export const allMappingOtherwiseLinks = (p: Program) =>
+  p.stateMap(stateKeys.mappingOtherwise) as Map<
+    ModelProperty,
+    MappingFromLink[]
+  >;
+
 /** Every member of a declared mapping set, in declaration order. */
 export const mappingTargets = (p: Program): EnumMember[] =>
   [...declaredMappingSets(p)].flatMap((e) => [...e.members.values()]);

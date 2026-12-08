@@ -241,6 +241,18 @@ export const $lib = createTypeSpecLibrary({
         default: paramMessage`In mapping ${"mapping"}, ${"target"} reads items of ${"source"} with Item or Slice, but ${"source"} is not a list.`,
       },
     },
+    "mapping-otherwise-without-when": {
+      severity: "error",
+      messages: {
+        default: paramMessage`In mapping ${"mapping"}, ${"target"} has @Mapping.otherwise but no @Mapping.when, so it always uses its @Mapping.from. Add the condition that chooses between them.`,
+      },
+    },
+    "mapping-otherwise-without-from": {
+      severity: "error",
+      messages: {
+        default: paramMessage`In mapping ${"mapping"}, ${"target"} has @Mapping.otherwise but no @Mapping.from, so there's no field to use while its conditions hold. Add a @Mapping.from in the same mapping.`,
+      },
+    },
     "mapping-from-select-on-model": {
       severity: "error",
       messages: {
@@ -459,6 +471,7 @@ export const $lib = createTypeSpecLibrary({
     mappingMatch: {},
     mappingRequired: {},
     mappingWhen: {},
+    mappingOtherwise: {},
   },
 } as const);
 

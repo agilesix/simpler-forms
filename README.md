@@ -310,6 +310,19 @@ model Root {
 }
 ```
 
+`@Mapping.otherwise` names a second field to fill the property from while any of its
+conditions fails. It follows `@Mapping.from`'s rules, so a model-typed property's own
+properties are read relative to whichever field applies:
+
+```tsp
+model Root {
+  @Mapping.from(Mappings.Target.xml, Forms.Contacts.projectDirector)
+  @Mapping.when(Forms.Contacts.sameAsProjectDirector, Operator.equals, true)
+  @Mapping.otherwise(Mappings.Target.xml, Forms.Contacts.pointOfContact)
+  contactPerson?: ContactPerson;
+}
+```
+
 The same links can be declared from the form's side with `@Mapping.to`, plus `@Mapping.path`
 for nested paths. Every link is checked as it resolves, against the target's type and
 cardinality.
