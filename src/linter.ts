@@ -1,4 +1,10 @@
-import type { Enum, Model, ModelProperty, Scalar } from "@typespec/compiler";
+import type {
+  Enum,
+  Model,
+  ModelProperty,
+  Program,
+  Scalar,
+} from "@typespec/compiler";
 import {
   createRule,
   defineCodeFix,
@@ -12,16 +18,17 @@ import {
   paramMessage,
   serializeValueAsJson,
 } from "@typespec/compiler";
+import { allBlocks, modelOrder, propOmit } from "./model.js";
 import {
-  allBlocks,
-  modelOrder,
-  propEnabledWhen,
-  propOmit,
-  propReadOnlyWhen,
-  propRequiredWhen,
-  propValidationConstraintsWhen,
-  propVisibleWhen,
-} from "./model.js";
+  type ConditionDeclaration,
+  ownCondition,
+  propVisibleRules,
+  propEnabledRules,
+  propReadOnlyRules,
+  propRequiredRules,
+  propConstraintsRules,
+} from "./conditions/index.js";
+import { expressionJson } from "./expressions/index.js";
 
 /**
  * Hygiene checks. A TypeSpec linter rule may only be a warning, so everything whose failure
@@ -196,6 +203,23 @@ function appendToOrder(model: Model, missing: string[]) {
   });
 }
 
+/** A property's conditions as JSON, read from its own model, to compare two properties. */
+const conditionsKey = (
+  program: Program,
+  prop: ModelProperty,
+  read: (program: Program, prop: ModelProperty) => ConditionDeclaration[],
+) =>
+  JSON.stringify(
+    read(program, prop).map((declaration) => {
+      const { condition } = ownCondition(program, prop, declaration);
+      return [
+        condition && expressionJson(condition.expression),
+        condition?.subject,
+        declaration.patch,
+      ];
+    }),
+  );
+
 const redeclaredProperty = createRule({
   name: "no-redeclared-property",
   severity: "warning",
@@ -218,29 +242,15 @@ const redeclaredProperty = createRule({
             if (
               base &&
               [
-                [
-                  propEnabledWhen(context.program, base),
-                  propEnabledWhen(context.program, prop),
-                ],
-                [
-                  propReadOnlyWhen(context.program, base),
-                  propReadOnlyWhen(context.program, prop),
-                ],
-                [
-                  propRequiredWhen(context.program, base),
-                  propRequiredWhen(context.program, prop),
-                ],
-                [
-                  propValidationConstraintsWhen(context.program, base),
-                  propValidationConstraintsWhen(context.program, prop),
-                ],
-                [
-                  propVisibleWhen(context.program, base),
-                  propVisibleWhen(context.program, prop),
-                ],
+                propEnabledRules,
+                propReadOnlyRules,
+                propRequiredRules,
+                propConstraintsRules,
+                propVisibleRules,
               ].some(
-                ([left, right]) =>
-                  JSON.stringify(left) !== JSON.stringify(right),
+                (read) =>
+                  conditionsKey(context.program, base, read) !==
+                  conditionsKey(context.program, prop, read),
               )
             ) {
               return false;

@@ -32,16 +32,16 @@ const errorsFor = (schema: object, data: unknown) => {
   );
 };
 
-describe("@Validation.requiredPaths", () => {
+describe("@Validation.required with subject", () => {
   const contacts = `
     model Contact { name: string; email?: string; }
 
     @Meta.form(#{ id: "contacts", formName: "CONTACTS" })
     model Contacts {
-      @Validation.requiredPaths("email")
+      @Validation.required(Contact.email)
       contacts: Contact[];
 
-      @Validation.requiredPaths("email")
+      @Validation.required(Contact.email)
       primary: Contact;
     }
   `;
@@ -68,7 +68,7 @@ describe("@Validation.requiredPaths", () => {
 
        @Meta.form(#{ id: "roles", formName: "ROLES" })
        model Roles {
-         @Validation.requiredPathWhen("other", "kind", "Other")
+         @Validation.required(Role.other, Is<Role.kind, "eq", "Other">)
          roles: Role[];
        }`,
     );
@@ -88,7 +88,7 @@ describe("@Validation.requiredPaths", () => {
     const entry = `
       model Profile { name: string; email?: string; }
       model Entry {
-        @Validation.requiredPaths("email")
+        @Validation.required(Profile.email)
         profile: Profile;
       }
     `;

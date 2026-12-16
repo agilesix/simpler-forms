@@ -1,14 +1,27 @@
-import type { Model, ModelProperty } from "@typespec/compiler";
+import type { Model, ModelProperty, Type } from "@typespec/compiler";
 import { reportDiagnostic, stateKeys } from "../lib.js";
-import { type Ctx, condition, literal, plain, push, set } from "./shared.js";
+import { type Ctx, literal, plain, push, set } from "./shared.js";
 
 // --- constraints ----------------------------------------------------------
 
+/**
+ * Store only `@Validation.constraints(patch)` on a property. `propConstraintsRules` reads the
+ * forms with a subject or a condition from the decorator's application.
+ */
 export const $validationConstraints = (
   ctx: Ctx,
-  target: ModelProperty,
-  patch: unknown,
-) => set(ctx, stateKeys.validationConstraints, target, plain(ctx, patch));
+  target: Model | ModelProperty,
+  first: unknown,
+  second?: unknown,
+) => {
+  if (target.kind === "ModelProperty" && second === undefined && !isType(first))
+    set(ctx, stateKeys.validationConstraints, target, plain(ctx, first));
+};
+
+const isType = (value: unknown) =>
+  !!value &&
+  typeof value === "object" &&
+  (value as { entityKind?: string }).entityKind === "Type";
 
 export const $exclusiveValues = (
   ctx: Ctx,
@@ -19,64 +32,15 @@ export const $exclusiveValues = (
     ...new Set(values.map(literal)),
   ]);
 
-export const $validationConstraintsWhen = (
-  ctx: Ctx,
-  target: ModelProperty,
-  source: ModelProperty,
-  equals: unknown,
-  patch: unknown,
-) =>
-  push(ctx, stateKeys.validationConstraintsWhen, target, {
-    condition: condition(source, equals),
-    patch: plain(ctx, patch),
-  });
-
 // --- conditional requiredness ---------------------------------------------
 
-export const $requiredWhen = (
-  ctx: Ctx,
-  target: ModelProperty,
-  source: ModelProperty,
-  equals: unknown,
-) => push(ctx, stateKeys.requiredWhen, target, condition(source, equals));
-
-export const $requiredWhenPath = (
-  ctx: Ctx,
-  target: ModelProperty,
-  sourcePath: unknown,
-  equals: unknown,
-) =>
-  push(ctx, stateKeys.requiredWhen, target, {
-    operator: "equals",
-    sourcePath: String(literal(sourcePath)).split("."),
-    sourceIsArray: false,
-    value: literal(equals),
-  });
-
-export const $requiredPaths = (
-  ctx: Ctx,
-  target: Model | ModelProperty,
-  ...paths: unknown[]
-) =>
-  set(
-    ctx,
-    stateKeys.requiredPaths,
-    target,
-    paths.map((path) => String(literal(path))),
-  );
-
-export const $requiredPathWhen = (
-  ctx: Ctx,
-  target: Model | ModelProperty,
-  targetPath: unknown,
-  sourcePath: unknown,
-  equals: unknown,
-) =>
-  push(ctx, stateKeys.requiredPathWhen, target, {
-    targetPath: String(literal(targetPath)),
-    sourcePath: String(literal(sourcePath)),
-    value: literal(equals),
-  });
+/** Store nothing: `propRequiredRules` reads the decorator's application. */
+export const $required = (
+  _ctx: Ctx,
+  _owner: Model | ModelProperty,
+  _first?: Type,
+  _second?: Type,
+) => {};
 
 /** Record a bounded conditional choice over descendant paths. */
 export const $atLeastOnePathWhenPresent = (

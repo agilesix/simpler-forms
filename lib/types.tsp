@@ -66,15 +66,6 @@ model FormMeta {
   revision?: string;
 }
 
-/** How a display condition treats its source. */
-model ConditionOptions {
-  /**
-   * Also hold while the source is unanswered. Use it for a field that comes before its source,
-   * like State before Country, so the field stays usable until the source is answered.
-   */
-  whileUnanswered?: boolean;
-}
-
 /** Source-specific constraints applied where a reusable question is composed into a form. */
 model ValidationConstraints {
   minLength?: int32;
@@ -82,17 +73,4 @@ model ValidationConstraints {
   minItems?: int32;
   maxItems?: int32;
   pattern?: string;
-}
-
-/**
- * How a condition compares the answer at its source with its value. `exists` takes no value,
- * and `in` takes a list: the answer is one of its entries. `contains` is true when the answer is
- * a list with the value among its entries.
- */
-enum Operator {
-  equals,
-  notEquals,
-  in,
-  contains,
-  exists,
 }

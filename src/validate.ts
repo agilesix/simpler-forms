@@ -11,26 +11,16 @@ import type {
 import { reportDiagnostic } from "./lib.js";
 import {
   Block,
-  Condition,
   allBlocks,
   cardinalityAtLeastOnePathWhenPresent,
   cardinalityPositiveDecimalStringWhenPathPresent,
-  cardinalityRequiredPaths,
   cardinalityRequiredPathWhenPositiveDecimalString,
-  cardinalityRequiredWhen,
   childBlock,
-  conditionSourceModel,
   readBlock,
   propEncodedCheckboxGroup,
-  modelProperties,
-  propEnabledWhen,
   hasNotBefore,
   notBeforeSourceName,
   propNotBefore,
-  propReadOnlyWhen,
-  propRequiredWhen,
-  propVisibleWhen,
-  propValidationConstraintsWhen,
   scalarType,
   declaredWidgetSets,
   widgetMembers,
@@ -44,7 +34,26 @@ import {
 } from "./model.js";
 import { resolveMappingFrom } from "./mapping/source-tree.js";
 import { resolveForms } from "./forms.js";
-import { resolveLayout } from "./layout.js";
+import { resolveLayout, stacked } from "./layout.js";
+import {
+  type ConditionDeclaration,
+  type ConditionDecorator,
+  ConditionProblem,
+  conditionDeclarations,
+  answeredField,
+  always,
+  disjuncts,
+  isListType,
+  jsonFormsCondition,
+  ownCondition,
+  pathInInput,
+  schemaCondition,
+  subjectModel,
+  subjectPath,
+  propVisibleRules,
+  propRequiredRules,
+} from "./conditions/index.js";
+import type { Expression } from "./expressions/index.js";
 import { emitLayoutUi } from "./emitters/layout-ui.js";
 import { checkFormulas } from "./formula.js";
 
@@ -68,13 +77,14 @@ export function $onValidate(program: Program): void {
 
   for (const block of blocks) {
     if (block.model.kind !== "Model") continue;
+    checkRequiredButHidden(program, block.model);
     for (const prop of block.model.properties.values()) {
-      checkConditions(program, prop);
       checkRequiredButHidden(program, prop);
       checkEncodedCheckboxGroup(program, prop);
     }
   }
 
+  checkConditions(program);
   checkWidgets(program);
   checkCatalogue(program);
   checkMappings(program);
@@ -86,8 +96,7 @@ export function $onValidate(program: Program): void {
 function checkCardinalityPaths(program: Program): void {
   const visit = (namespace: Namespace): void => {
     for (const model of namespace.models.values()) {
-      const modelPaths = cardinalityRequiredPaths(program, model);
-      const modelConditions = cardinalityRequiredWhen(program, model);
+      const modelConditions = propRequiredRules(program, model);
       const modelAlternatives = cardinalityAtLeastOnePathWhenPresent(
         program,
         model,
@@ -97,8 +106,7 @@ function checkCardinalityPaths(program: Program): void {
         ...cardinalityPositiveDecimalStringWhenPathPresent(program, model),
       ];
       if (
-        (modelPaths.length ||
-          modelConditions.length ||
+        (modelConditions.length ||
           modelAlternatives.length ||
           modelPositiveConditions.length) &&
         !readBlock(program, model)
@@ -115,11 +123,6 @@ function checkCardinalityPaths(program: Program): void {
         const root = objectBehind(program, property);
         if (!root) {
           for (const path of [
-            ...cardinalityRequiredPaths(program, property),
-            ...cardinalityRequiredWhen(program, property).flatMap((entry) => [
-              entry.targetPath,
-              entry.sourcePath,
-            ]),
             ...cardinalityAtLeastOnePathWhenPresent(program, property).flatMap(
               (entry) => [entry.sourcePath, ...entry.targetPaths],
             ),
@@ -159,35 +162,6 @@ function checkCardinalityTarget(
 ): void {
   const modelName =
     root.name || (target.kind === "ModelProperty" ? target.name : "the model");
-  for (const path of cardinalityRequiredPaths(program, target)) {
-    reportCardinalityPath(program, target, root, modelName, path);
-  }
-  for (const entry of cardinalityRequiredWhen(program, target)) {
-    reportCardinalityPath(program, target, root, modelName, entry.targetPath);
-    const source = resolvedProperty(root, entry.sourcePath.split("."));
-    if (!source) {
-      reportCardinalityPath(program, target, root, modelName, entry.sourcePath);
-      continue;
-    }
-    const enumeration = enumOf(source.type);
-    if (!enumeration) continue;
-    const members = [...enumeration.members.values()].map(
-      (member) => member.value ?? member.name,
-    );
-    if (!members.includes(entry.value as string | number)) {
-      reportDiagnostic(program, {
-        code: "condition-value-not-in-enum",
-        target,
-        format: {
-          value: String(entry.value),
-          enumName: enumeration.name,
-          members:
-            members.slice(0, 6).join(", ") +
-            (members.length > 6 ? ", ..." : ""),
-        },
-      });
-    }
-  }
   for (const entry of cardinalityAtLeastOnePathWhenPresent(program, target)) {
     reportCardinalityPath(program, target, root, modelName, entry.sourcePath);
     for (const path of entry.targetPaths) {
@@ -595,66 +569,168 @@ const name = (type: Model | Scalar | Enum) => type.name || "an anonymous model";
 // ---------------------------------------------------------------------------
 // conditions
 
-/** Every condition on a property, whichever effect it drives. */
-function conditionsOf(program: Program, prop: ModelProperty): Condition[] {
-  return [
-    ...propVisibleWhen(program, prop),
-    ...propEnabledWhen(program, prop),
-    ...propReadOnlyWhen(program, prop),
-    ...propRequiredWhen(program, prop),
-    ...propValidationConstraintsWhen(program, prop).map(
-      (item) => item.condition,
-    ),
-  ];
+/** The condition decorators, and what each writes. */
+const CONDITION_KINDS = [
+  { decorator: "@UI.visible", artifact: "a JSON Forms rule" },
+  { decorator: "@UI.enabled", artifact: "a JSON Forms rule" },
+  { decorator: "@UI.readOnly", artifact: "a JSON Forms rule" },
+  { decorator: "@Validation.required", artifact: "a JSON Schema if" },
+  { decorator: "@Validation.constraints", artifact: "a JSON Schema if" },
+] as const satisfies { decorator: ConditionDecorator; artifact: string }[];
+
+/**
+ * Check every rule declared in the program, except a layout's, which `resolveLayout` checks:
+ * that it resolves, that it fits the artifact it's written to, that its subject is inside the
+ * property's type or the model, that it isn't stacked, and that it compares an enumerated
+ * field with one of its members.
+ */
+function checkConditions(program: Program): void {
+  const layouts = new Set(allLayouts(program).keys());
+  const visit = (namespace: Namespace): void => {
+    for (const model of namespace.models.values()) {
+      if (layouts.has(model)) continue;
+      for (const { decorator, artifact } of CONDITION_KINDS) {
+        const declarations = conditionDeclarations(program, model, decorator);
+        checkStacked(program, model, declarations);
+        for (const declaration of declarations) {
+          if (!declaration.subject)
+            reportDiagnostic(program, {
+              code: "condition-subject-invalid",
+              messageId: "missing",
+              target: model,
+              format: {
+                decorator: declaration.decorator,
+                name: model.name || "an anonymous model",
+              },
+            });
+          else checkCondition(program, model, declaration, artifact);
+        }
+      }
+      for (const prop of model.properties.values())
+        for (const { decorator, artifact } of CONDITION_KINDS) {
+          const declarations = conditionDeclarations(program, prop, decorator);
+          checkStacked(program, prop, declarations);
+          for (const declaration of declarations)
+            checkCondition(program, prop, declaration, artifact);
+        }
+    }
+    for (const child of namespace.namespaces.values()) visit(child);
+  };
+  visit(program.getGlobalNamespaceType());
+}
+
+function checkStacked(
+  program: Program,
+  owner: Model | ModelProperty,
+  declarations: ConditionDeclaration[],
+): void {
+  for (const declaration of stacked(declarations))
+    reportDiagnostic(program, {
+      code: "condition-stacked",
+      target: owner,
+      format: {
+        decorator: declaration.decorator,
+        name: owner.name || "an anonymous model",
+      },
+    });
+}
+
+function checkCondition(
+  program: Program,
+  owner: Model | ModelProperty,
+  declaration: ConditionDeclaration,
+  artifact: string,
+): void {
+  const { condition, diagnostics, pathOf } = ownCondition(
+    program,
+    owner,
+    declaration,
+  );
+  program.reportDiagnostics(diagnostics);
+  if (!condition) return;
+  const name = owner.name || "an anonymous model";
+  const unsupported = (reason: string) =>
+    reportDiagnostic(program, {
+      code: "condition-unsupported",
+      target: owner,
+      format: { decorator: declaration.decorator, name, artifact, reason },
+    });
+  const required = declaration.decorator === "@Validation.required";
+  // `@UI.readOnly` and `@Validation.constraints` without a condition always apply.
+  const unconditional =
+    declaration.decorator === "@UI.readOnly" ||
+    declaration.decorator === "@Validation.constraints";
+  if (!declaration.condition) {
+    if (required && !condition.subject)
+      unsupported("without a condition, make the property required");
+    else if (!required && !unconditional) unsupported("it needs a condition");
+    return;
+  }
+  if (always(condition.expression))
+    return unsupported("true always holds, so leave out the condition");
+  const list = owner.kind === "ModelProperty" && isListType(owner.type);
+  const nested =
+    required &&
+    !!condition.subject &&
+    (condition.insideInner || owner.kind === "Model");
+  if (condition.subject && list && !nested)
+    return unsupported(
+      "a subject inside a list item takes a condition on that item's fields",
+    );
+  try {
+    if (artifact === "a JSON Forms rule")
+      jsonFormsCondition(condition.expression, pathOf);
+    else {
+      // An empty Or<[]> has no disjuncts, so check it whole.
+      const parts = disjuncts(condition.expression);
+      for (const expression of parts.length ? parts : [condition.expression])
+        schemaCondition(expression, nested ? pathInInput : pathOf);
+    }
+  } catch (error) {
+    if (!(error instanceof ConditionProblem)) throw error;
+    unsupported(error.message);
+  }
+  checkEnumValues(program, owner, condition.expression);
 }
 
 /**
- * A condition compares a source property against a literal. If the source is enumerated
- * and the literal is not one of its members, the condition can never hold -- so the field
- * it governs is permanently hidden, permanently read-only, or never required, and no test notices.
+ * A comparison of an enumerated field with a value that isn't one of its members never holds,
+ * so the field it governs is permanently hidden, read-only, or never required.
  */
-function checkConditions(program: Program, prop: ModelProperty): void {
-  const model = prop.model;
-  if (!model) return;
-  const atomic = (
-    condition: Condition,
-  ): Exclude<Condition, { operator: "any" }>[] =>
-    condition.operator === "any" ? condition.predicates : [condition];
-  for (const condition of conditionsOf(program, prop).flatMap(atomic)) {
-    const declaringModel = conditionSourceModel(condition);
-    if (declaringModel && declaringModel !== model) {
-      reportDiagnostic(program, {
-        code: "condition-source-not-sibling",
-        target: prop,
-        format: { source: condition.sourcePath.join("."), target: prop.name },
-      });
-      continue;
-    }
-    const source = conditionSource(model, condition.sourcePath);
-    if (!source) {
-      reportDiagnostic(program, {
-        code: "condition-path-unresolved",
-        target: prop,
-        format: { path: condition.sourcePath.join("."), model: model.name },
-      });
-      continue;
-    }
-    const enumeration = enumOf(source.type);
-    if (!enumeration) continue;
+function checkEnumValues(
+  program: Program,
+  owner: Model | ModelProperty,
+  expression: Expression,
+): void {
+  const visit = (e: Expression): void => {
+    // Answered<x> compares with null, "", and [], which no enum lists.
+    if (answeredField(e)) return;
+    if (e.kind === "not") return visit(e.condition);
+    if (e.kind === "and" || e.kind === "or") return e.conditions.forEach(visit);
+    if (e.kind !== "is") return;
+    // `Is<value, "in", Form.list>` compares the list's items with a literal on the left.
+    const contains = e.operator === "in" && e.right.kind === "field";
+    const [field, other] = contains ? [e.right, e.left] : [e.left, e.right];
+    if (field.kind !== "field") return;
+    const enumeration = enumOf(field.property.type);
+    if (!enumeration) return;
     const members = [...enumeration.members.values()].map(
       (m) => m.value ?? m.name,
     );
     const values =
-      condition.operator === "in"
-        ? condition.values
-        : condition.operator === "equals" || condition.operator === "notEquals"
-          ? [condition.value]
+      other.kind === "list"
+        ? other.items.map((item) =>
+            item.kind === "literal" ? item.value : undefined,
+          )
+        : other.kind === "literal"
+          ? [other.value]
           : [];
     for (const value of values) {
-      if (members.includes(value as string | number)) continue;
+      if (value === undefined || members.includes(value as string | number))
+        continue;
       reportDiagnostic(program, {
         code: "condition-value-not-in-enum",
-        target: prop,
+        target: owner,
         format: {
           value: String(value),
           enumName: enumeration.name,
@@ -664,24 +740,8 @@ function checkConditions(program: Program, prop: ModelProperty): void {
         },
       });
     }
-  }
-}
-
-function conditionSource(
-  model: Model,
-  path: string[],
-): ModelProperty | undefined {
-  let current: Model = model;
-  let property: ModelProperty | undefined;
-  for (const [index, step] of path.entries()) {
-    property = modelProperties(current).find((item) => item.name === step);
-    if (!property) return undefined;
-    if (index === path.length - 1) return property;
-    if (property.type.kind !== "Model" || property.type.indexer)
-      return undefined;
-    current = property.type;
-  }
-  return property;
+  };
+  visit(expression);
 }
 
 /** The enum behind a property's type, looking through an array. */
@@ -695,16 +755,51 @@ function enumOf(type: Type): Enum | undefined {
  * A field that is always required but only sometimes visible is a dead end: the applicant
  * cannot submit and cannot see why. This is the check that is impossible in the shipping
  * architecture, where requiredness lives in the JSON Schema and visibility in the UI
- * schema, in different languages.
+ * schema, in different languages. Checks the property's own `@UI.visible`, and each one with
+ * a subject on the property or model.
  */
-function checkRequiredButHidden(program: Program, prop: ModelProperty): void {
-  if (prop.optional) return;
-  if (!propVisibleWhen(program, prop).length) return;
-  reportDiagnostic(program, {
-    code: "required-but-unreachable",
-    target: prop,
-    format: { name: prop.name },
-  });
+function checkRequiredButHidden(
+  program: Program,
+  owner: Model | ModelProperty,
+): void {
+  for (const declaration of propVisibleRules(program, owner)) {
+    if (!declaration.condition) continue;
+    let field: ModelProperty | undefined;
+    let fieldName: string;
+    if (!declaration.subject) {
+      if (owner.kind !== "ModelProperty") continue;
+      field = owner;
+      fieldName = owner.name;
+    } else {
+      const path = subjectPath(program, declaration.subject, owner);
+      const start =
+        owner.kind === "Model" ? owner : subjectModel(program, owner);
+      field = path && start && walkPath(program, start, path);
+      fieldName = path ? path.join(".") : "";
+    }
+    if (field && !field.optional)
+      reportDiagnostic(program, {
+        code: "required-but-unreachable",
+        target: owner,
+        format: { name: fieldName },
+      });
+  }
+}
+
+/** Follow `path` from `model` through objects and list items to its last property. */
+function walkPath(
+  program: Program,
+  model: Model,
+  path: string[],
+): ModelProperty | undefined {
+  let current: Model | undefined = model;
+  let prop: ModelProperty | undefined;
+  for (const step of path) {
+    prop = current && allProperties(current).get(step);
+    if (!prop) return undefined;
+    current = objectBehind(program, prop);
+  }
+  return prop;
 }
 
 // ---------------------------------------------------------------------------

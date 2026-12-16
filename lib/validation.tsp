@@ -8,10 +8,23 @@ using TypeSpec.Reflection;
 
 namespace SimplerForms.Validation;
 
-/** Apply source-specific limits to this use of a reusable question without changing its identity. */
+/**
+ * Apply source-specific limits to this use of a reusable question without changing its
+ * identity, such as `#{ minLength: 9 }`. With a condition, apply them only while it holds.
+ *
+ * On a property: `@Validation.constraints(patch, condition?)` for the property itself, or
+ * `@Validation.constraints(subject, patch, condition?)` for a field inside its type. On a
+ * model: `@Validation.constraints(subject, patch, condition?)`, where the subject is a field
+ * of the model or a path from one. Conditions work as they do on `@Validation.required`.
+ */
 extern dec constraints(
-  target: ModelProperty,
-  patch: valueof ValidationConstraints
+  target: Model | ModelProperty,
+  first:
+    | ModelProperty
+    | Path<ModelProperty[]>
+    | (valueof ValidationConstraints),
+  second?: unknown | (valueof ValidationConstraints),
+  third?: unknown
 );
 
 /**
@@ -21,35 +34,6 @@ extern dec constraints(
  * without assigning those presentation mechanics a new semantic identity.
  */
 extern dec exclusiveValues(target: ModelProperty, ...values: valueof unknown[]);
-
-/** Apply constraints only when a sibling field equals the declared value. */
-extern dec constraintsWhen(
-  target: ModelProperty,
-  source: ModelProperty,
-  equals: valueof unknown,
-  patch: valueof ValidationConstraints
-);
-
-/**
- * Require the named descendant paths for this occurrence of a reusable object.
- *
- * Paths are relative to the decorated semantic block or property. A Model target must be an
- * emitted `@Meta.question` or `@Meta.form` block; otherwise the annotation would have no artifact
- * boundary and compilation fails. This is deliberately narrower than a schema override: it can
- * only add requiredness, which JSON Schema can compose safely beside a `$ref`.
- */
-extern dec requiredPaths(
-  target: Model | ModelProperty,
-  ...paths: valueof string[]
-);
-
-/** Require one descendant path when another descendant path has the supplied value. */
-extern dec requiredPathWhen(
-  target: Model | ModelProperty,
-  targetPath: valueof string,
-  sourcePath: valueof string,
-  equals: valueof unknown
-);
 
 /** Require at least one named descendant path when the source descendant path is present. */
 extern dec atLeastOnePathWhenPresent(
@@ -75,17 +59,25 @@ extern dec positiveDecimalStringWhenPathPresent(
 /** Require a value for at least one of the named sibling properties. */
 extern dec atLeastOneOf(target: Model, ...properties: ModelProperty[]);
 
-extern dec requiredWhen(
-  target: ModelProperty,
-  source: ModelProperty,
-  equals: valueof unknown
-);
-
-/** Require a field from a condition on a nested sibling path, relative to the containing model. */
-extern dec requiredWhenPath(
-  target: ModelProperty,
-  sourcePath: valueof string,
-  equals: valueof unknown
+/**
+ * Require the property, or a field inside it, while the condition holds, such as
+ * `Is<Form.country, "eq", Country.USA>`. A bare boolean field, such as `Form.isUS`, holds
+ * while it's `true`.
+ *
+ * On a property: `@Validation.required(condition)` for the property itself, or
+ * `@Validation.required(subject, condition?)` for a field inside its type, such as
+ * `Contact.email`. One argument is the subject when it's a field inside the property's type,
+ * and the condition otherwise. On a model: `@Validation.required(subject, condition?)`, where
+ * the subject is a field of the model or a path from one, such as
+ * `Path<[Form.contact, Contact.email]>`.
+ *
+ * A subject is required only while the object that contains it is present: requiring
+ * `Contact.email` on `contact` doesn't require `contact`.
+ */
+extern dec required(
+  target: Model | ModelProperty,
+  first?: unknown,
+  second?: unknown
 );
 
 /** Require this date to be the same as or later than a sibling date. */

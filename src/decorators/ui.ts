@@ -5,19 +5,11 @@ import type {
   ModelProperty,
   Namespace,
   Scalar,
+  Type,
 } from "@typespec/compiler";
 import { $summary } from "@typespec/compiler";
 import { stateKeys } from "../lib.js";
-import {
-  type Ctx,
-  condition,
-  countCondition,
-  literal,
-  negatedCondition,
-  plain,
-  push,
-  set,
-} from "./shared.js";
+import { type Ctx, plain, set } from "./shared.js";
 
 // --- layouts --------------------------------------------------------------
 
@@ -107,114 +99,35 @@ export const $order = (ctx: Ctx, target: Model, ...props: ModelProperty[]) =>
 export const $omit = (ctx: Ctx, target: ModelProperty) =>
   set(ctx, stateKeys.omit, target, true);
 
-export const $readOnly = (ctx: Ctx, target: ModelProperty) =>
-  set(ctx, stateKeys.readOnly, target, true);
+/**
+ * Store only `@UI.readOnly()` with no arguments, on a property. `propReadOnlyRules` reads the
+ * other forms from the decorator's application.
+ */
+export const $readOnly = (
+  ctx: Ctx,
+  target: Model | ModelProperty,
+  first?: Type,
+) => {
+  if (!first && target.kind === "ModelProperty")
+    set(ctx, stateKeys.readOnly, target, true);
+};
 
 // --- conditional behavior -------------------------------------------------
+//
+// `@UI.visible` and `@UI.enabled` store nothing: `propVisibleRules` and `propEnabledRules` read
+// their arguments from the decorator's application, which TypeSpec keeps with each argument's
+// syntax.
 
-export const $visibleWhen = (
-  ctx: Ctx,
-  target: ModelProperty,
-  source: ModelProperty | Model,
-  equals: unknown,
-) => push(ctx, stateKeys.visibleWhen, target, condition(source, equals));
+export const $visible = (
+  _ctx: Ctx,
+  _target: Model | ModelProperty,
+  _first?: Type,
+  _second?: Type,
+) => {};
 
-/**
- * Hide the field until the source is answered with a value other than `equals`.
- *
- * Recorded as a negated `visibleWhen`, as `disabledWhen` is a negated `enabledWhen`, so every
- * consumer that already reads visibility handles it unchanged. Unlike `disabledWhen`, the
- * field also stays hidden while the source is unanswered: a field kept for the complement of a
- * value -- Province, for a country other than the US -- has nothing to apply to until a value
- * is chosen.
- */
-export const $hiddenWhen = (
-  ctx: Ctx,
-  target: ModelProperty,
-  source: ModelProperty | Model,
-  equals: unknown,
-) =>
-  push(
-    ctx,
-    stateKeys.visibleWhen,
-    target,
-    negatedCondition(source, equals, { requiresAnswer: true }),
-  );
-
-/**
- * Enable the field while the source equals `equals`, or with `whileUnanswered` also while the
- * source is unanswered.
- */
-export const $enabledWhen = (
-  ctx: Ctx,
-  target: ModelProperty,
-  source: ModelProperty | Model,
-  equals: unknown,
-  options?: { whileUnanswered?: boolean },
-) =>
-  push(ctx, stateKeys.enabledWhen, target, {
-    ...condition(source, equals),
-    ...(options?.whileUnanswered ? { orUnanswered: true } : {}),
-  });
-
-export const $disabledWhen = (
-  ctx: Ctx,
-  target: ModelProperty,
-  source: ModelProperty | Model,
-  equals: unknown,
-) => push(ctx, stateKeys.enabledWhen, target, negatedCondition(source, equals));
-
-export const $enabledWhenAny = (
-  ctx: Ctx,
-  target: ModelProperty,
-  source: ModelProperty | Model,
-  ...equals: unknown[]
-) => {
-  const base = condition(source, null);
-  push(ctx, stateKeys.enabledWhen, target, {
-    operator: "in",
-    sourcePath: base.sourcePath,
-    sourceIsArray: base.sourceIsArray,
-    values: equals.map(literal),
-  });
-};
-
-export const $enabledWhenCount = (
-  ctx: Ctx,
-  target: ModelProperty,
-  source: ModelProperty,
-  minimum: number,
-) => {
-  const count = countCondition(ctx, target, source, minimum);
-  if (count) push(ctx, stateKeys.enabledWhen, target, count);
-};
-
-/**
- * Enable a field once a sibling list reaches capacity, while keeping an already-saved
- * value operable if the list later falls below that threshold. This is the narrow
- * disjunction needed by overflow attachment controls; it deliberately does not expose
- * an arbitrary expression AST.
- */
-export const $enabledWhenCountOrPresent = (
-  ctx: Ctx,
-  target: ModelProperty,
-  source: ModelProperty,
-  minimum: number,
-) => {
-  const count = countCondition(ctx, target, source, minimum);
-  if (!count) return;
-  push(ctx, stateKeys.enabledWhen, target, {
-    operator: "any",
-    predicates: [
-      count,
-      { operator: "present", sourcePath: [target.name], sourceIsArray: false },
-    ],
-  });
-};
-
-export const $readOnlyWhen = (
-  ctx: Ctx,
-  target: ModelProperty,
-  source: ModelProperty | Model,
-  equals: unknown,
-) => push(ctx, stateKeys.readOnlyWhen, target, condition(source, equals));
+export const $enabled = (
+  _ctx: Ctx,
+  _target: Model | ModelProperty,
+  _first?: Type,
+  _second?: Type,
+) => {};

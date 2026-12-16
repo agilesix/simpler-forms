@@ -10,7 +10,6 @@ import {
 } from "../layout.js";
 import { inheritEnablement, mergeRules } from "./rules.js";
 import {
-  type AtomicCondition,
   modelLabel,
   propHelpText,
   propLabel,
@@ -19,8 +18,8 @@ import {
 } from "../model.js";
 import {
   type UiNode,
+  addRule,
   emitBlockUi,
-  jsonFormsCondition,
   layoutSource,
   propertyUi,
   rescopeUi,
@@ -80,7 +79,7 @@ function build(
     if (node.condition)
       out.rule = {
         effect: node.condition.effect,
-        condition: allOf(node.condition.conditions),
+        condition: node.condition.condition,
       };
     return out;
   };
@@ -138,6 +137,8 @@ function build(
     }
     if (!ui) return [];
     ui = present(ui, node);
+    for (const { scope, effect, condition } of node.targets ?? [])
+      ui = addRule(ui, scope, { effect, condition });
     if (node.flatten && ui.type === "Group" && !isList(node.prop.type)) {
       // An element has one rule, so combine the field's rule with each child's own.
       const rule = ui.rule as Parameters<typeof mergeRules>[1] | undefined;
@@ -203,12 +204,6 @@ function build(
   const combined = inheritEnablement(ui);
   return { ui: combined, diagnostics: duplicateLabels(layout, combined) };
 }
-
-/** One JSON Forms condition that holds while every one of `conditions` holds. */
-const allOf = (conditions: AtomicCondition[]): Record<string, unknown> =>
-  conditions.length === 1
-    ? jsonFormsCondition(conditions[0])
-    : { type: "AND", conditions: conditions.map(jsonFormsCondition) };
 
 /** Re-prefix a node's scopes with each of `steps`, outermost first. */
 function rescopeAll(node: UiNode, steps: string[]): UiNode {

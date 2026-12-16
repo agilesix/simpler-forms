@@ -233,14 +233,14 @@ describe("emitBlockUi", () => {
     );
   });
 
-  describe("@UI.hiddenWhen", () => {
-    it("emits a SHOW rule that holds only once the source is answered with another value", async () => {
+  describe("@UI.visible with Not<Is<…>>", () => {
+    it("emits SHOW rule that holds while source is missing", async () => {
       const ui = await formUi(
         spec(`
           ${formMeta("hidden")}
           model Hidden {
             country?: string;
-            @UI.hiddenWhen(Hidden.country, "USA")
+            @UI.visible(Not<Is<Hidden.country, "eq", "USA">>)
             province?: string;
           }
         `),
@@ -252,34 +252,25 @@ describe("emitBlockUi", () => {
           effect: "SHOW",
           condition: {
             scope: "#/properties/country",
-            failWhenUndefined: true,
-            schema: {
-              allOf: [
-                {
-                  not: {
-                    anyOf: [
-                      { type: "null" },
-                      { const: "" },
-                      { type: "array", maxItems: 0 },
-                    ],
-                  },
-                },
-                { not: { const: "USA" } },
-              ],
-            },
+            schema: { not: { const: "USA" } },
           },
         },
       });
     });
   });
 
-  describe("@UI.enabledWhen with whileUnanswered", () => {
-    it("emits an ENABLE rule that also holds while the source is unanswered", async () => {
+  describe("@UI.enabled with Not<Exists<>>", () => {
+    it("emits ENABLE rule that also holds while source is missing", async () => {
       const ui = await formUi(
         spec(`
           ${formMeta("while-unanswered")}
           model WhileUnanswered {
-            @UI.enabledWhen(WhileUnanswered.country, "USA", #{ whileUnanswered: true })
+            @UI.enabled(
+              Or<[
+              Not<Exists<WhileUnanswered.country>>,
+              Is<WhileUnanswered.country, "eq", "USA">
+            ]>
+            )
             state?: string;
             country?: string;
           }
@@ -295,23 +286,16 @@ describe("emitBlockUi", () => {
             schema: {
               anyOf: [
                 {
-                  anyOf: [
-                    {
-                      not: {
-                        type: [
-                          "null",
-                          "boolean",
-                          "object",
-                          "array",
-                          "number",
-                          "string",
-                        ],
-                      },
-                    },
-                    { type: "null" },
-                    { const: "" },
-                    { type: "array", maxItems: 0 },
-                  ],
+                  not: {
+                    type: [
+                      "null",
+                      "boolean",
+                      "object",
+                      "array",
+                      "number",
+                      "string",
+                    ],
+                  },
                 },
                 { const: "USA" },
               ],
@@ -322,20 +306,72 @@ describe("emitBlockUi", () => {
     });
   });
 
+  describe("condition with subject", () => {
+    it("emits rule on subject inside group", async () => {
+      const ui = await formUi(
+        spec(`
+          ${formMeta("targeted")}
+          model Targeted {
+            isBusiness?: boolean;
+            @UI.visible(
+              QuestionContact.email,
+              Is<Targeted.isBusiness, "eq", true>
+            )
+            contact?: QuestionContact;
+          }
+        `),
+      );
+
+      expect(ui.elements?.[1]).toEqual({
+        type: "Group",
+        label: "A person to contact.",
+        elements: [
+          { type: "Control", scope: "#/properties/contact/properties/name" },
+          {
+            type: "Control",
+            scope: "#/properties/contact/properties/email",
+            rule: {
+              effect: "SHOW",
+              condition: {
+                scope: "#/properties/isBusiness",
+                schema: { const: true },
+              },
+            },
+          },
+        ],
+      });
+    });
+
+    it("reads condition fields inside property's type", async () => {
+      const ui = await formUi(
+        spec(`
+          ${formMeta("targeted")}
+          model Targeted {
+            @UI.enabled(
+              QuestionContact.email,
+              Is<QuestionContact.name, "eq", "Ada">
+            )
+            contact?: QuestionContact;
+          }
+        `),
+      );
+
+      expect(ui.elements?.[0].elements?.[1].rule).toEqual({
+        effect: "ENABLE",
+        condition: {
+          scope: "#/properties/contact/properties/name",
+          schema: { const: "Ada" },
+        },
+      });
+    });
+  });
+
   describe("a condition on a property that lays out as a Group", () => {
     it.each([
-      { decorator: "@UI.visibleWhen", effect: "SHOW", type: "QuestionContact" },
-      {
-        decorator: "@UI.enabledWhen",
-        effect: "ENABLE",
-        type: "QuestionContact",
-      },
-      {
-        decorator: "@UI.readOnlyWhen",
-        effect: "DISABLE",
-        type: "QuestionContact",
-      },
-      { decorator: "@UI.enabledWhen", effect: "ENABLE", type: "Business" },
+      { decorator: "@UI.visible", effect: "SHOW", type: "QuestionContact" },
+      { decorator: "@UI.enabled", effect: "ENABLE", type: "QuestionContact" },
+      { decorator: "@UI.readOnly", effect: "DISABLE", type: "QuestionContact" },
+      { decorator: "@UI.enabled", effect: "ENABLE", type: "Business" },
     ])(
       "emits the rule on the Group ($decorator on $type)",
       async ({ decorator, effect, type }) => {
@@ -347,7 +383,7 @@ describe("emitBlockUi", () => {
             ${formMeta("group-rule")}
             model GroupRule {
               isBusiness?: boolean;
-              ${decorator}(GroupRule.isBusiness, true)
+              ${decorator}(Is<GroupRule.isBusiness, "eq", true>)
               details?: ${type};
             }
           `),

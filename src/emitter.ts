@@ -311,7 +311,7 @@ function mergeSchema(a: Json, b: Json): Json {
     if (key === "allOf" && Array.isArray(out.allOf)) {
       out.allOf = [...out.allOf, ...value];
     } else if (key === "required" && Array.isArray(out.required)) {
-      // Requiredness only adds: a model-level @Validation.requiredPaths keeps what the model
+      // Requiredness only adds: a model-level @Validation.required keeps what the model
       // already requires.
       out.required = [...new Set([...out.required, ...value])];
     } else if (

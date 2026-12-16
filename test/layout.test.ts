@@ -35,7 +35,7 @@ const spec = (layouts: string) => `
     model Address {
       street?: string;
       country?: Country;
-      @UI.enabledWhen(Address.country, Country.USA)
+      @UI.enabled(Is<Address.country, "eq", Country.USA>)
       state?: string;
       county?: string;
       province?: string;
@@ -171,7 +171,7 @@ describe("@UI.layout", () => {
         model Vendor {
           isBusiness?: boolean;
 
-          @UI.visibleWhen(Vendor.isBusiness, true)
+          @UI.visible(Is<Vendor.isBusiness, "eq", true>)
           contact?: Person;
         }
 
@@ -576,11 +576,11 @@ describe("@UI.layout", () => {
             payee: {
               @UI.field(Person.address)
               address: {
-                @UI.visibleWhen(Address.country, Country.CAN)
+                @UI.visible(Is<Address.country, "eq", Country.CAN>)
                 province: Address.province;
               };
             };
-            @UI.hiddenWhen(Contacts.payee::type.title, "none")
+            @UI.visible(Not<Is<Path<[Contacts.payee, Person.title]>, "eq", "none">>)
             manager: Contacts.manager;
             contacts: Contacts.contacts;
           };
@@ -602,32 +602,23 @@ describe("@UI.layout", () => {
         effect: "SHOW",
         condition: {
           scope: `${P}/payee/properties/title`,
-          schema: {
-            allOf: [
-              {
-                not: {
-                  anyOf: [
-                    { type: "null" },
-                    { const: "" },
-                    { type: "array", maxItems: 0 },
-                  ],
-                },
-              },
-              { not: { const: "none" } },
-            ],
-          },
-          failWhenUndefined: true,
+          schema: { not: { const: "none" } },
         },
       });
     });
 
-    it("emits an ENABLE rule that also holds while the source is unanswered", async () => {
+    it("emits ENABLE rule that also holds while source is missing", async () => {
       const layout = await ui(`
         @UI.layout(Contacts)
         model ContactsLayout {
           people: {
             payee: Contacts.payee;
-            @UI.enabledWhen(Contacts.payee::type.title, "none", #{ whileUnanswered: true })
+            @UI.enabled(
+              Or<[
+              Not<Exists<Path<[Contacts.payee, Person.title]>>>,
+              Is<Path<[Contacts.payee, Person.title]>, "eq", "none">
+            ]>
+            )
             manager: Contacts.manager;
             contacts: Contacts.contacts;
           };
@@ -641,23 +632,16 @@ describe("@UI.layout", () => {
           schema: {
             anyOf: [
               {
-                anyOf: [
-                  {
-                    not: {
-                      type: [
-                        "null",
-                        "boolean",
-                        "object",
-                        "array",
-                        "number",
-                        "string",
-                      ],
-                    },
-                  },
-                  { type: "null" },
-                  { const: "" },
-                  { type: "array", maxItems: 0 },
-                ],
+                not: {
+                  type: [
+                    "null",
+                    "boolean",
+                    "object",
+                    "array",
+                    "number",
+                    "string",
+                  ],
+                },
               },
               { const: "none" },
             ],
@@ -697,7 +681,7 @@ describe("@UI.layout", () => {
               payee: {
                 title: Person.title;
                 ${flatten}
-                @UI.disabledWhen(Person.title, "none")
+                @UI.enabled(Not<Is<Person.title, "eq", "none">>)
                 address: Person.address;
               };
               manager: { manager: Contacts.manager; contacts: Contacts.contacts; };
@@ -719,6 +703,36 @@ describe("@UI.layout", () => {
       );
     });
 
+    it("emits rule on subject inside placed field", async () => {
+      const layout = await ui(`
+        @UI.layout(Contacts)
+        model ContactsLayout {
+          people: {
+            @UI.visible(
+              Person.title,
+              Is<Path<[Contacts.manager, Person.title]>, "eq", "lead">
+            )
+            payee: Contacts.payee;
+            manager: Contacts.manager;
+            contacts: Contacts.contacts;
+          };
+        }
+      `);
+      const [payee] = layout.elements[0].elements;
+      expect(payee.rule).toBeUndefined();
+      expect(payee.elements[1]).toEqual({
+        type: "Control",
+        scope: `${P}/payee/properties/title`,
+        rule: {
+          effect: "SHOW",
+          condition: {
+            scope: `${P}/manager/properties/title`,
+            schema: { const: "lead" },
+          },
+        },
+      });
+    });
+
     it("warns when a layout's condition replaces the field's own", async () => {
       expectDiagnostics(
         await diagnose(`
@@ -729,7 +743,7 @@ describe("@UI.layout", () => {
               payee: {
                 @UI.field(Person.address)
                 address: {
-                  @UI.visibleWhen(Address.country, Country.USA)
+                  @UI.visible(Is<Address.country, "eq", Country.USA>)
                   state: Address.state;
                 };
               };
@@ -751,7 +765,7 @@ describe("@UI.layout", () => {
           @UI.layout(Contacts)
           model ContactsLayout {
             people: {
-              @UI.visibleWhen(Contacts.payee::type.title, "x")
+              @UI.visible(Is<Path<[Contacts.payee, Person.title]>, "eq", "x">)
               payee: Contacts.payee;
               manager: Contacts.manager;
               contacts: Contacts.contacts;
@@ -769,8 +783,8 @@ describe("@UI.layout", () => {
           model ContactsLayout {
             people: {
               payee: Contacts.payee;
-              @UI.visibleWhen(Contacts.payee::type.title, "x")
-              @UI.enabledWhen(Contacts.payee::type.title, "y")
+              @UI.visible(Is<Path<[Contacts.payee, Person.title]>, "eq", "x">)
+              @UI.enabled(Is<Path<[Contacts.payee, Person.title]>, "eq", "y">)
               manager: Contacts.manager;
               contacts: Contacts.contacts;
             };
@@ -788,7 +802,7 @@ describe("@UI.layout", () => {
             people: {
               @UI.field(Contacts.payee)
               payee: { @UI.omit title: Person.title; };
-              @UI.visibleWhen(Contacts.payee::type.title, "x")
+              @UI.visible(Is<Path<[Contacts.payee, Person.title]>, "eq", "x">)
               manager: Contacts.manager;
               contacts: Contacts.contacts;
             };
@@ -800,7 +814,7 @@ describe("@UI.layout", () => {
   });
 });
 
-describe("stacked conditions", () => {
+describe("conditions combined with And", () => {
   /** The application from the issue, with `decorators` on its revision explanation. */
   const application = (decorators: string) => `
     import "simpler-forms";
@@ -824,7 +838,7 @@ describe("stacked conditions", () => {
         application: {
           applicationType: Application.applicationType;
 
-          @UI.enabledWhen(Application.applicationType, ApplicationType.Revision)
+          @UI.enabled(Is<Application.applicationType, "eq", ApplicationType.Revision>)
           revisionType: Application.revisionType;
 
           ${decorators}
@@ -841,36 +855,40 @@ describe("stacked conditions", () => {
 
   it.each([
     [
-      "@UI.enabledWhen",
+      "@UI.enabled",
       "ENABLE",
+      `Is<Application.applicationType, "eq", ApplicationType.Revision>`,
       { scope: `${P}/applicationType`, schema: { const: "Revision" } },
     ],
     [
-      "@UI.visibleWhen",
+      "@UI.visible",
       "SHOW",
+      `Is<Application.applicationType, "eq", ApplicationType.Revision>`,
       { scope: `${P}/applicationType`, schema: { const: "Revision" } },
     ],
     [
-      "@UI.readOnlyWhen",
+      "@UI.readOnly",
       "DISABLE",
+      `Is<Application.applicationType, "eq", ApplicationType.Revision>`,
       { scope: `${P}/applicationType`, schema: { const: "Revision" } },
     ],
     [
-      "@UI.enabledWhenAny",
+      "@UI.enabled",
       "ENABLE",
+      `Is<Application.applicationType, "in", [ApplicationType.Revision]>`,
       { scope: `${P}/applicationType`, schema: { enum: ["Revision"] } },
     ],
   ])(
-    "combines stacked conditions of one effect with AND (%s)",
-    async (decorator, effect, applicationType) => {
-      const sameEffect =
-        decorator === "@UI.enabledWhenAny" ? "@UI.enabledWhen" : decorator;
+    "writes And as AND of rule conditions (%s, %s)",
+    async (decorator, effect, first, applicationType) => {
       const [result, diagnostics] = await EmitTester.emit(
         "simpler-forms",
       ).compileAndDiagnose(
         application(`
-          ${decorator}(Application.applicationType, ApplicationType.Revision)
-          ${sameEffect}(Application.revisionType, "E")
+          ${decorator}(And<[
+            ${first},
+            Is<Application.revisionType, "eq", "E">
+          ]>)
         `),
       );
       expectDiagnosticEmpty(diagnostics);
@@ -883,35 +901,36 @@ describe("stacked conditions", () => {
     },
   );
 
-  it.each([
-    [
-      "@UI.visibleWhen, @UI.enabledWhen",
-      /mixes display conditions with different effects \(@UI.visibleWhen, @UI.enabledWhen\)/,
-    ],
-    [
-      "@UI.disabledWhen, @UI.disabledWhen",
-      /stacks @UI.disabledWhen with another condition/,
-    ],
-    [
-      "@UI.hiddenWhen, @UI.hiddenWhen",
-      /stacks @UI.hiddenWhen with another condition/,
-    ],
-    [
-      "@UI.visibleWhen, @UI.hiddenWhen",
-      /stacks @UI.hiddenWhen with another condition/,
-    ],
-  ])(
-    "rejects stacked conditions that cannot combine with AND (%s)",
-    async (decorators, message) => {
-      const [first, second] = decorators.split(", ");
+  it("rejects display conditions with different effects on one entry", async () => {
+    expectDiagnostics(
+      await EmitTester.diagnose(
+        application(`
+          @UI.visible(Is<Application.applicationType, "eq", ApplicationType.Revision>)
+          @UI.enabled(Is<Application.revisionType, "eq", "E">)
+        `),
+      ),
+      {
+        code: "simpler-forms/layout-condition-count",
+        message:
+          /mixes display conditions with different effects \(@UI.visible, @UI.enabled\)/,
+      },
+    );
+  });
+
+  it.each(["@UI.visible", "@UI.enabled", "@UI.readOnly"])(
+    "rejects same condition decorator twice on one entry (%s)",
+    async (decorator) => {
       expectDiagnostics(
         await EmitTester.diagnose(
           application(`
-            ${first}(Application.applicationType, ApplicationType.Revision)
-            ${second}(Application.revisionType, "E")
+            ${decorator}(Is<Application.applicationType, "eq", ApplicationType.Revision>)
+            ${decorator}(Is<Application.revisionType, "eq", "E">)
           `),
         ),
-        { code: "simpler-forms/layout-condition-count", message },
+        {
+          code: "simpler-forms/condition-stacked",
+          message: new RegExp(`${decorator} is applied to revisionOther`),
+        },
       );
     },
   );
@@ -927,7 +946,7 @@ describe("conditions that can hide a required field", () => {
       @Meta.form(#{ id: "changes", formName: "Changes" })
       model ChangeForm {
         changes?: Changes;
-        @Validation.requiredWhenPath("changes.pd", YesNo.yes)
+        @Validation.required(Is<Path<[ChangeForm.changes, Changes.pd]>, "eq", YesNo.yes>)
         formerPd?: string;
         always: string;
       }
@@ -943,7 +962,7 @@ describe("conditions that can hide a required field", () => {
           model L {
             s: {
               changes: ChangeForm.changes;
-              @UI.enabledWhen(ChangeForm.changes::type.pd, YesNo.yes)
+              @UI.enabled(Is<Path<[ChangeForm.changes, Changes.pd]>, "eq", YesNo.yes>)
               formerPd: ChangeForm.formerPd;
               always: ChangeForm.always;
             };
@@ -953,7 +972,7 @@ describe("conditions that can hide a required field", () => {
     );
   });
 
-  it("accepts a field enabled while unanswered or when it is required", async () => {
+  it("accepts a field enabled while missing or when it is required", async () => {
     expectDiagnosticEmpty(
       await Tester.diagnose(
         required(`
@@ -961,7 +980,12 @@ describe("conditions that can hide a required field", () => {
           model L {
             s: {
               changes: ChangeForm.changes;
-              @UI.enabledWhen(ChangeForm.changes::type.pd, YesNo.yes, #{ whileUnanswered: true })
+              @UI.enabled(
+                Or<[
+                Not<Exists<Path<[ChangeForm.changes, Changes.pd]>>>,
+                Is<Path<[ChangeForm.changes, Changes.pd]>, "eq", YesNo.yes>
+              ]>
+              )
               formerPd: ChangeForm.formerPd;
               always: ChangeForm.always;
             };
@@ -979,7 +1003,7 @@ describe("conditions that can hide a required field", () => {
           model L {
             s: {
               changes: ChangeForm.changes;
-              @UI.enabledWhen(ChangeForm.changes::type.org, YesNo.yes)
+              @UI.enabled(Is<Path<[ChangeForm.changes, Changes.org]>, "eq", YesNo.yes>)
               formerPd: ChangeForm.formerPd;
               always: ChangeForm.always;
             };
@@ -994,7 +1018,7 @@ describe("conditions that can hide a required field", () => {
     );
   });
 
-  it("warns about a stacked condition that narrows when the field is required", async () => {
+  it("warns about an AND that narrows when the field is required", async () => {
     expectDiagnostics(
       await Tester.diagnose(
         required(`
@@ -1002,8 +1026,12 @@ describe("conditions that can hide a required field", () => {
           model L {
             s: {
               changes: ChangeForm.changes;
-              @UI.enabledWhen(ChangeForm.changes::type.pd, YesNo.yes)
-              @UI.enabledWhen(ChangeForm.changes::type.org, YesNo.yes)
+              @UI.enabled(
+                And<[
+                Is<Path<[ChangeForm.changes, Changes.pd]>, "eq", YesNo.yes>,
+                Is<Path<[ChangeForm.changes, Changes.org]>, "eq", YesNo.yes>
+              ]>
+              )
               formerPd: ChangeForm.formerPd;
               always: ChangeForm.always;
             };
@@ -1026,7 +1054,7 @@ describe("conditions that can hide a required field", () => {
           model L {
             s: {
               changes: ChangeForm.changes;
-              @UI.disabledWhen(ChangeForm.changes::type.pd, YesNo.yes)
+              @UI.enabled(Not<Is<Path<[ChangeForm.changes, Changes.pd]>, "eq", YesNo.yes>>)
               formerPd: ChangeForm.formerPd;
               always: ChangeForm.always;
             };
@@ -1049,7 +1077,7 @@ describe("conditions that can hide a required field", () => {
             s: {
               changes: ChangeForm.changes;
               formerPd: ChangeForm.formerPd;
-              @UI.visibleWhen(ChangeForm.changes::type.pd, YesNo.yes)
+              @UI.visible(Is<Path<[ChangeForm.changes, Changes.pd]>, "eq", YesNo.yes>)
               always: ChangeForm.always;
             };
           }
@@ -1095,16 +1123,6 @@ describe("Path references in layouts", () => {
       "flattened entry",
       `extra: { @UI.flatten payee: Contacts.payee::type.address; };`,
       `extra: { @UI.flatten payee: Path<[Contacts.payee, Person.address]>; };`,
-    ],
-    [
-      "condition source",
-      `extra: { @UI.hiddenWhen(Contacts.payee::type.title, "none") name: Contacts.manager::type.name; };`,
-      `extra: { @UI.hiddenWhen(Path<[Contacts.payee, Person.title]>, "none") name: Contacts.manager::type.name; };`,
-    ],
-    [
-      "enabledWhenAny source",
-      `extra: { @UI.enabledWhenAny(Contacts.payee::type.title, "a", "b") name: Contacts.manager::type.name; };`,
-      `extra: { @UI.enabledWhenAny(Path<[Contacts.payee, Person.title]>, "a", "b") name: Contacts.manager::type.name; };`,
     ],
   ])(
     "emits the same layout for ::type and Path (%s)",
@@ -1185,5 +1203,107 @@ describe("Path references in layouts", () => {
         message: /Path<\[Person.address, Address.county\]> starts from Person/,
       },
     );
+  });
+});
+
+describe("entry condition over fields with their own", () => {
+  it("combines with field's own condition, field's first", async () => {
+    const [result, diagnostics] = await EmitTester.emit("simpler-forms")
+      .compileAndDiagnose(`
+      import "simpler-forms";
+      import "@typespec/json-schema";
+      using SimplerForms;
+
+      @JsonSchema.jsonSchema
+      namespace Repro {
+        enum Country { USA, CAN }
+        model Addr {
+          country?: Country;
+          @UI.enabled(Or<[
+            Not<Answered<Addr.country>>,
+            Is<Addr.country, "eq", Country.USA>
+          ]>)
+          state?: string;
+        }
+        model Contact { sameAsDirector?: boolean; submitting?: boolean; name?: string; address?: Addr; }
+
+        @Meta.form(#{ id: "repro", formName: "Repro" })
+        model F { contact?: Contact; }
+
+        @UI.layout(F)
+        model L {
+          people: {
+            @UI.field(F.contact)
+            contact: {
+              sameAsDirector: Contact.sameAsDirector;
+              submitting: Contact.submitting;
+              @UI.enabled(And<[
+                Is<Contact.sameAsDirector, "eq", false>,
+                Is<Contact.submitting, "eq", true>
+              ]>)
+              name: Contact.name;
+              @UI.enabled(Not<Is<Contact.sameAsDirector, "eq", true>>)
+              @UI.flatten
+              address: Contact.address;
+            };
+          };
+        }
+      }
+    `);
+    expectDiagnosticEmpty(diagnostics);
+    const ui = JSON.parse(result.outputs["forms/repro/ui.json"]);
+    const [, , name, country, state] = ui.elements[0].elements[0].elements;
+    const contact = `${P}/contact/properties`;
+    const notSame = {
+      scope: `${contact}/sameAsDirector`,
+      schema: { not: { const: true } },
+    };
+    expect(name.rule).toEqual({
+      effect: "ENABLE",
+      condition: {
+        type: "AND",
+        conditions: [
+          { scope: `${contact}/sameAsDirector`, schema: { const: false } },
+          { scope: `${contact}/submitting`, schema: { const: true } },
+        ],
+      },
+    });
+    expect(country.rule).toEqual({ effect: "ENABLE", condition: notSame });
+    expect(state.rule).toEqual({
+      effect: "ENABLE",
+      condition: {
+        type: "AND",
+        conditions: [
+          {
+            scope: `${contact}/address/properties/country`,
+            schema: {
+              anyOf: [
+                {
+                  anyOf: [
+                    {
+                      not: {
+                        type: [
+                          "null",
+                          "boolean",
+                          "object",
+                          "array",
+                          "number",
+                          "string",
+                        ],
+                      },
+                    },
+                    { type: "null" },
+                    { const: "" },
+                    { type: "array", maxItems: 0 },
+                  ],
+                },
+                { const: "USA" },
+              ],
+            },
+          },
+          notSame,
+        ],
+      },
+    });
   });
 });

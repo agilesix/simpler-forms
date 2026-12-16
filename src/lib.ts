@@ -100,8 +100,7 @@ export const $lib = createTypeSpecLibrary({
     "layout-condition-count": {
       severity: "error",
       messages: {
-        default: paramMessage`${"name"} mixes display conditions with different effects (${"decorators"}). Stacked conditions combine with AND only when they share an effect.`,
-        negated: paramMessage`${"name"} stacks ${"decorator"} with another condition. Only @UI.visibleWhen, @UI.enabledWhen, @UI.enabledWhenAny, and @UI.readOnlyWhen combine with AND.`,
+        default: paramMessage`${"name"} mixes display conditions with different effects (${"decorators"}). JSON Forms gives an element one rule, so use one of them.`,
       },
     },
     "layout-duplicate-label": {
@@ -227,28 +226,24 @@ export const $lib = createTypeSpecLibrary({
         default: paramMessage`${"name"} uses widget ${"widget"} from ${"enumName"}, which no namespace declares with @UI.widgets, so no renderer is known to provide it. Declare the program's widgets once, e.g. @UI.widgets(${"enumName"}).`,
       },
     },
-    "condition-path-unresolved": {
+    "condition-stacked": {
       severity: "error",
       messages: {
-        default: paramMessage`Condition path "${"path"}" does not resolve from ${"model"}.`,
+        default: paramMessage`${"decorator"} is applied to ${"name"} more than once for the same subject. Combine the conditions in one expression with And<[…]> or Or<[…]>.`,
       },
     },
-    "condition-count-source-not-array": {
+    "condition-subject-invalid": {
       severity: "error",
       messages: {
-        default: paramMessage`Count condition source ${"source"} must be an array property.`,
+        default: paramMessage`${"decorator"} on ${"name"} names ${"subject"}, which isn't a field inside ${"type"}.`,
+        missing: paramMessage`${"decorator"} on model ${"name"} needs a subject: the field of ${"name"} it applies to.`,
+        scalar: paramMessage`${"decorator"} on ${"name"} has a subject, but ${"name"} has no fields inside it.`,
       },
     },
-    "condition-count-minimum-invalid": {
+    "condition-unsupported": {
       severity: "error",
       messages: {
-        default: paramMessage`Count condition minimum must be a positive integer; received ${"minimum"}.`,
-      },
-    },
-    "condition-source-not-sibling": {
-      severity: "error",
-      messages: {
-        default: paramMessage`Condition source ${"source"} must be a sibling of target ${"target"} in the same model.`,
+        default: paramMessage`${"decorator"} on ${"name"} can't be written as ${"artifact"}: ${"reason"}.`,
       },
     },
     "cardinality-path-unresolved": {
@@ -463,7 +458,7 @@ export const $lib = createTypeSpecLibrary({
     "required-but-unreachable": {
       severity: "error",
       messages: {
-        default: paramMessage`${"name"} is always required but only sometimes visible, so an applicant can be blocked by a field they cannot see. Make it optional and use @Validation.requiredWhen, or drop the visibility condition.`,
+        default: paramMessage`${"name"} is always required but only sometimes visible, so an applicant can be blocked by a field they cannot see. Make it optional and use @Validation.required with a condition, or drop the visibility condition.`,
       },
     },
     "property-casing-collision": {
@@ -504,16 +499,9 @@ export const $lib = createTypeSpecLibrary({
     order: {},
     readOnly: {},
     omit: {},
-    visibleWhen: {},
-    enabledWhen: {},
-    readOnlyWhen: {},
-    requiredWhen: {},
     notBefore: {},
     validationConstraints: {},
     exclusiveValues: {},
-    validationConstraintsWhen: {},
-    requiredPaths: {},
-    requiredPathWhen: {},
     atLeastOnePathWhenPresent: {},
     requiredPathWhenPositiveDecimalString: {},
     positiveDecimalStringWhenPathPresent: {},
