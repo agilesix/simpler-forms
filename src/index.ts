@@ -64,13 +64,8 @@ export const $decorators = {
   "SimplerForms.Mapping": {
     targets: d.$targets,
     transforms: d.$transforms,
-    transform: d.$transform,
-    match: d.$match,
-    required: d.$required,
-    when: d.$when,
-    to: d.$to,
-    path: d.$path,
+    for: d.$for,
     from: d.$from,
-    otherwise: d.$otherwise,
+    when: d.$when,
   },
 };

@@ -6,6 +6,7 @@
  * `resolveExpression`, then writes it with `expressionJson`.
  */
 export { resolveExpression } from "./resolver.js";
+export type { ResolveExpressionOptions } from "./resolver.js";
 export { expressionJson } from "./json.js";
 export type { ExpressionJsonOptions } from "./json.js";
 export { expressionFields } from "./fields.js";

@@ -82,6 +82,11 @@ describe("expression templates", () => {
       "Mapping.Slice<Form.lines, 1, 3>",
       { $field: "lines[1:3]" },
     ],
+    [
+      "slice from start",
+      "Mapping.Slice<Form.lines, 0, 2>",
+      { $field: "lines[:2]" },
+    ],
     ["string literal", `"USA"`, "USA"],
     ["number literal", "5", 5],
     ["boolean literal", "true", true],

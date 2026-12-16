@@ -32,8 +32,7 @@ src/            the library implementation
   public.ts       the API a target emitter reads; the only semver-governed surface
   decorators/     decorator entry points, one module per namespace
   model.ts        typed accessors over decorator state
-  mapping.ts      resolveMapping: a form's links in one mapping, through what it composes
-  mapping-from.ts resolveMappingFrom: the same tree, from links declared on the target
+  mapping/        mappingDocument: a form's mapping in one target, shaped like the target
   expressions/    expression templates read as a typed tree and written as $-JSON
   forms.ts        which @Meta.form models are published, and with which layout
   layout.ts       resolves a @UI.layout's references, placements and conditions

@@ -158,69 +158,7 @@ export const $lib = createTypeSpecLibrary({
     "mapping-target-undeclared": {
       severity: "error",
       messages: {
-        default: paramMessage`${"name"} is linked in mapping ${"mapping"} from ${"enumName"}, which no namespace declares with @Mapping.targets, so no emitter is known to produce it. Declare the program's mappings once, e.g. @Mapping.targets(${"enumName"}).`,
-      },
-    },
-    "mapping-transform-undeclared": {
-      severity: "error",
-      messages: {
-        default: paramMessage`${"name"} is transformed with ${"transform"} from ${"enumName"}, which no namespace declares with @Mapping.transforms, so no emitter is known to implement it. Declare the program's transformations once, e.g. @Mapping.transforms(${"enumName"}).`,
-      },
-    },
-    "mapping-match-and-transform": {
-      severity: "error",
-      messages: {
-        default: paramMessage`${"name"} has both @Mapping.match and @Mapping.transform. A property changes its value one way: spell a lookup out with @Mapping.match, or name a transformation.`,
-      },
-    },
-    "mapping-when-value": {
-      severity: "error",
-      messages: {
-        exists: paramMessage`@Mapping.when on ${"name"} tests whether ${"source"} is answered, so it takes no value.`,
-        in: paramMessage`@Mapping.when on ${"name"} tests whether ${"source"} is one of a list's entries, so its value is a list.`,
-        default: paramMessage`@Mapping.when on ${"name"} compares ${"source"} with ${"operator"}, so it needs a value.`,
-      },
-    },
-    "mapping-when-source": {
-      severity: "error",
-      messages: {
-        default: paramMessage`@Mapping.when on ${"name"} names a model as its source: name a field of the form, or one item of a list field with Item.`,
-      },
-    },
-    "mapping-duplicate": {
-      severity: "error",
-      messages: {
-        default: paramMessage`${"name"} has more than one @Mapping.to for mapping ${"mapping"}. A model or property corresponds to one thing per mapping.`,
-      },
-    },
-    "mapping-path-unresolved": {
-      severity: "error",
-      messages: {
-        default: paramMessage`@Mapping.path "${"path"}" on ${"name"} does not resolve: ${"reason"}.`,
-      },
-    },
-    "mapping-target-out-of-context": {
-      severity: "error",
-      messages: {
-        default: paramMessage`In mapping ${"mapping"}, ${"source"} is linked to ${"target"}, which is not a property of ${"context"}, the model its parent maps to. Link the parent to the model that holds it, or link this path from the composing model with @Mapping.path.`,
-      },
-    },
-    "mapping-type-mismatch": {
-      severity: "error",
-      messages: {
-        default: paramMessage`In mapping ${"mapping"}, ${"source"} is linked to ${"target"}, but ${"reason"}.`,
-      },
-    },
-    "mapping-cardinality-mismatch": {
-      severity: "error",
-      messages: {
-        default: paramMessage`In mapping ${"mapping"}, ${"source"} is ${"sourceShape"} but ${"target"} is ${"targetShape"}.`,
-      },
-    },
-    "mapping-target-duplicate": {
-      severity: "error",
-      messages: {
-        default: paramMessage`In mapping ${"mapping"}, both ${"first"} and ${"second"} are linked to ${"target"}. Each target property takes its value from one source.`,
+        default: paramMessage`${"name"} is a root of mapping ${"mapping"} from ${"enumName"}, which no namespace declares with @Mapping.targets, so no emitter is known to produce it. Declare the program's mappings once, e.g. @Mapping.targets(${"enumName"}).`,
       },
     },
     "mapping-from-unresolved": {
@@ -229,40 +167,34 @@ export const $lib = createTypeSpecLibrary({
         default: paramMessage`In mapping ${"mapping"}, ${"target"} is filled from ${"source"}, which is not a field of ${"context"}, the field its parent is filled from.`,
       },
     },
+    "mapping-from-when-without-else": {
+      severity: "error",
+      messages: {
+        default: paramMessage`${"target"} is filled from a When<> with no else. Use @Mapping.when to leave the value out while a condition fails.`,
+      },
+    },
     "mapping-from-cardinality-mismatch": {
       severity: "error",
       messages: {
         default: paramMessage`In mapping ${"mapping"}, ${"target"} is ${"targetShape"} but ${"source"}, which fills it, is ${"sourceShape"}.`,
       },
     },
-    "mapping-from-select-not-a-list": {
+    "mapping-else-shape-mismatch": {
       severity: "error",
       messages: {
-        default: paramMessage`In mapping ${"mapping"}, ${"target"} reads items of ${"source"} with Item or Slice, but ${"source"} is not a list.`,
+        default: paramMessage`In mapping ${"mapping"}, ${"target"} is filled from ${"source"} or, when its condition fails, ${"otherwise"}, which is a different kind of field. Name an object where the other is an object, and a list where the other is a list.`,
       },
     },
-    "mapping-otherwise-shape-mismatch": {
+    "mapping-when-repeated": {
       severity: "error",
       messages: {
-        default: paramMessage`In mapping ${"mapping"}, ${"target"} is filled from ${"source"} or, when its conditions fail, ${"otherwise"}, which is a different kind of field. Name an object where the other is an object, and a list where the other is a list.`,
+        default: paramMessage`${"target"} has more than one @Mapping.when. Combine the conditions in one with And<[…]>.`,
       },
     },
-    "mapping-otherwise-without-when": {
+    "mapping-nested-multiple-targets": {
       severity: "error",
       messages: {
-        default: paramMessage`In mapping ${"mapping"}, ${"target"} has @Mapping.otherwise but no @Mapping.when, so it always uses its @Mapping.from. Add the condition that chooses between them.`,
-      },
-    },
-    "mapping-otherwise-without-from": {
-      severity: "error",
-      messages: {
-        default: paramMessage`In mapping ${"mapping"}, ${"target"} has @Mapping.otherwise but no @Mapping.from, so there's no field to use while its conditions hold. Add a @Mapping.from in the same mapping.`,
-      },
-    },
-    "mapping-from-select-on-model": {
-      severity: "error",
-      messages: {
-        default: paramMessage`In mapping ${"mapping"}, ${"target"} is a target model, filled from a form: Item and Slice name items of a list field, for a target property.`,
+        default: paramMessage`${"model"} is used in mappings ${"first"} and ${"second"}, but its @Mapping.from expressions don't name a mapping. Give it a @Mapping.for of its own, or use a separate model in each mapping.`,
       },
     },
     "mapping-from-wrapper": {
@@ -385,6 +317,12 @@ export const $lib = createTypeSpecLibrary({
         default: paramMessage`${"template"} reads a list, but ${"field"} isn't one.`,
       },
     },
+    "expression-in-not-a-list": {
+      severity: "error",
+      messages: {
+        default: `Compare with "in" holds when the value is one of a list's items, so it compares with a tuple, e.g. ["A", "B"].`,
+      },
+    },
     "expression-too-few-values": {
       severity: "error",
       messages: {
@@ -499,15 +437,9 @@ export const $lib = createTypeSpecLibrary({
     atLeastOneOf: {},
     formula: {},
     mappingTargets: {},
-    mappedTo: {},
-    mappingPaths: {},
-    mappedFrom: {},
+    mappingFor: {},
     mappingTransformSets: {},
-    mappingTransform: {},
-    mappingMatch: {},
-    mappingRequired: {},
     mappingWhen: {},
-    mappingOtherwise: {},
   },
 } as const);
 

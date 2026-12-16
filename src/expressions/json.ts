@@ -5,6 +5,11 @@ import type { Expression, FieldExpression } from "./types.js";
 export interface ExpressionJsonOptions {
   /** The name each property in a field path is written under. Defaults to its TypeSpec name. */
   name?: (property: ModelProperty) => string;
+  /**
+   * A path written before each field read outside `Each` and `Filter`, such as `applicant`
+   * for fields read relative to the form's `applicant` object.
+   */
+  prefix?: string;
 }
 
 /**
@@ -16,10 +21,20 @@ export function expressionJson(
   options: ExpressionJsonOptions = {},
 ): unknown {
   const name = options.name ?? ((p: ModelProperty) => p.name);
+  const prefix = options.prefix ? `${options.prefix}.` : "";
+  let depth = 0;
+  const inItem = (e: Expression) => {
+    depth++;
+    const out = json(e);
+    depth--;
+    return out;
+  };
   const json = (e: Expression): unknown => {
     switch (e.kind) {
       case "field":
-        return { $field: fieldPath(e, name) };
+        return {
+          $field: `${depth || e.root ? "" : prefix}${fieldPath(e, name)}`,
+        };
       case "literal":
         return e.value;
       case "list":
@@ -28,11 +43,11 @@ export function expressionJson(
         return {
           $each: {
             items: json(e.items),
-            ...(e.map ? { map: json(e.map) } : {}),
+            ...(e.map ? { map: inItem(e.map) } : {}),
           },
         };
       case "filter":
-        return { $filter: { items: json(e.items), where: json(e.where) } };
+        return { $filter: { items: json(e.items), where: inItem(e.where) } };
       case "count":
         return { $count: json(e.items) };
       case "compare":

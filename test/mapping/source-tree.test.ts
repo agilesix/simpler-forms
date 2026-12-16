@@ -9,41 +9,24 @@ import {
   expectDiagnostics,
 } from "@typespec/compiler/testing";
 import { describe, expect, it } from "vitest";
-import { type MappingNode, resolveMapping } from "../src/mapping.js";
-import { resolveMappingFrom } from "../src/mapping-from.js";
-import { propMappedFromLinks } from "../src/model.js";
-import { Tester, formMeta } from "./tester.js";
+import { resolveMappingProperty } from "../../src/mapping/property.js";
+import {
+  type MappingNode,
+  resolveMappingFrom,
+} from "../../src/mapping/source-tree.js";
+import { Tester, formMeta } from "../tester.js";
 
-/**
- * One form linked to one XML shape both ways: `@Mapping.to` on the form, and `@Mapping.from`
- * on the XML shape. `wire` replaces the XML shape where a test needs a different one.
- */
+/** A form with a list of nested contacts, to map into `WIRE`. */
 const FORM = `
   @Meta.question(#{ id: "person/name" })
-  @Mapping.to(Mappings.Target.xml, Wire.Name)
-  model PersonName {
-    @Mapping.to(Mappings.Target.xml, Wire.Name.first) firstName: string;
-    @Mapping.to(Mappings.Target.xml, Wire.Name.last) lastName: string;
-  }
+  model PersonName { firstName: string; lastName: string; }
   model ContactInfo { phone?: string; email?: string; }
-
-  @Mapping.to(Mappings.Target.xml, Wire.Contact)
-  @Mapping.path(Mappings.Target.xml, "contact.phone", Wire.Contact.phone)
-  @Mapping.path(Mappings.Target.xml, "contact.email", Wire.Contact.email)
-  model KeyContact {
-    @Mapping.to(Mappings.Target.xml, Wire.Contact.contactName) name: PersonName;
-    contact: ContactInfo;
-  }
-
+  model KeyContact { name: PersonName; contact: ContactInfo; }
   ${formMeta("contacts")}
-  @Mapping.to(Mappings.Target.xml, Wire.Root)
-  model ContactsForm {
-    @Mapping.to(Mappings.Target.xml, Wire.Root.applicant) applicant: string;
-    @Mapping.to(Mappings.Target.xml, Wire.Root.contacts) contacts: KeyContact[];
-  }
+  model ContactsForm { applicant: string; contacts: KeyContact[]; }
 `;
 
-/** The same form with no `@Mapping.to`, for targets of a different shape. */
+/** The same form with no contacts, for targets of a different shape. */
 const PLAIN_FORM = `
   @Meta.question(#{ id: "person/name" })
   model PersonName { firstName: string; lastName: string; }
@@ -53,28 +36,28 @@ const PLAIN_FORM = `
 
 const WIRE = `
   model Name {
-    @Mapping.from(Mappings.Target.xml, Forms.PersonName.firstName) first: string;
-    @Mapping.from(Mappings.Target.xml, Forms.PersonName.lastName) last: string;
+    @Mapping.from(Forms.PersonName.firstName) first: string;
+    @Mapping.from(Forms.PersonName.lastName) last: string;
   }
   model Contact {
-    @Mapping.from(Mappings.Target.xml, Forms.KeyContact.name) contactName: Name;
-    @Mapping.from(Mappings.Target.xml, Forms.ContactInfo.phone) phone?: string;
-    @Mapping.from(Mappings.Target.xml, Forms.ContactInfo.email) email?: string;
+    @Mapping.from(Forms.KeyContact.name) contactName: Name;
+    @Mapping.from(Forms.ContactInfo.phone) phone?: string;
+    @Mapping.from(Forms.ContactInfo.email) email?: string;
   }
-  @Mapping.from(Mappings.Target.xml, Forms.ContactsForm)
+  @Mapping.for(Mappings.Target.xml, Forms.ContactsForm)
   model Root {
-    @Mapping.from(Mappings.Target.xml, Forms.ContactsForm.applicant) applicant: string;
-    @Mapping.from(Mappings.Target.xml, Forms.ContactsForm.contacts) contacts: Contact[];
+    @Mapping.from(Forms.ContactsForm.applicant) applicant: string;
+    @Mapping.from(Forms.ContactsForm.contacts) contacts: Contact[];
   }
 `;
 
-const spec = (wire = WIRE, form = FORM) => `
+const spec = (wire = WIRE, form = FORM, { declare = true } = {}) => `
   import "simpler-forms";
   using SimplerForms;
 
-  @Mapping.targets(Target)
+  ${declare ? "@Mapping.targets(Target)" : ""}
   namespace Mappings {
-    enum Target { xml }
+    enum Target { xml, csv }
   }
 
   namespace Wire { ${wire} }
@@ -97,25 +80,30 @@ const outline = (nodes: MappingNode[], depth = 0): string[] =>
   ]);
 
 describe("resolveMappingFrom", () => {
-  it("resolves to the tree @Mapping.to gives, groups included", async () => {
-    const { program } = await Tester.compile(spec());
+  it("resolves fields below each parent's field, groups included", async () => {
+    const [{ program }, diagnostics] = await Tester.compileAndDiagnose(spec());
+    expectDiagnosticEmpty(diagnostics);
     const { form, xml } = members(program);
     const from = resolveMappingFrom(program, form, xml);
     expect(from?.problems).toEqual([]);
     expect(from?.resolved.target.name).toBe("Root");
-    expect(outline(from!.resolved.children)).toEqual(
-      outline(resolveMapping(program, form, xml)!.children),
-    );
-    expect(outline(from!.resolved.children)).toContain(
+    expect(outline(from!.resolved.children)).toEqual([
+      "applicant -> Root.applicant (leaf)",
+      "contacts -> Root.contacts (array)",
+      "  contacts.name -> Contact.contactName (object)",
+      "    contacts.name.firstName -> Name.first (leaf)",
+      "    contacts.name.lastName -> Name.last (leaf)",
       "  contacts.contact -> - (group)",
-    );
+      "    contacts.contact.phone -> Contact.phone (leaf)",
+      "    contacts.contact.email -> Contact.email (leaf)",
+    ]);
   });
 
-  it("is undefined for a form no target names", async () => {
+  it("is undefined for unmapped form", async () => {
     const { program } = await Tester.compile(
       spec(
         WIRE.replace(
-          "@Mapping.from(Mappings.Target.xml, Forms.ContactsForm)",
+          "@Mapping.for(Mappings.Target.xml, Forms.ContactsForm)",
           "",
         ),
       ),
@@ -129,9 +117,9 @@ describe("resolveMappingFrom", () => {
       spec(
         `
         model Profile {
-          @Mapping.from(Mappings.Target.xml, Forms.ContactsForm.applicant) applicant: string;
+          @Mapping.from(Forms.ContactsForm.applicant) applicant: string;
         }
-        @Mapping.from(Mappings.Target.xml, Forms.ContactsForm)
+        @Mapping.for(Mappings.Target.xml, Forms.ContactsForm)
         model Root { profile: Profile; }
       `,
         PLAIN_FORM,
@@ -148,12 +136,13 @@ describe("resolveMappingFrom", () => {
   });
 
   it("reports a field that is not below the parent's", async () => {
-    const [{ program }] = await Tester.compileAndDiagnose(
+    const [{ program }, diagnostics] = await Tester.compileAndDiagnose(
       spec(
         `
-        @Mapping.from(Mappings.Target.xml, Forms.ContactsForm)
+        model Other { name: string; }
+        @Mapping.for(Mappings.Target.xml, Forms.ContactsForm)
         model Root {
-          @Mapping.from(Mappings.Target.xml, Forms.PersonName.firstName) first: string;
+          @Mapping.from(Wire.Other.name) first: string;
         }
       `,
         PLAIN_FORM,
@@ -163,14 +152,17 @@ describe("resolveMappingFrom", () => {
     expect(
       resolveMappingFrom(program, form, xml)!.problems.map((p) => p.code),
     ).toEqual(["simpler-forms/mapping-from-unresolved"]);
+    expectDiagnostics(diagnostics, {
+      code: "simpler-forms/mapping-from-unresolved",
+    });
   });
 
   it("takes, of several sources, the one below the parent's field", async () => {
     const { program } = await Tester.compile(
       spec(
         WIRE.replace(
-          "@Mapping.from(Mappings.Target.xml, Forms.PersonName.firstName) first",
-          "@Mapping.from(Mappings.Target.xml, Forms.OtherName.given)\n    @Mapping.from(Mappings.Target.xml, Forms.PersonName.firstName) first",
+          "@Mapping.from(Forms.PersonName.firstName) first",
+          "@Mapping.from(Forms.OtherName.given)\n    @Mapping.from(Forms.PersonName.firstName) first",
         ),
         `${FORM} model OtherName { given: string; }`,
       ),
@@ -181,6 +173,81 @@ describe("resolveMappingFrom", () => {
     expect(outline(from.resolved.children)).toContain(
       "    contacts.name.firstName -> Name.first (leaf)",
     );
+  });
+
+  it("reads routes into nested fields", async () => {
+    const [{ program }, diagnostics] = await Tester.compileAndDiagnose(
+      spec(
+        `
+        @Mapping.for(Mappings.Target.xml, Forms.ContactsForm)
+        model Root {
+          @Mapping.from(Forms.ContactsForm.lead::type.name::type.firstName) leadFirst: string;
+        }
+      `,
+        `${FORM} model Lead { name: PersonName; }`.replace(
+          "contacts: KeyContact[];",
+          "contacts: KeyContact[]; lead: Lead;",
+        ),
+      ),
+    );
+    expectDiagnosticEmpty(diagnostics);
+    const { form, xml } = members(program);
+    expect(
+      outline(resolveMappingFrom(program, form, xml)!.resolved.children),
+    ).toEqual([
+      "lead -> - (group)",
+      "  lead.name -> - (group)",
+      "    lead.name.firstName -> Root.leadFirst (leaf)",
+    ]);
+  });
+});
+
+describe("@Mapping.for", () => {
+  it("reports mapping no namespace declares", async () => {
+    const diagnostics = await Tester.diagnose(
+      spec(WIRE, FORM, { declare: false }),
+    );
+    expectDiagnostics(diagnostics, {
+      code: "simpler-forms/mapping-target-undeclared",
+    });
+  });
+
+  it("accepts declared mapping", async () => {
+    expectDiagnosticEmpty(await Tester.diagnose(spec()));
+  });
+
+  it("reports nested model used by two mappings", async () => {
+    const diagnostics = await Tester.diagnose(
+      spec(
+        `${WIRE}
+        @Mapping.for(Mappings.Target.csv, Forms.ContactsForm)
+        model Row { @Mapping.from(Forms.ContactsForm.contacts) contacts: Contact[]; }`,
+      ),
+    );
+    expectDiagnostics(diagnostics, [
+      {
+        code: "simpler-forms/mapping-nested-multiple-targets",
+        message: /^Contact /,
+      },
+      {
+        code: "simpler-forms/mapping-nested-multiple-targets",
+        message: /^Name /,
+      },
+    ]);
+  });
+
+  it("accepts nested model used by two roots of one mapping", async () => {
+    const diagnostics = await Tester.diagnose(
+      spec(
+        `${WIRE}
+        @Mapping.for(Mappings.Target.xml, Forms.OtherForm)
+        model OtherRoot { @Mapping.from(Forms.OtherForm.contacts) contacts: Contact[]; }`,
+        `${FORM}
+        ${formMeta("other")}
+        model OtherForm { contacts: KeyContact[]; }`,
+      ),
+    );
+    expectDiagnosticEmpty(diagnostics);
   });
 });
 
@@ -194,9 +261,9 @@ describe("Item and Slice in @Mapping.from", () => {
   `;
   const root = (elements: string) => `
     model WireSite {
-      @Mapping.from(Mappings.Target.xml, Forms.Site.name) name: string;
+      @Mapping.from(Forms.Site.name) name: string;
     }
-    @Mapping.from(Mappings.Target.xml, Forms.ContactsForm)
+    @Mapping.for(Mappings.Target.xml, Forms.ContactsForm)
     model Root { ${elements} }
   `;
   const resolve = async (elements: string) => {
@@ -213,11 +280,11 @@ describe("Item and Slice in @Mapping.from", () => {
 
   it("fills targets from one item, or a slice, of a list field", async () => {
     const { diagnostics, from } = await resolve(`
-      @Mapping.from(Mappings.Target.xml, Mapping.Item<Forms.ContactsForm.types, 0>) code1?: string;
-      @Mapping.from(Mappings.Target.xml, Mapping.Item<Forms.ContactsForm.types, -1>) last?: string;
-      @Mapping.from(Mappings.Target.xml, Mapping.Slice<Forms.ContactsForm.types, 0, 2>) firstTwo?: string[];
-      @Mapping.from(Mappings.Target.xml, Mapping.Item<Forms.ContactsForm.sites, 0>) primary?: WireSite;
-      @Mapping.from(Mappings.Target.xml, Mapping.Slice<Forms.ContactsForm.sites, 1>) others?: WireSite[];
+      @Mapping.from(Mapping.Item<Forms.ContactsForm.types, 0>) code1?: string;
+      @Mapping.from(Mapping.Item<Forms.ContactsForm.types, -1>) last?: string;
+      @Mapping.from(Mapping.Slice<Forms.ContactsForm.types, 0, 2>) firstTwo?: string[];
+      @Mapping.from(Mapping.Item<Forms.ContactsForm.sites, 0>) primary?: WireSite;
+      @Mapping.from(Mapping.Slice<Forms.ContactsForm.sites, 1>) others?: WireSite[];
     `);
     expect(diagnostics).toEqual([]);
     expect(from.problems).toEqual([]);
@@ -239,32 +306,37 @@ describe("Item and Slice in @Mapping.from", () => {
     ]);
   });
 
-  it("lists each link's field and selection", async () => {
+  it("resolves each property's field and selection", async () => {
     const { program } = await resolve(`
-      @Mapping.from(Mappings.Target.xml, Mapping.Item<Forms.ContactsForm.types, 1>) code2?: string;
+      @Mapping.from(Mapping.Item<Forms.ContactsForm.types, 1>) code2?: string;
     `);
     const [code2] = program.resolveTypeReference("Wire.Root.code2");
-    const { xml } = members(program);
-    const links = propMappedFromLinks(program, code2 as ModelProperty, xml);
-    expect(links.map((l) => [l.source.name, l.select])).toEqual([
+    const { form, xml } = members(program);
+    const { from } = resolveMappingProperty(
+      program,
+      code2 as ModelProperty,
+      form,
+      xml,
+    );
+    expect(from?.kind === "field" && [from.property.name, from.select]).toEqual(
       ["types", { index: 1 }],
-    ]);
+    );
   });
 
   it.each([
     [
       "an item of a field that isn't a list",
-      "@Mapping.from(Mappings.Target.xml, Mapping.Item<Forms.ContactsForm.applicant, 0>) code?: string;",
-      "simpler-forms/mapping-from-select-not-a-list",
+      "@Mapping.from(Mapping.Item<Forms.ContactsForm.applicant, 0>) code?: string;",
+      "simpler-forms/expression-not-a-list",
     ],
     [
       "a slice filling a single element",
-      "@Mapping.from(Mappings.Target.xml, Mapping.Slice<Forms.ContactsForm.types, 1>) code?: string;",
+      "@Mapping.from(Mapping.Slice<Forms.ContactsForm.types, 1>) code?: string;",
       "simpler-forms/mapping-from-cardinality-mismatch",
     ],
     [
       "an item filling a list",
-      "@Mapping.from(Mappings.Target.xml, Mapping.Item<Forms.ContactsForm.types, 0>) codes?: string[];",
+      "@Mapping.from(Mapping.Item<Forms.ContactsForm.types, 0>) codes?: string[];",
       "simpler-forms/mapping-from-cardinality-mismatch",
     ],
   ])("reports %s", async (_, elements, code) => {
@@ -272,28 +344,26 @@ describe("Item and Slice in @Mapping.from", () => {
     expectDiagnostics(diagnostics, { code });
   });
 
-  it("reports an item or slice naming a form for a target model", async () => {
+  it("rejects @Mapping.from on a target model", async () => {
     const [, diagnostics] = await Tester.compileAndDiagnose(
       spec(
-        `@Mapping.from(Mappings.Target.xml, Mapping.Item<Forms.ContactsForm.types, 0>)
+        `@Mapping.from(Mapping.Item<Forms.ContactsForm.types, 0>)
          model Root {}`,
         LIST_FORM,
       ),
     );
-    expectDiagnostics(diagnostics, {
-      code: "simpler-forms/mapping-from-select-on-model",
-    });
+    expectDiagnostics(diagnostics, { code: "decorator-wrong-target" });
   });
 
   it("rejects an index that isn't a whole number", async () => {
     const { diagnostics } = await resolve(`
-      @Mapping.from(Mappings.Target.xml, Mapping.Item<Forms.ContactsForm.types, "first">) code?: string;
+      @Mapping.from(Mapping.Item<Forms.ContactsForm.types, "first">) code?: string;
     `);
     expectDiagnostics(diagnostics, { code: "invalid-argument" });
   });
 });
 
-describe("@Mapping.otherwise", () => {
+describe("When with else in @Mapping.from", () => {
   const SAME_AS_FORM = `
     model Person { name?: string; }
     model Contact { name?: string; }
@@ -308,11 +378,11 @@ describe("@Mapping.otherwise", () => {
       names?: string[];
     }
   `;
-  const XML = "Mappings.Target.xml";
-  const WHEN = "@Mapping.when(Forms.ContactsForm.same, Operator.equals, true)";
+  const when = (form: string, then: string, otherwise: string) =>
+    `When<Compare<Forms.${form}.same, "=", true>, ${then}, ${otherwise}>`;
   const root = (elements: string) => `
-    model WirePerson { @Mapping.from(${XML}, Forms.Person.name) name?: string; }
-    @Mapping.from(${XML}, Forms.ContactsForm)
+    model WirePerson { @Mapping.from(Forms.Person.name) name?: string; }
+    @Mapping.for(Mappings.Target.xml, Forms.ContactsForm)
     model Root { ${elements} }
   `;
   const compile = (elements: string) =>
@@ -338,26 +408,31 @@ describe("@Mapping.otherwise", () => {
       type: "WirePerson",
     },
   ])(
-    "returns the field $property is filled from while its conditions fail",
+    "returns the field $property is filled from while its condition fails",
     async ({ from, otherwise, type }) => {
       const [{ program }, diagnostics] = await compile(`
-        @Mapping.from(${XML}, Forms.ContactsForm.${from})
-        ${WHEN}
-        @Mapping.otherwise(${XML}, Forms.ContactsForm.${otherwise})
+        @Mapping.from(${when(
+          "ContactsForm",
+          `Forms.ContactsForm.${from}`,
+          `Forms.ContactsForm.${otherwise}`,
+        )})
         target?: ${type};
       `);
       expectDiagnosticEmpty(diagnostics);
       const { form, xml } = members(program);
       const [node] = resolveMappingFrom(program, form, xml)!.resolved.children;
+      expect(node.sourcePath).toEqual([from]);
       expect(node.otherwise?.sourcePath).toEqual([otherwise]);
     },
   );
 
   it("returns the item Item names as the field's selection", async () => {
     const [{ program }, diagnostics] = await compile(`
-      @Mapping.from(${XML}, Forms.ContactsForm.applicant)
-      ${WHEN}
-      @Mapping.otherwise(${XML}, Mapping.Item<Forms.ContactsForm.names, 0>)
+      @Mapping.from(${when(
+        "ContactsForm",
+        "Forms.ContactsForm.applicant",
+        "Mapping.Item<Forms.ContactsForm.names, 0>",
+      )})
       target?: string;
     `);
     expectDiagnosticEmpty(diagnostics);
@@ -372,19 +447,24 @@ describe("@Mapping.otherwise", () => {
   it("returns the field from each form when forms share the target", async () => {
     const [{ program }, diagnostics] = await Tester.compileAndDiagnose(
       spec(
-        `@Mapping.from(${XML}, Forms.ContactsForm)
-         @Mapping.from(${XML}, Forms.OtherForm)
+        `@Mapping.for(Mappings.Target.xml, Forms.ContactsForm)
+         @Mapping.for(Mappings.Target.xml, Forms.OtherForm)
          model Root {
-           @Mapping.from(${XML}, Forms.ContactsForm.applicant)
-           @Mapping.from(${XML}, Forms.OtherForm.applicant)
-           ${WHEN}
-           @Mapping.otherwise(${XML}, Forms.ContactsForm.nickname)
-           @Mapping.otherwise(${XML}, Forms.OtherForm.preferredName)
+           @Mapping.from(${when(
+             "ContactsForm",
+             "Forms.ContactsForm.applicant",
+             "Forms.ContactsForm.nickname",
+           )})
+           @Mapping.from(${when(
+             "OtherForm",
+             "Forms.OtherForm.applicant",
+             "Forms.OtherForm.preferredName",
+           )})
            target?: string;
          }`,
         `${SAME_AS_FORM}
          ${formMeta("other")}
-         model OtherForm { applicant: string; preferredName?: string; }`,
+         model OtherForm { applicant: string; same?: boolean; preferredName?: string; }`,
       ),
     );
     expectDiagnosticEmpty(diagnostics);
@@ -402,17 +482,17 @@ describe("@Mapping.otherwise", () => {
     {
       source: "an item of a field that isn't a list",
       otherwise: "Mapping.Item<Forms.ContactsForm.nickname, 0>",
-      code: "simpler-forms/mapping-from-select-not-a-list",
+      code: "simpler-forms/expression-not-a-list",
     },
     {
       source: "a list",
       otherwise: "Forms.ContactsForm.names",
-      code: "simpler-forms/mapping-otherwise-shape-mismatch",
+      code: "simpler-forms/mapping-else-shape-mismatch",
     },
     {
       source: "a model",
       otherwise: "Forms.ContactsForm.contact",
-      code: "simpler-forms/mapping-otherwise-shape-mismatch",
+      code: "simpler-forms/mapping-else-shape-mismatch",
     },
     {
       source: "a field of another form",
@@ -420,44 +500,23 @@ describe("@Mapping.otherwise", () => {
       code: "simpler-forms/mapping-from-unresolved",
     },
   ])(
-    "reports @Mapping.otherwise naming $source for a single value",
+    "reports else naming $source for a single value",
     async ({ otherwise, code }) => {
       const [, diagnostics] = await Tester.compileAndDiagnose(
         spec(
           root(`
-            @Mapping.from(${XML}, Forms.ContactsForm.applicant)
-            ${WHEN}
-            @Mapping.otherwise(${XML}, ${otherwise})
-            target?: string;
-          `),
+          @Mapping.from(${when(
+            "ContactsForm",
+            "Forms.ContactsForm.applicant",
+            otherwise,
+          )})
+          target?: string;
+        `),
           `${SAME_AS_FORM}
-           ${formMeta("other")}
-           model OtherForm { preferredName?: string; }`,
+         ${formMeta("other")}
+         model OtherForm { preferredName?: string; }`,
         ),
       );
-      expectDiagnostics(diagnostics, { code });
-    },
-  );
-
-  it.each([
-    {
-      missing: "@Mapping.when",
-      decorators: `@Mapping.from(${XML}, Forms.ContactsForm.applicant)`,
-      code: "simpler-forms/mapping-otherwise-without-when",
-    },
-    {
-      missing: "@Mapping.from",
-      decorators: WHEN,
-      code: "simpler-forms/mapping-otherwise-without-from",
-    },
-  ])(
-    "reports @Mapping.otherwise without $missing",
-    async ({ decorators, code }) => {
-      const [, diagnostics] = await compile(`
-        ${decorators}
-        @Mapping.otherwise(${XML}, Forms.ContactsForm.nickname)
-        target?: string;
-      `);
       expectDiagnostics(diagnostics, { code });
     },
   );

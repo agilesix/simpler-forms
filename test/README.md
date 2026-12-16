@@ -10,8 +10,9 @@ own `cases/expressions`.
 | `validate.test.ts`             |   576 | Every `$onValidate` diagnostic except formulas'                                           |
 | `formula.test.ts`              |   237 | `@Formula.*`: `propFormula`, block fields, and diagnostics                                |
 | `linter.test.ts`               |   338 | Every lint rule, via `createLinterRuleTester`                                             |
-| `mapping.test.ts`              |   380 | `resolveMapping`, and every `@Mapping.*` diagnostic                                       |
-| `mapping-from.test.ts`         |   175 | `resolveMappingFrom`: `@Mapping.from` on the target                                       |
+| `mapping/document.test.ts`     |   245 | `mappingDocument`: the document a form's mapping writes                                   |
+| `mapping/source-tree.test.ts`  |   523 | `resolveMappingFrom`, `@Mapping.for`, and every mapping diagnostic                        |
+| `mapping/values.test.ts`       |   242 | `Transform`, `Match`, and `@Mapping.when` in a mapping                                    |
 | `property-casing.test.ts`      |   276 | The `property-casing` emitter option, end to end                                          |
 | `forms.test.ts`                |   110 | `@Meta.form`, and what it publishes                                                       |
 | `layout.test.ts`               |   775 | `@UI.layout` entries, references, conditions and diagnostics                              |

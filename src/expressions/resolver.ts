@@ -42,17 +42,22 @@ import type {
  * from `inputs` as `$$ROOT` fields when the item model doesn't contain them. Routes passed
  * through an `alias` are read from the alias's syntax.
  *
+ * With `options.root`, `inputs` are the item model of a list in `root`, and a field that isn't
+ * in them is read from `root` as a `$$ROOT` field.
+ *
  * Returns the expression, or the diagnostics that explain why it isn't one.
  */
 export function resolveExpression(
   program: Program,
   argument: DecoratorArgument,
   inputs: Model | Model[],
+  options: ResolveExpressionOptions = {},
 ): { expression?: Expression; diagnostics: Diagnostic[] } {
   const diagnostics: Diagnostic[] = [];
   const fallback: DiagnosticTarget = argument.node ?? argument.value;
   const transforms = declaredTransformSets(program);
   const roots = Array.isArray(inputs) ? inputs : [inputs];
+  const outer = options.root ? [options.root] : roots;
 
   const report = (
     code: Parameters<typeof createDiagnostic>[0]["code"],
@@ -136,7 +141,7 @@ export function resolveExpression(
       return undefined;
     };
     const result =
-      found(scope.models) ?? (scope.item ? found(roots, true) : undefined);
+      found(scope.models) ?? (scope.item ? found(outer, true) : undefined);
     if (!result)
       report("expression-field-unresolved", syntax, {
         field: route?.text ?? describe(property),
@@ -230,6 +235,10 @@ export function resolveExpression(
       case "Compare": {
         const [value, to] = [sub(0), sub(2)];
         const op = literalOf(arg(1)) as ComparisonOperator;
+        if (op === "in" && to?.kind === "literal") {
+          report("expression-in-not-a-list", nodes[2], {});
+          return undefined;
+        }
         return value && to && { kind: "compare", value, op, to };
       }
       case "Exists": {
@@ -372,10 +381,17 @@ export function resolveExpression(
   const expression = read(argument.value, top && expand(program, top), {
     models: roots,
     name: roots.map((r) => r.name || "an anonymous model").join(" or "),
+    ...(options.root ? { item: true as const } : {}),
   });
   return diagnostics.length || !expression
     ? { diagnostics }
     : { expression, diagnostics };
+}
+
+/** Options for `resolveExpression`. */
+export interface ResolveExpressionOptions {
+  /** The model that contains the list of `inputs` items, such as the form. */
+  root?: Model;
 }
 
 /**

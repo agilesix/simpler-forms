@@ -8,7 +8,7 @@ import type {
   Scalar,
   Type,
 } from "@typespec/compiler";
-import { reportDiagnostic } from "./lib.js";
+import { reportDiagnostic, stateKeys } from "./lib.js";
 import {
   Block,
   Condition,
@@ -38,21 +38,14 @@ import {
   tagMembers,
   declaredEntitySets,
   entityMembers,
-  allMappingLinks,
-  allMappingPathLinks,
-  allTransformedProps,
-  declaredTransformSets,
-  propTransform,
-  propMatch,
   declaredMappingSets,
   allLayouts,
-  allMappingFromLinks,
-  allMappingOtherwiseLinks,
-  propMappedFromLinks,
-  propMappingConditions,
+  allMappingRoots,
+  propMappingFrom,
+  propMappingWhen,
 } from "./model.js";
-import { resolveMappingWithProblems } from "./mapping.js";
-import { resolveMappingFrom } from "./mapping-from.js";
+import { shapeOf } from "./mapping/property.js";
+import { resolveMappingFrom } from "./mapping/source-tree.js";
 import { resolveForms } from "./forms.js";
 import { resolveLayout } from "./layout.js";
 import { emitLayoutUi } from "./emitters/layout-ui.js";
@@ -371,139 +364,77 @@ function checkCatalogue(program: Program): void {
 
 /**
  * A mapping is a contract with one of the program's emitters, declared with
- * `@Mapping.targets` as a widget is with `@UI.widgets`. Each model linked in a mapping is
- * resolved through everything it composes, and every link that does not hold there is
- * reported once, however many forms compose the model it is declared on.
+ * `@Mapping.targets` as a widget is with `@UI.widgets`. Each root is resolved once per form it
+ * names, and every problem is reported once, however many forms reach the model it's on.
  */
 function checkMappings(program: Program): void {
   const declared = declaredMappingSets(program);
-  const links = allMappingLinks(program);
-  const undeclared = (target: Model | ModelProperty, mapping: EnumMember) => {
-    if (declared.has(mapping.enum)) return;
-    reportDiagnostic(program, {
-      code: "mapping-target-undeclared",
-      target,
-      format: {
-        name: target.name || "an anonymous model",
-        mapping: mapping.name,
-        enumName: mapping.enum.name,
-      },
-    });
-  };
-  for (const [model, paths] of allMappingPathLinks(program))
-    for (const { mapping } of paths) undeclared(model, mapping);
-
-  const transforms = declaredTransformSets(program);
-  for (const prop of allTransformedProps(program)) {
-    const { member } = propTransform(program, prop)!;
-    if (propMatch(program, prop))
-      reportDiagnostic(program, {
-        code: "mapping-match-and-transform",
-        target: prop,
-        format: { name: prop.name },
-      });
-    if (transforms.has(member.enum)) continue;
-    reportDiagnostic(program, {
-      code: "mapping-transform-undeclared",
-      target: prop,
-      format: {
-        name: prop.name,
-        transform: member.name,
-        enumName: member.enum.name,
-      },
-    });
-  }
-
-  const roots: [Model, EnumMember][] = [];
-  for (const [target, list] of links) {
-    const seen = new Set<EnumMember>();
-    for (const { mapping, mappedTo } of list) {
-      undeclared(target, mapping);
-      if (seen.has(mapping)) {
-        reportDiagnostic(program, {
-          code: "mapping-duplicate",
-          target,
-          format: {
-            name: target.name || "an anonymous model",
-            mapping: mapping.name,
-          },
-        });
-        continue;
-      }
-      seen.add(mapping);
-      if (mappedTo.kind !== target.kind) {
-        reportDiagnostic(program, {
-          code: "mapping-type-mismatch",
-          target,
-          format: {
-            mapping: mapping.name,
-            source: target.name || "an anonymous model",
-            target: mappedTo.name || "an anonymous model",
-            reason:
-              target.kind === "Model"
-                ? "a model corresponds to a model, not a property"
-                : "a property corresponds to a property, not a model",
-          },
-        });
-        continue;
-      }
-      if (target.kind === "Model") roots.push([target, mapping]);
-    }
-  }
-
+  const roots = allMappingRoots(program);
   const reported = new Set<string>();
-  for (const [model, mapping] of roots) {
-    for (const problem of resolveMappingWithProblems(program, model, mapping)
+
+  for (const { root, mapping, form } of roots) {
+    if (!declared.has(mapping.enum))
+      reportDiagnostic(program, {
+        code: "mapping-target-undeclared",
+        target: root,
+        format: {
+          name: root.name || "an anonymous model",
+          mapping: mapping.name,
+          enumName: mapping.enum.name,
+        },
+      });
+    for (const problem of resolveMappingFrom(program, form, mapping)
       ?.problems ?? []) {
-      const key = JSON.stringify([problem.code, problem.format]);
+      // A wrapper element is a limit of what an emitter writes, not a broken link: the
+      // emitter whose output can't hold one reports it.
+      if (problem.code === "simpler-forms/mapping-from-wrapper") continue;
+      const key = JSON.stringify([problem.code, problem.message]);
       if (reported.has(key)) continue;
       reported.add(key);
-      reportDiagnostic(program, problem);
+      program.reportDiagnostic(problem);
     }
   }
 
-  for (const [target, links] of allMappingOtherwiseLinks(program))
-    for (const { mapping } of links) {
-      undeclared(target, mapping);
-      const format = { mapping: mapping.name, target: target.name };
-      if (!propMappingConditions(program, target).length)
-        reportDiagnostic(program, {
-          code: "mapping-otherwise-without-when",
-          target,
-          format,
-        });
-      if (!propMappedFromLinks(program, target, mapping).length)
-        reportDiagnostic(program, {
-          code: "mapping-otherwise-without-from",
-          target,
-          format,
-        });
-    }
+  for (const prop of program.stateSet(stateKeys.mappingWhen))
+    if (propMappingWhen(program, prop as ModelProperty).length > 1)
+      reportDiagnostic(program, {
+        code: "mapping-when-repeated",
+        target: prop,
+        format: { target: (prop as ModelProperty).name },
+      });
 
-  for (const [target, links] of allMappingFromLinks(program)) {
-    for (const { mapping } of links) undeclared(target, mapping);
-    if (target.kind !== "Model") continue;
-    for (const { mapping, select } of links)
-      if (select)
-        reportDiagnostic(program, {
-          code: "mapping-from-select-on-model",
-          target,
-          format: { mapping: mapping.name, target: target.name },
-        });
-    for (const { mapping, source } of links) {
-      if (source.kind !== "Model") continue;
-      for (const problem of resolveMappingFrom(program, source, mapping)
-        ?.problems ?? []) {
-        // A wrapper element is a limit of what an emitter writes, not a broken link: the
-        // emitter whose output cannot hold one reports it.
-        if (problem.code === "simpler-forms/mapping-from-wrapper") continue;
-        const key = JSON.stringify([problem.code, problem.message]);
-        if (reported.has(key)) continue;
-        reported.add(key);
-        program.reportDiagnostic(problem);
-      }
+  // A model used by a root takes that root's mapping, so a model with expressions used by two
+  // mappings needs a root of its own.
+  const own = new Set(roots.map((r) => r.root));
+  const reachedFrom = new Map<Model, EnumMember[]>();
+  const visit = (model: Model, mapping: EnumMember) => {
+    for (const prop of modelProperties(model)) {
+      const inner = shapeOf(prop.type).object;
+      if (!inner || own.has(inner)) continue;
+      const seen = reachedFrom.get(inner) ?? [];
+      if (seen.includes(mapping)) continue;
+      reachedFrom.set(inner, [...seen, mapping]);
+      visit(inner, mapping);
     }
-  }
+  };
+  for (const { root, mapping } of roots) visit(root, mapping);
+  const hasExpressions = (model: Model) =>
+    modelProperties(model).some(
+      (prop) =>
+        propMappingFrom(program, prop).length ||
+        propMappingWhen(program, prop).length,
+    );
+  for (const [model, mappings] of reachedFrom)
+    if (mappings.length > 1 && hasExpressions(model))
+      reportDiagnostic(program, {
+        code: "mapping-nested-multiple-targets",
+        target: model,
+        format: {
+          model: model.name || "an anonymous model",
+          first: mappings[0].name,
+          second: mappings[1].name,
+        },
+      });
 }
 
 function checkEncodedCheckboxGroup(

@@ -77,6 +77,12 @@
       "output": ["A", "B"]
     },
     {
+      "name": "slice from start",
+      "input": { "codes": ["A", "B", "C"] },
+      "expression": { "$field": "codes[:2]" },
+      "output": ["A", "B"]
+    },
+    {
       "name": "string literal",
       "input": {},
       "expression": "USA",
