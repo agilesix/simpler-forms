@@ -2,22 +2,26 @@
 
 `pnpm test` runs only tests that are self-contained: they compile TypeSpec source
 strings through `createTester` and assert on what this library produces. No test here
-reads a file from disk or depends on any particular corpus of forms.
+depends on any particular corpus of forms. The only files read from disk are the package's
+own `cases/expressions`.
 
-| File                      | Lines | What it covers                                               |
-| ------------------------- | ----: | ------------------------------------------------------------ |
-| `validate.test.ts`        |   576 | Every `$onValidate` diagnostic except formulas'              |
-| `formula.test.ts`         |   237 | `@Formula.*`: `propFormula`, block fields, and diagnostics   |
-| `linter.test.ts`          |   338 | Every lint rule, via `createLinterRuleTester`                |
-| `mapping.test.ts`         |   380 | `resolveMapping`, and every `@Mapping.*` diagnostic          |
-| `mapping-from.test.ts`    |   175 | `resolveMappingFrom`: `@Mapping.from` on the target          |
-| `property-casing.test.ts` |   276 | The `property-casing` emitter option, end to end             |
-| `forms.test.ts`           |   110 | `@Meta.form`, and what it publishes                          |
-| `layout.test.ts`          |   775 | `@UI.layout` entries, references, conditions and diagnostics |
-| `block-ui.test.ts`        |   358 | A form's own presentation in `ui.json`                       |
-| `rules.test.ts`           |   177 | Combining JSON Forms rules on one element                    |
-| `catalogue.test.ts`       |   127 | `@Meta.tags` and `@Meta.entities`, and the catalogue entry   |
-| `tester.ts`               |    58 | Shared harness — `Tester`, `form()`, `bank()`, `formMeta()`  |
+| File                           | Lines | What it covers                                                                            |
+| ------------------------------ | ----: | ----------------------------------------------------------------------------------------- |
+| `validate.test.ts`             |   576 | Every `$onValidate` diagnostic except formulas'                                           |
+| `formula.test.ts`              |   237 | `@Formula.*`: `propFormula`, block fields, and diagnostics                                |
+| `linter.test.ts`               |   338 | Every lint rule, via `createLinterRuleTester`                                             |
+| `mapping.test.ts`              |   380 | `resolveMapping`, and every `@Mapping.*` diagnostic                                       |
+| `mapping-from.test.ts`         |   175 | `resolveMappingFrom`: `@Mapping.from` on the target                                       |
+| `property-casing.test.ts`      |   276 | The `property-casing` emitter option, end to end                                          |
+| `forms.test.ts`                |   110 | `@Meta.form`, and what it publishes                                                       |
+| `layout.test.ts`               |   775 | `@UI.layout` entries, references, conditions and diagnostics                              |
+| `block-ui.test.ts`             |   358 | A form's own presentation in `ui.json`                                                    |
+| `rules.test.ts`                |   177 | Combining JSON Forms rules on one element                                                 |
+| `catalogue.test.ts`            |   127 | `@Meta.tags` and `@Meta.entities`, and the catalogue entry                                |
+| `expressions/resolver.test.ts` |   464 | `resolveExpression` and `expressionJson`: every template, paths, aliases, and diagnostics |
+| `expressions/cases.test.ts`    |    44 | `cases/expressions`: each case's shape and expected output                                |
+| `expressions/runtime.ts`       |   167 | Reference evaluator for `cases/expressions`                                               |
+| `tester.ts`                    |    58 | Shared harness — `Tester`, `form()`, `bank()`, `formMeta()`                               |
 
 ## Tests that were not brought over, and why
 

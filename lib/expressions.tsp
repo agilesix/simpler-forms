@@ -1,0 +1,158 @@
+using TypeSpec.Reflection;
+
+/**
+ * Templates that write a value from a form's answers, as `$`-JSON. Each template writes one
+ * word: `Compare<Form.country, "!=", "USA">` writes `{ "$compare": { … } }`.
+ *
+ * Outside a template, an expression is a field (`Form.country`), a route into nested fields
+ * (`Form.applicant::type.name`), one item or a slice of a list field (`Mapping.Item`,
+ * `Mapping.Slice`), or a literal (`"USA"`, `5`, `true`, `null`, an enum member, or a tuple
+ * of literals).
+ *
+ * An absent field has no value, and so does a word that reads one, except for the logic,
+ * list, and math words, which say what they do with one. `null`, `""`, and `[]` are values.
+ */
+namespace SimplerForms;
+
+/** What a template parameter accepts as an expression. */
+alias Expression =
+  | ModelProperty
+  | Model
+  | EnumMember
+  | string
+  | numeric
+  | boolean
+  | null
+  | unknown[];
+
+// Lists ----------------------------------------------------------------------
+//
+// A list word reads an absent or `null` list as no list. Any other value that isn't a list,
+// such as `""`, is an error.
+
+/**
+ * `$each`: the items of the list `Items`, each replaced by `Map`, or the items themselves
+ * without `Map`. An item `Map` gives no value for is `null`, so items keep their positions.
+ * Fields in `Map` are read from the item's model. A field the item's model doesn't contain is
+ * read from the form, as `$$ROOT.<path>`.
+ *
+ * ```typespec
+ * // { "$each": { "items": { "$field": "lines" }, "map": { "$field": "amount" } } }
+ * Each<Form.lines, Line.amount>
+ * ```
+ */
+model Each<Items extends Expression, Map extends Expression = never> {}
+
+/**
+ * `$filter`: the items of the list `Items` for which `Where` holds. `Where` is any expression,
+ * evaluated for each item. Fields in `Where` are read from the item's model, or from the form,
+ * as in `Each`.
+ */
+model Filter<Items extends Expression, Where extends Expression> {}
+
+/** `$count`: the number of items in the list `Items`, blank ones included. 0 for no list. */
+model Count<Items extends Expression> {}
+
+// Logic ----------------------------------------------------------------------
+
+/**
+ * `$compare`: whether `Value Op To` holds. `in` holds when `Value` is one of the list `To`,
+ * and `contains` when `Value` is a list with `To` among its items. False when either side
+ * has no value.
+ */
+model Compare<
+  Value extends Expression,
+  Op extends valueof "=" | "!=" | "<" | "<=" | ">" | ">=" | "in" | "contains",
+  To extends Expression
+> {}
+
+/** `$exists`: whether `Value` has a value. `null`, `""`, and `[]` do. */
+model Exists<Value extends Expression> {}
+
+/** `$and`: whether every condition holds. */
+model And<Conditions extends Expression[]> {}
+
+/** `$or`: whether any condition holds. */
+model Or<Conditions extends Expression[]> {}
+
+/** `$not`: whether `Condition` doesn't hold. True when `Condition` has no value. */
+model Not<Condition extends Expression> {}
+
+// Choice ---------------------------------------------------------------------
+
+/** `$when`: `Then` if `Condition` holds, otherwise `Else`, or no value without `Else`. */
+model When<
+  Condition extends Expression,
+  Then extends Expression,
+  Else extends Expression = never
+> {}
+
+/**
+ * `$match`: the entry of `Cases` for `Value`, keyed as JSON writes it (`true` as `"true"`,
+ * `1` as `"1"`), or `Default` for a value `Cases` doesn't list. Without `Default`, an unlisted
+ * value is an error. No value when `Value` is absent, `null`, `""`, or `[]`. A key that isn't an
+ * identifier is written in backticks.
+ */
+model Match<
+  Value extends Expression,
+  Cases extends valueof Record<unknown>,
+  Default extends Expression = never
+> {}
+
+// Math -----------------------------------------------------------------------
+//
+// Arithmetic reads a number or a decimal string, such as "1234.50". Every word counts any other
+// value, such as an absent value, `null`, `""`, `[]`, or "hello", as 0, and never raises an
+// error for one. Only division by 0 gives no value.
+
+/**
+ * `$sum`: the sum of the values. `Values` is a tuple or a list, such as `Each<…>`, read as
+ * the list words read one. 0 for an empty or absent list.
+ */
+model Sum<Values extends Expression> {}
+
+/**
+ * `$subtract`: `Value` minus each of `Minus`, such as `Subtract<A, [B, C]>` for A − B − C.
+ * `Subtract<A, [B]>` with no `B` is `A`.
+ */
+model Subtract<Value extends Expression, Minus extends Expression[]> {}
+
+/**
+ * `$multiply`: the product of the values. `Values` is a tuple or a list, such as `Each<…>`,
+ * read as the list words read one. 1 for an empty list, and 0 for an absent one.
+ */
+model Multiply<Values extends Expression> {}
+
+/**
+ * `$divide`: `Value` divided by `By`. No value when `By` is 0, or isn't a number.
+ */
+model Divide<Value extends Expression, By extends Expression> {}
+
+/** `$round`: `Value` rounded half up to `Places` decimal places. */
+model Round<Value extends Expression, Places extends valueof int32 = 0> {}
+
+// Helpers --------------------------------------------------------------------
+//
+// Helpers expand to the words above, so a runtime needs no word of its own for them.
+
+/**
+ * Whether `Value` is answered: it has a value, and it isn't `null`, `""`, or `[]`. Expands to
+ * `And<[Exists<Value>, Not<Compare<Value, "in", [null, "", []]>>]>`.
+ */
+alias Answered<Value extends Expression> = And<[
+  Exists<Value>,
+  Not<Compare<Value, "in", [null, "", []]>>
+]>;
+
+// Program --------------------------------------------------------------------
+
+/**
+ * `$transform`: `Value` changed by the transformation `Name`, a member of an enum declared
+ * with `@Mapping.transforms`. `Params` are passed to it by name, e.g. `#{ max_length: 60 }`.
+ * No value, without calling the transformation, when `Value` is absent, `null`, `""`, or `[]`.
+ */
+model Transform<
+  Name extends EnumMember,
+  Value extends Expression,
+  Params extends valueof Record<unknown> = #{}
+> {}

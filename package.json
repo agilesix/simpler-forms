@@ -23,6 +23,7 @@
     "dist/src",
     "src",
     "lib",
+    "cases",
     "README.md",
     "LICENSE.md"
   ],

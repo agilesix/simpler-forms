@@ -1,0 +1,518 @@
+import {
+  type DecoratorArgument,
+  type Diagnostic,
+  type DiagnosticTarget,
+  getNamespaceFullName,
+  getTypeName,
+  type Model,
+  type ModelProperty,
+  type Program,
+  type Tuple,
+  type Type,
+  type Value,
+} from "@typespec/compiler";
+import { behind } from "../layout.js";
+import { createDiagnostic } from "../lib.js";
+import {
+  declaredTransformSets,
+  type MappingSelection,
+  modelProperties,
+} from "../model.js";
+import {
+  argumentSyntax,
+  expand,
+  routeOf,
+  type Syntax,
+  tupleSyntax,
+} from "./syntax.js";
+import type {
+  ComparisonOperator,
+  Expression,
+  FieldExpression,
+  ListExpression,
+  LiteralValue,
+} from "./types.js";
+
+/**
+ * Read `argument`, one of a decorator application's `args`, as an expression whose fields are
+ * relative to `inputs`. Routes such as `Form.applicant::type.name` are read from the
+ * argument's syntax node, because its type is only the last property, `Applicant.name`. Each field's path
+ * starts at the first input that contains it, directly or below one of the input's object
+ * properties. Inside `Each` and `Filter`, fields are read from the list's item model, or
+ * from `inputs` as `$$ROOT` fields when the item model doesn't contain them. Routes passed
+ * through an `alias` are read from the alias's syntax.
+ *
+ * Returns the expression, or the diagnostics that explain why it isn't one.
+ */
+export function resolveExpression(
+  program: Program,
+  argument: DecoratorArgument,
+  inputs: Model | Model[],
+): { expression?: Expression; diagnostics: Diagnostic[] } {
+  const diagnostics: Diagnostic[] = [];
+  const fallback: DiagnosticTarget = argument.node ?? argument.value;
+  const transforms = declaredTransformSets(program);
+  const roots = Array.isArray(inputs) ? inputs : [inputs];
+
+  const report = (
+    code: Parameters<typeof createDiagnostic>[0]["code"],
+    syntax: Syntax | undefined,
+    format: Record<string, string>,
+  ) =>
+    diagnostics.push(
+      createDiagnostic({
+        code,
+        target: syntax?.node ?? fallback,
+        format,
+      } as Parameters<typeof createDiagnostic>[0]),
+    );
+
+  const read = (
+    entity: Type | Value | undefined,
+    syntax: Syntax | undefined,
+    scope: Scope,
+  ): Expression | undefined => {
+    if (!entity) return undefined;
+    if (entity.entityKind === "Value")
+      return { kind: "literal", value: plain(entity) };
+    const type = entity;
+    switch (type.kind) {
+      case "ModelProperty":
+        return field(type, syntax, scope);
+      case "String":
+      case "Number":
+      case "Boolean":
+        return { kind: "literal", value: type.value };
+      case "EnumMember":
+        return { kind: "literal", value: type.value ?? type.name };
+      case "Intrinsic":
+        if (type.name === "null") return { kind: "literal", value: null };
+        break;
+      case "Tuple":
+        return list(type, syntax, scope);
+      case "Model":
+        return template(type, syntax, scope);
+    }
+    report("expression-invalid", syntax, { type: getTypeName(type) });
+    return undefined;
+  };
+
+  const list = (
+    tuple: Tuple,
+    syntax: Syntax | undefined,
+    scope: Scope,
+  ): ListExpression | undefined => {
+    const values = tupleSyntax(program, syntax, tuple.values.length);
+    const items = tuple.values.map((value, i) => read(value, values[i], scope));
+    return items.every((item) => item)
+      ? { kind: "list", items: items as Expression[] }
+      : undefined;
+  };
+
+  const field = (
+    property: ModelProperty,
+    syntax: Syntax | undefined,
+    scope: Scope,
+    select?: MappingSelection,
+  ): FieldExpression | undefined => {
+    const route = syntax && routeOf(program, syntax);
+    const steps =
+      route && route.steps.at(-1) === property.name
+        ? route.steps
+        : [property.name];
+    const found = (models: Model[], root?: true) => {
+      for (const input of models) {
+        const path = locate(input, steps, property);
+        if (path)
+          return {
+            kind: "field" as const,
+            property,
+            input,
+            path,
+            ...(select ? { select } : {}),
+            ...(root ? { root } : {}),
+          };
+      }
+      return undefined;
+    };
+    const result =
+      found(scope.models) ?? (scope.item ? found(roots, true) : undefined);
+    if (!result)
+      report("expression-field-unresolved", syntax, {
+        field: route?.text ?? describe(property),
+        input: scope.name,
+      });
+    return result;
+  };
+
+  const template = (
+    model: Model,
+    syntax: Syntax | undefined,
+    scope: Scope,
+  ): Expression | undefined => {
+    const namespace = model.namespace && getNamespaceFullName(model.namespace);
+    const args = model.templateMapper?.args;
+    const word =
+      args && namespace === "SimplerForms" && WORDS.has(model.name)
+        ? model.name
+        : args &&
+            namespace === "SimplerForms.Mapping" &&
+            (model.name === "Item" || model.name === "Slice")
+          ? model.name
+          : undefined;
+    if (!word || !args) {
+      report("expression-invalid", syntax, { type: getTypeName(model) });
+      return undefined;
+    }
+    const nodes = argumentSyntax(program, model, syntax);
+    const arg = (i: number) => unwrap(args[i]);
+    const sub = (i: number, at: Scope = scope) => read(arg(i), nodes[i], at);
+    const given = (i: number) => {
+      const a = arg(i);
+      return !(
+        a?.entityKind === "Type" &&
+        a.kind === "Intrinsic" &&
+        a.name === "never"
+      );
+    };
+
+    switch (word) {
+      case "Item":
+      case "Slice": {
+        const property = arg(0);
+        if (
+          property?.entityKind !== "Type" ||
+          property.kind !== "ModelProperty"
+        )
+          return undefined;
+        const [first, second] = [arg(1), arg(2)].map(numberOf);
+        const select: MappingSelection =
+          word === "Item"
+            ? { index: first ?? 0 }
+            : second === undefined
+              ? { start: first ?? 0 }
+              : { start: first ?? 0, stop: second };
+        const found = field(property, nodes[0], scope, select);
+        if (found && !listed(found.property)) {
+          report("expression-not-a-list", nodes[0], {
+            template: word,
+            field: describe(found.property),
+          });
+          return undefined;
+        }
+        return found;
+      }
+      case "Each":
+      case "Filter": {
+        const items = sub(0);
+        if (!items) return undefined;
+        const item = itemModel(items, word, nodes[0]);
+        if (item === null) return undefined;
+        const inner: Scope = {
+          models: item ? [item] : [],
+          name: `the items of ${describeExpression(items)}`,
+          item: true,
+        };
+        if (word === "Each") {
+          if (!given(1)) return { kind: "each", items };
+          const map = sub(1, inner);
+          return map && { kind: "each", items, map };
+        }
+        const where = sub(1, inner);
+        return where && { kind: "filter", items, where };
+      }
+      case "Count": {
+        const items = sub(0);
+        if (!items || itemModel(items, word, nodes[0]) === null)
+          return undefined;
+        return { kind: "count", items };
+      }
+      case "Compare": {
+        const [value, to] = [sub(0), sub(2)];
+        const op = literalOf(arg(1)) as ComparisonOperator;
+        return value && to && { kind: "compare", value, op, to };
+      }
+      case "Exists": {
+        const value = sub(0);
+        return value && { kind: "exists", value };
+      }
+      case "Not": {
+        const condition = sub(0);
+        return condition && { kind: "not", condition };
+      }
+      case "And":
+      case "Or": {
+        const conditions = entries(0);
+        return (
+          conditions && {
+            kind: word === "And" ? "and" : "or",
+            conditions,
+          }
+        );
+      }
+      case "When": {
+        const [condition, then] = [sub(0), sub(1)];
+        const otherwise = given(2) ? sub(2) : undefined;
+        if (!condition || !then || (given(2) && !otherwise)) return undefined;
+        return {
+          kind: "when",
+          condition,
+          then,
+          ...(otherwise ? { else: otherwise } : {}),
+        };
+      }
+      case "Match": {
+        const value = sub(0);
+        const cases = plain(arg(1) as Value) as Record<string, LiteralValue>;
+        const fallback = given(2) ? sub(2) : undefined;
+        if (!value || (given(2) && !fallback)) return undefined;
+        return {
+          kind: "match",
+          value,
+          cases,
+          ...(fallback ? { default: fallback } : {}),
+        };
+      }
+      case "Sum":
+      case "Multiply": {
+        const values = sub(0);
+        if (!values || itemModel(values, word, nodes[0]) === null)
+          return undefined;
+        return { kind: word === "Sum" ? "sum" : "multiply", values };
+      }
+      case "Subtract": {
+        const [value, minus] = [sub(0), entries(1)];
+        if (!value || !minus) return undefined;
+        if (!minus.length) {
+          report("expression-too-few-values", nodes[1], { template: word });
+          return undefined;
+        }
+        return { kind: "subtract", value, minus };
+      }
+      case "Divide": {
+        const [value, by] = [sub(0), sub(1)];
+        return value && by && { kind: "divide", value, by };
+      }
+      case "Round": {
+        const value = sub(0);
+        return value && { kind: "round", value, places: numberOf(arg(1)) ?? 0 };
+      }
+      case "Transform": {
+        const member = arg(0);
+        if (member?.entityKind !== "Type" || member.kind !== "EnumMember")
+          return undefined;
+        if (!transforms.has(member.enum)) {
+          report("expression-transform-undeclared", nodes[0], {
+            transform: member.name,
+            enumName: member.enum.name,
+          });
+          return undefined;
+        }
+        const value = sub(1);
+        const params = plain(arg(2) as Value) as Record<string, LiteralValue>;
+        return (
+          value && {
+            kind: "transform",
+            name: String(member.value ?? member.name),
+            member,
+            value,
+            ...(Object.keys(params).length ? { params } : {}),
+          }
+        );
+      }
+    }
+    return undefined;
+
+    /** The entries of a tuple argument, each read as an expression. */
+    function entries(i: number): Expression[] | undefined {
+      const tuple = arg(i);
+      if (tuple?.entityKind !== "Type" || tuple.kind !== "Tuple") {
+        report("expression-invalid", nodes[i], {
+          type: tuple?.entityKind === "Type" ? getTypeName(tuple) : "value",
+        });
+        return undefined;
+      }
+      return list(tuple, nodes[i], scope)?.items;
+    }
+  };
+
+  /**
+   * The model of a list expression's items: undefined for a list of values, and null, with a
+   * diagnostic, for a field that isn't a list.
+   */
+  const itemModel = (
+    items: Expression,
+    template: string,
+    syntax: Syntax | undefined,
+  ): Model | undefined | null => {
+    switch (items.kind) {
+      case "field": {
+        if (items.select && "index" in items.select) break;
+        if (!listed(items.property)) break;
+        return behind(items.property.type);
+      }
+      case "filter":
+        return itemModel(items.items, template, syntax);
+      case "each":
+        return items.map ? undefined : itemModel(items.items, template, syntax);
+      default:
+        return undefined;
+    }
+    report("expression-not-a-list", syntax, {
+      template,
+      field: describeExpression(items),
+    });
+    return null;
+  };
+
+  const top = argument.node && {
+    node: argument.node,
+    bindings: new Map<string, Syntax>(),
+  };
+  const expression = read(argument.value, top && expand(program, top), {
+    models: roots,
+    name: roots.map((r) => r.name || "an anonymous model").join(" or "),
+  });
+  return diagnostics.length || !expression
+    ? { diagnostics }
+    : { expression, diagnostics };
+}
+
+/**
+ * The models fields are read from, and their name for diagnostics. `item` is true inside
+ * `Each` and `Filter`, where a field the item model doesn't contain is read from the inputs.
+ */
+interface Scope {
+  models: Model[];
+  name: string;
+  item?: true;
+}
+
+const WORDS = new Set([
+  "Each",
+  "Filter",
+  "Count",
+  "Compare",
+  "Exists",
+  "And",
+  "Or",
+  "Not",
+  "When",
+  "Match",
+  "Sum",
+  "Subtract",
+  "Multiply",
+  "Divide",
+  "Round",
+  "Transform",
+]);
+
+/**
+ * The properties from `input` to `property`: `steps` from `input` itself, or from an object
+ * property below it, depth first. Undefined when neither reaches `property`.
+ */
+function locate(
+  input: Model,
+  steps: string[],
+  property: ModelProperty,
+  seen: Model[] = [],
+): ModelProperty[] | undefined {
+  const direct = walk(input, steps);
+  if (direct && sameProperty(direct.at(-1)!, property)) return direct;
+  for (const prop of modelProperties(input)) {
+    const inner = objectOf(prop.type);
+    if (!inner || seen.includes(inner) || inner === input) continue;
+    const below = locate(inner, steps, property, [...seen, input]);
+    if (below) return [prop, ...below];
+  }
+  return undefined;
+}
+
+/** The properties `steps` name from `model`, through object properties. */
+function walk(model: Model, steps: string[]): ModelProperty[] | undefined {
+  const path: ModelProperty[] = [];
+  let current: Model | undefined = model;
+  for (const step of steps) {
+    const prop: ModelProperty | undefined =
+      current && modelProperties(current).find((p) => p.name === step);
+    if (!prop) return undefined;
+    path.push(prop);
+    current = objectOf(prop.type);
+  }
+  return path;
+}
+
+/** A property's model type, or undefined for a list or a non-model type. */
+const objectOf = (type: Type): Model | undefined =>
+  type.kind === "Model" && !type.indexer ? type : undefined;
+
+const listed = (prop: ModelProperty) =>
+  prop.type.kind === "Model" && !!prop.type.indexer;
+
+/** The same property, or one copied from the other by a spread, `is`, or `OmitProperties`. */
+function sameProperty(found: ModelProperty, wanted: ModelProperty): boolean {
+  for (let p: ModelProperty | undefined = found; p; p = p.sourceProperty)
+    if (p === wanted) return true;
+  for (let p: ModelProperty | undefined = wanted; p; p = p.sourceProperty)
+    if (p === found) return true;
+  return false;
+}
+
+/** Unwrap an indeterminate template argument, such as a literal, to its type. */
+function unwrap(
+  arg: Type | Value | { entityKind: "Indeterminate"; type: Type } | undefined,
+): Type | Value | undefined {
+  return arg?.entityKind === "Indeterminate" ? arg.type : arg;
+}
+
+/** The number a `valueof int32` argument is, or undefined for `null`. */
+function numberOf(arg: Type | Value | undefined): number | undefined {
+  if (arg?.entityKind === "Value" && arg.valueKind === "NumericValue")
+    return arg.value.asNumber() ?? undefined;
+  if (arg?.entityKind === "Type" && arg.kind === "Number") return arg.value;
+  return undefined;
+}
+
+/** The string a `valueof` string argument is. */
+function literalOf(arg: Type | Value | undefined): string | undefined {
+  if (arg?.entityKind === "Value" && arg.valueKind === "StringValue")
+    return arg.value;
+  if (arg?.entityKind === "Type" && arg.kind === "String") return arg.value;
+  return undefined;
+}
+
+/** A value as plain JSON: enum members as their value, numbers as JS numbers. */
+function plain(value: Value | Type | undefined): LiteralValue {
+  if (!value) return null;
+  if (value.entityKind === "Type")
+    return value.kind === "String" ||
+      value.kind === "Number" ||
+      value.kind === "Boolean"
+      ? value.value
+      : null;
+  switch (value.valueKind) {
+    case "StringValue":
+    case "BooleanValue":
+      return value.value;
+    case "NumericValue":
+      return value.value.asNumber();
+    case "NullValue":
+      return null;
+    case "EnumValue":
+      return value.value.value ?? value.value.name;
+    case "ArrayValue":
+      return value.values.map(plain);
+    case "ObjectValue":
+      return Object.fromEntries(
+        [...value.properties.values()].map((p) => [p.name, plain(p.value)]),
+      );
+    default:
+      return null;
+  }
+}
+
+const describe = (prop: ModelProperty) =>
+  prop.model?.name ? `${prop.model.name}.${prop.name}` : prop.name;
+
+const describeExpression = (e: Expression) =>
+  e.kind === "field" ? e.path.map((p) => p.name).join(".") : e.kind;

@@ -112,6 +112,25 @@ export {
   type FormulaSource,
 } from "./formula.js";
 
+// --- expressions ----------------------------------------------------------
+// An emitter resolves a decorator's argument against the model its fields are read from,
+// then writes it as `$`-JSON.
+export {
+  /** An expression read from a template, with each field's path relative to an input model. */
+  resolveExpression,
+  /** The `$`-JSON an expression writes, such as `{ "$field": "applicant.name" }`. */
+  expressionJson,
+  /** Every field an expression reads. */
+  expressionFields,
+  type Expression,
+  type ExpressionJsonOptions,
+  type FieldExpression,
+  type LiteralExpression,
+  type ListExpression,
+  type LiteralValue,
+  type ComparisonOperator,
+} from "./expressions/index.js";
+
 // --- mapping --------------------------------------------------------------
 // A mapping emitter takes the members it emits as an option, checks them against
 // `mappingTargets`, and resolves each form it emits once per member.

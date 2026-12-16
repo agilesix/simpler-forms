@@ -26,6 +26,7 @@ lib/            TypeSpec declarations: the decorator vocabulary
   ui.tsp          @UI.*: layouts, labels, widgets, conditions
   validation.tsp  @Validation.*
   mapping.tsp     @Mapping.*: links to other representations of a response
+  expressions.tsp expression templates: Compare, Sum, Each, …
   types.tsp       shared scalars and enums
 src/            the library implementation
   public.ts       the API a target emitter reads; the only semver-governed surface
@@ -33,6 +34,7 @@ src/            the library implementation
   model.ts        typed accessors over decorator state
   mapping.ts      resolveMapping: a form's links in one mapping, through what it composes
   mapping-from.ts resolveMappingFrom: the same tree, from links declared on the target
+  expressions/    expression templates read as a typed tree and written as $-JSON
   forms.ts        which @Meta.form models are published, and with which layout
   layout.ts       resolves a @UI.layout's references, placements and conditions
   validate.ts     $onValidate: cross-cutting checks reported as diagnostics
@@ -42,6 +44,7 @@ src/            the library implementation
   emitters/       one module per emitted artifact
   lib.ts          createTypeSpecLibrary: diagnostics, lint rules, emitter options
 test/           vitest suites, driven by the compiler's createTester
+cases/          JSON cases every expression runtime runs, published with the package
 ```
 
 ## Design notes

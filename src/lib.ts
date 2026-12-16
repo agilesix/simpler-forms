@@ -367,6 +367,36 @@ export const $lib = createTypeSpecLibrary({
         default: paramMessage`${"name"} has more than one @Formula. Keep one formula for this answer.`,
       },
     },
+    "expression-invalid": {
+      severity: "error",
+      messages: {
+        default: paramMessage`${"type"} isn't an expression. Use a field, a literal, a tuple, or an expression template such as Compare or Sum.`,
+      },
+    },
+    "expression-field-unresolved": {
+      severity: "error",
+      messages: {
+        default: paramMessage`${"field"} isn't a field of ${"input"}, or of a model inside it. Start the route from ${"input"}.`,
+      },
+    },
+    "expression-not-a-list": {
+      severity: "error",
+      messages: {
+        default: paramMessage`${"template"} reads a list, but ${"field"} isn't one.`,
+      },
+    },
+    "expression-too-few-values": {
+      severity: "error",
+      messages: {
+        default: paramMessage`${"template"} takes at least one value to subtract.`,
+      },
+    },
+    "expression-transform-undeclared": {
+      severity: "error",
+      messages: {
+        default: paramMessage`Transform names ${"transform"} from ${"enumName"}, which no namespace declares with @Mapping.transforms, so no emitter is known to implement it. Declare the program's transformations once, e.g. @Mapping.transforms(${"enumName"}).`,
+      },
+    },
     "formula-path-invalid": {
       severity: "error",
       messages: {
