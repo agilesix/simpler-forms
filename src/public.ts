@@ -91,20 +91,16 @@ export {
   type ResponseRole,
 } from "./model.js";
 
-// --- formulas -------------------------------------------------------------
-// An emitter that calculates answers reads each field's formula here. Sources are resolved
-// to the fields they read, so it never has to look models up in the form.
+// --- population -----------------------------------------------------------
+// An emitter that fills in answers reads each form's `@Populate.value` fields here, with the
+// path, list, stage, and order of each, so it never keeps a list of fields or sources.
 export {
-  /** A field's `@Formula`, with each source resolved to the fields it reads. */
-  propFormula,
-  /** The block a formula on a type works on field by field, if it's a block. */
-  formulaBlock,
-  /** The fields a formula on a block calculates: all but the block's own formulas. */
-  formulaBlockFields,
-  type Formula,
-  type FormulaName,
-  type FormulaSource,
-} from "./formula.js";
+  /** Every `@Populate.value` in a form, with its path, list, expression, stage, and order. */
+  resolvePopulation,
+  type NumberKind,
+  type Population,
+  type ResolvePopulationOptions,
+} from "./populate/index.js";
 
 // --- expressions ----------------------------------------------------------
 // An emitter resolves a decorator's argument against the model its fields are read from,

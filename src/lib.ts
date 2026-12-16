@@ -303,12 +303,6 @@ export const $lib = createTypeSpecLibrary({
         default: paramMessage`Encoded checkbox contract on ${"name"} is invalid: ${"reason"}.`,
       },
     },
-    "duplicate-formula": {
-      severity: "error",
-      messages: {
-        default: paramMessage`${"name"} has more than one @Formula. Keep one formula for this answer.`,
-      },
-    },
     "expression-invalid": {
       severity: "error",
       messages: {
@@ -422,40 +416,70 @@ export const $lib = createTypeSpecLibrary({
         default: paramMessage`Transform names ${"transform"} from ${"enumName"}, which no namespace declares with @Mapping.transforms, so no emitter is known to implement it. Declare the program's transformations once, e.g. @Mapping.transforms(${"enumName"}).`,
       },
     },
-    "formula-path-invalid": {
+    "populate-duplicate": {
       severity: "error",
       messages: {
-        default: paramMessage`${"name"} can't read ${"source"}: ${"reason"}.`,
+        default: paramMessage`${"name"} has more than one @Populate.value. Keep one value for this field.`,
       },
     },
-    "formula-source-unreachable": {
+    "populate-registration-duplicate": {
       severity: "error",
       messages: {
-        default: paramMessage`${"name"} reads ${"model"}.${"field"}, but ${"model"} isn't ${"owner"} or a model that contains it.`,
+        default: paramMessage`The program already declares @Populate.${"decorator"}(${"first"}). Declare it once.`,
       },
     },
-    "formula-block-mismatch": {
+    "populate-stages-missing": {
       severity: "error",
       messages: {
-        default: paramMessage`${"name"} has the block type ${"block"}, so it's calculated field by field, but ${"source"} doesn't.`,
+        default: paramMessage`${"name"} has a @Populate.value, but the program declares no stages. Declare them once on a namespace, e.g. @Populate.stages(Stage).`,
       },
     },
-    "formula-block-percent": {
+    "populate-stage-missing": {
       severity: "error",
       messages: {
-        default: paramMessage`${"name"} has the block type ${"block"}, and @Formula.percentOf takes a percentage of one amount, not of a block.`,
+        default: paramMessage`${"name"} is a @Populate.sources source without a stage. Add @Populate.stage with a member of ${"stages"}.`,
       },
     },
-    "formula-reads-block": {
+    "populate-stage-unregistered": {
       severity: "error",
       messages: {
-        default: paramMessage`${"name"} is one value, but ${"source"} has the block type ${"block"}. Give ${"name"} that type to calculate it field by field.`,
+        default: paramMessage`@Populate.stage on ${"name"} names ${"member"}, which isn't a member of the @Populate.stages enum${"stages"}.`,
       },
     },
-    "formula-cycle": {
+    "populate-stage-outside-sources": {
       severity: "error",
       messages: {
-        default: paramMessage`${"name"} reads itself through ${"cycle"}. Remove one of the formulas in the loop.`,
+        default: paramMessage`@Populate.stage on ${"name"} needs a property of the @Populate.sources model${"sources"}.`,
+      },
+    },
+    "populate-cycle": {
+      severity: "error",
+      messages: {
+        default: paramMessage`${"name"} reads itself through ${"cycle"}. Remove one of the values in the loop.`,
+      },
+    },
+    "populate-read-across-list": {
+      severity: "error",
+      messages: {
+        default: paramMessage`${"name"} is inside the list ${"list"} and reads ${"field"} from outside it, through another list. Read it from the item, or from a model outside every list.`,
+      },
+    },
+    "populate-money-needs-round": {
+      severity: "error",
+      messages: {
+        default: paramMessage`${"name"} is money, but its value is a number. Round it to cents with Round<…, 2>.`,
+      },
+    },
+    "populate-not-money": {
+      severity: "error",
+      messages: {
+        default: paramMessage`${"name"} is money, but its value isn't a number. Calculate it from money fields, or read a money field.`,
+      },
+    },
+    "populate-not-whole": {
+      severity: "error",
+      messages: {
+        default: paramMessage`${"name"} is an integer, but its value can have decimals. Round it with Round<…, 0>.`,
       },
     },
     "date-order-source-invalid": {
@@ -512,7 +536,10 @@ export const $lib = createTypeSpecLibrary({
     validationConstraints: {},
     exclusiveValues: {},
     atLeastOneOf: {},
-    formula: {},
+    populateStages: {},
+    populateSources: {},
+    populateStage: {},
+    populateValue: {},
     mappingTargets: {},
     mappingFor: {},
     mappingTransformSets: {},

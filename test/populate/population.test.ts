@@ -1,0 +1,642 @@
+import type { Model, ModelProperty, Program } from "@typespec/compiler";
+import {
+  expectDiagnosticEmpty,
+  expectDiagnostics,
+} from "@typespec/compiler/testing";
+import { describe, expect, it } from "vitest";
+import {
+  expressionFields,
+  expressionJson,
+} from "../../src/expressions/index.js";
+import { propReadOnly } from "../../src/model.js";
+import {
+  type Population,
+  propPopulation,
+  resolvePopulation,
+} from "../../src/populate/index.js";
+import { Tester, form, formMeta } from "../tester.js";
+
+/** The program's stages and sources, and the scalars the fixtures calculate with. */
+const PROGRAM = `
+  enum Stage { pre, post }
+  model Organization { uei?: string; name?: string; }
+  model Submission { date?: string; }
+  model Sources {
+    @Populate.stage(Stage.pre) organization: Organization;
+    @Populate.stage(Stage.post) submission: Submission;
+  }
+  @Populate.stages(Stage)
+  @Populate.sources(Sources)
+  namespace Program {}
+
+  @Meta.tag(TagName.money) scalar Money extends string;
+`;
+
+/** The SF-424C's cost row: a total, the part that isn't allowable, and the allowable rest. */
+const ROW = `
+  model Row {
+    total?: Money;
+    nonAllowable?: Money;
+    @Populate.value(Subtract<Row.total, [Row.nonAllowable]>) allowable?: Money;
+  }
+`;
+
+const source = (body: string) => form(`${PROGRAM}\n${ROW}\n${body}`);
+
+const compile = async (body: string) => {
+  const [{ program }, diagnostics] = await Tester.compileAndDiagnose(
+    source(body),
+  );
+  expectDiagnosticEmpty(diagnostics);
+  return program;
+};
+
+const diagnose = (body: string) => Tester.diagnose(source(body));
+
+const resolve = <T>(p: Program, ref: string) =>
+  p.resolveTypeReference(`Forms.${ref}`)[0] as T;
+
+/** The fields a value reads, written as `Input:field.field`, for comparison. */
+const reads = (p: Program, ref: string) =>
+  expressionFields(
+    propPopulation(p, resolve<ModelProperty>(p, ref))!.expression,
+  ).map((f) => `${f.input.name}:${f.path.map((x) => x.name).join(".")}`);
+
+const json = (p: Program, ref: string) =>
+  expressionJson(propPopulation(p, resolve<ModelProperty>(p, ref))!.expression);
+
+/** A form's populations, keyed by their path from the form. */
+const populations = (p: Program, name: string) => {
+  const { populations, diagnostics } = resolvePopulation(
+    p,
+    resolve<Model>(p, name),
+  );
+  expect(diagnostics).toEqual([]);
+  return Object.fromEntries(
+    populations.map((x) => [x.path.map((f) => f.name).join("."), x]),
+  ) as Record<string, Population>;
+};
+
+describe("propPopulation", () => {
+  it("reads a field on the value's own model from the value's place", async () => {
+    const p = await compile("");
+    expect(
+      propPopulation(p, resolve(p, "Row.allowable"))!.expression.kind,
+    ).toBe("subtract");
+    expect(reads(p, "Row.allowable")).toEqual([
+      "Row:total",
+      "Row:nonAllowable",
+    ]);
+  });
+
+  it("reads every item of a list through Each", async () => {
+    const p = await compile(`
+      model Budget {
+        rows?: Row[];
+        @Populate.value(Sum<Each<Budget.rows, Row.total>>) total?: Money;
+      }
+    `);
+    expect(json(p, "Budget.total")).toEqual({
+      $sum: { $each: { items: { $get: "rows" }, return: { $get: "total" } } },
+    });
+  });
+
+  it("starts a path on a model that contains the value", async () => {
+    const p = await compile(`
+      ${formMeta("funding")}
+      model Funding {
+        budget?: Budget;
+        share?: Share;
+      }
+      model Budget { total?: Money; }
+      model Share {
+        @Populate.value(Sum<[Path<[Funding.budget, Budget.total]>]>) projectCosts?: Money;
+      }
+    `);
+    expect(reads(p, "Share.projectCosts")).toEqual(["Funding:budget.total"]);
+  });
+
+  it("reads a copy's own fields for the value it repeats", async () => {
+    const p = await compile(`
+      model Copied is Row;
+      model Spread { ...Row; }
+    `);
+    expect(reads(p, "Copied.allowable")).toEqual([
+      "Copied:total",
+      "Copied:nonAllowable",
+    ]);
+    expect(reads(p, "Spread.allowable")).toEqual([
+      "Spread:total",
+      "Spread:nonAllowable",
+    ]);
+  });
+
+  it("keeps percent-of's amount, percentage, and scale in order", async () => {
+    const p = await compile(`
+      model Funding {
+        costs?: Money;
+        rate?: int32;
+        @Populate.value(Multiply<[Funding.costs, Funding.rate, 0.01]>) share?: Money;
+      }
+    `);
+    expect(json(p, "Funding.share")).toEqual({
+      $multiply: [{ $get: "costs" }, { $get: "rate" }, 0.01],
+    });
+  });
+
+  it("reads a path that starts at the sources model", async () => {
+    const p = await compile(`
+      model Applicant {
+        @Populate.value(Path<[Sources.organization, Organization.uei]>) uei?: string;
+      }
+    `);
+    expect(reads(p, "Applicant.uei")).toEqual(["Sources:organization.uei"]);
+  });
+
+  it("leaves the field editable", async () => {
+    const p = await compile("");
+    expect(propReadOnly(p, resolve(p, "Row.allowable"))).toBe(false);
+  });
+});
+
+describe("stage inference", () => {
+  const stage = async (expr: string) => {
+    const p = await compile(`
+      model Applicant {
+        name?: string;
+        @Populate.value(${expr}) value?: string;
+      }
+    `);
+    const value = propPopulation(p, resolve(p, "Applicant.value"))!;
+    return {
+      stage: value.stage.name,
+      sources: value.sources.map((s) => s.name),
+    };
+  };
+
+  it.each([
+    ["form's own answers", "Applicant.name", "pre", []],
+    [
+      "pre source",
+      "Path<[Sources.organization, Organization.name]>",
+      "pre",
+      ["organization"],
+    ],
+    [
+      "post source",
+      "Path<[Sources.submission, Submission.date]>",
+      "post",
+      ["submission"],
+    ],
+    [
+      "post source and form's own answers",
+      `If<Exists<Applicant.name>, Path<[Sources.submission, Submission.date]>>`,
+      "post",
+      ["submission"],
+    ],
+    [
+      "pre and post sources",
+      `If<Exists<Path<[Sources.organization, Organization.uei]>>, Path<[Sources.submission, Submission.date]>>`,
+      "post",
+      ["organization", "submission"],
+    ],
+  ])(
+    "runs in the latest stage among the sources it reads (%s)",
+    async (_, expr, expected, sources) => {
+      expect(await stage(expr)).toEqual({ stage: expected, sources });
+    },
+  );
+});
+
+describe("resolvePopulation", () => {
+  const BUDGET = `
+    ${formMeta("budget")}
+    model Budget {
+      rows?: Row[];
+      @Populate.value(Sum<Each<Budget.rows, Row.allowable>>) allowable?: Money;
+      @Populate.value(Sum<[Budget.allowable, Path<[Budget.section, Section.net]>]>) total?: Money;
+      section?: Section;
+      rate?: int32;
+    }
+    model Section {
+      income?: Money;
+      @Populate.value(Subtract<Section.income, [Budget.allowable]>) net?: Money;
+    }
+  `;
+
+  it("returns each value at every place the form uses its model", async () => {
+    const p = await compile(BUDGET);
+    expect(Object.keys(populations(p, "Budget"))).toEqual([
+      "rows.allowable",
+      "allowable",
+      "total",
+      "section.net",
+    ]);
+  });
+
+  it("gives the list a value runs once per item of", async () => {
+    const p = await compile(BUDGET);
+    const { list } = populations(p, "Budget")["rows.allowable"];
+    expect(list?.path.map((f) => f.name)).toEqual(["rows"]);
+    expect(list?.item.name).toBe("Row");
+  });
+
+  it("writes a list item's fields from the item", async () => {
+    const p = await compile(BUDGET);
+    expect(populations(p, "Budget")["rows.allowable"].json).toEqual({
+      $subtract: {
+        value: { $get: "total" },
+        minus: [{ $get: "nonAllowable" }],
+      },
+    });
+  });
+
+  it("writes other fields from the form", async () => {
+    const p = await compile(BUDGET);
+    expect(populations(p, "Budget")["section.net"].json).toEqual({
+      $subtract: {
+        value: { $get: "section.income" },
+        minus: [{ $get: "allowable" }],
+      },
+    });
+  });
+
+  it("writes form field inside each as root field", async () => {
+    const p = await compile(`
+      ${formMeta("budget")}
+      model Budget {
+        rows?: Row[];
+        rate?: int32;
+        @Populate.value(Sum<Each<Budget.rows, Multiply<[Row.total, Budget.rate]>>>)
+        weighted?: Money;
+      }
+    `);
+    expect(populations(p, "Budget")["weighted"].json).toEqual({
+      $sum: {
+        $each: {
+          items: { $get: "rows" },
+          return: {
+            $multiply: [{ $get: "total" }, { $get: "$$INPUT.rate" }],
+          },
+        },
+      },
+    });
+  });
+
+  it("names properties with the name option", async () => {
+    const p = await compile(BUDGET);
+    const { populations } = resolvePopulation(p, resolve(p, "Budget"), {
+      name: (f) => f.name.toUpperCase(),
+    });
+    expect(populations.find((x) => x.property.name === "net")!.json).toEqual({
+      $subtract: {
+        value: { $get: "SECTION.INCOME" },
+        minus: [{ $get: "ALLOWABLE" }],
+      },
+    });
+  });
+
+  it("orders a value after the populated fields it reads", async () => {
+    const p = await compile(BUDGET);
+    const all = populations(p, "Budget");
+    const order = Object.fromEntries(
+      Object.entries(all).map(([key, x]) => [key, x.order]),
+    );
+    expect(order).toEqual({
+      "rows.allowable": 1,
+      allowable: 2,
+      "section.net": 3,
+      total: 4,
+    });
+    expect(
+      all.total.dependsOn.map((d) => d.path.map((f) => f.name).join(".")),
+    ).toEqual(["allowable", "section.net"]);
+  });
+
+  it("gives the result field's number kind", async () => {
+    const p = await compile(`
+      ${formMeta("counts")}
+      model Counts {
+        rows?: Row[];
+        @Populate.value(Count<Counts.rows>) rowCount?: int32;
+        @Populate.value(Sum<Each<Counts.rows, Row.total>>) total?: Money;
+        @Populate.value(Counts.label) copy?: string;
+        label?: string;
+      }
+    `);
+    const all = populations(p, "Counts");
+    expect([
+      all.rowCount.result.number,
+      all.total.result.number,
+      all.copy.result.number,
+    ]).toEqual(["integer", "money", undefined]);
+  });
+
+  it("gives the stage and sources of each value", async () => {
+    const p = await compile(`
+      ${formMeta("signature")}
+      model Signature {
+        @Populate.value(Path<[Sources.submission, Submission.date]>) date?: string;
+      }
+    `);
+    const { date } = populations(p, "Signature");
+    expect(date.stage.name).toBe("post");
+    expect(date.sources.map((s) => s.name)).toEqual(["submission"]);
+    expect(date.json).toEqual({ $get: "submission.date" });
+  });
+
+  it("reports a path that starts at a model this place isn't inside", async () => {
+    expectDiagnostics(
+      await diagnose(`
+        ${formMeta("funding")}
+        model Funding { budget?: Budget; share?: Share; }
+        ${formMeta("other")}
+        model Other { share?: Share; }
+        model Budget { total?: Money; }
+        model Share {
+          @Populate.value(Sum<[Path<[Funding.budget, Budget.total]>]>) projectCosts?: Money;
+        }
+      `),
+      { code: "simpler-forms/expression-field-unresolved" },
+    );
+  });
+});
+
+describe("$onValidate", () => {
+  it.each([
+    [
+      "two values on one field",
+      `model Budget {
+         a?: Money;
+         @Populate.value(Budget.a) @Populate.value(Budget.a) total?: Money;
+       }`,
+      "populate-duplicate",
+      "total has more than one @Populate.value. Keep one value for this field.",
+    ],
+    [
+      "list item field read from another model",
+      `model Other { total?: Money; }
+       model Budget {
+         rows?: Row[];
+         @Populate.value(Sum<Each<Budget.rows, Other.total>>) total?: Money;
+       }`,
+      "expression-field-unresolved",
+      "Other.total isn't a field of the items of rows, or of a model inside it. Start the path from the items of rows.",
+    ],
+    [
+      "field on a model that doesn't contain the value",
+      `model Other { amount?: Money; }
+       model Budget {
+         @Populate.value(Sum<[Other.amount]>) total?: Money;
+       }`,
+      "expression-field-unresolved",
+      "Other.amount isn't a field of Budget or Sources, or of a model inside it. Start the path from Budget or Sources.",
+    ],
+    [
+      "values that read each other",
+      `model Budget {
+         @Populate.value(Sum<[Budget.b]>) a?: Money;
+         @Populate.value(Sum<[Budget.a]>) b?: Money;
+       }`,
+      "populate-cycle",
+      "a reads itself through Budget.a -> Budget.b -> Budget.a. Remove one of the values in the loop.",
+    ],
+    [
+      "value that reads itself",
+      `model Budget {
+         @Populate.value(Budget.combined) combined?: Money;
+       }`,
+      "populate-cycle",
+      "combined reads itself through Budget.combined -> Budget.combined. Remove one of the values in the loop.",
+    ],
+    [
+      "values added to a copy that read each other",
+      `model Copied is Row;
+       @@Populate.value(Copied.total, Copied.nonAllowable);
+       @@Populate.value(Copied.nonAllowable, Copied.total);`,
+      "populate-cycle",
+      "total reads itself through Copied.total -> Copied.nonAllowable -> Copied.total. Remove one of the values in the loop.",
+    ],
+    [
+      "value added to a copy that reads a model that doesn't contain it",
+      `model Other { amount?: Money; }
+       model Copied is Row;
+       @@Populate.value(Copied.total, Other.amount);`,
+      "expression-field-unresolved",
+      "Other.amount isn't a field of Copied or Sources, or of a model inside it. Start the path from Copied or Sources.",
+    ],
+    [
+      "read from outside a list item through another list",
+      `${formMeta("outer")}
+       model Outer { groups?: Group[]; }
+       model Group { rate?: int32; lines?: Line[]; }
+       model Line {
+         @Populate.value(Group.rate) rate?: int32;
+       }`,
+      "populate-read-across-list",
+      "rate is inside the list groups.lines and reads groups.rate from outside it, through another list. Read it from the item, or from a model outside every list.",
+    ],
+  ])("reports %s", async (_, body, code, message) => {
+    expectDiagnostics(await diagnose(body), {
+      code: `simpler-forms/${code}`,
+      message,
+    });
+  });
+
+  it("accepts the patterns of the SF-424 budgets", async () => {
+    expectDiagnosticEmpty(
+      await diagnose(`
+        model Section {
+          land?: Money;
+          site?: Money;
+          @Populate.value(Sum<[Section.land, Section.site]>) subtotal?: Money;
+          income?: Money;
+          @Populate.value(Subtract<Section.subtotal, [Section.income]>) net?: Money;
+          lines?: Row[];
+          @Populate.value(Sum<Each<Section.lines, Row.allowable>>) allowable?: Money;
+        }
+        ${formMeta("budget")}
+        model Budget {
+          section?: CopiedSection;
+          funding?: Funding;
+        }
+        model CopiedSection is Section;
+        model Base { inherited?: Money; }
+        model Extended extends Base {
+          own?: Money;
+          @Populate.value(Sum<[Extended.inherited, Extended.own]>) total?: Money;
+        }
+        model Funding {
+          @Populate.value(Path<[Budget.section, CopiedSection.allowable]>) costs?: Money;
+          rate?: int32;
+          @Populate.value(Multiply<[Funding.costs, Funding.rate, 0.01]>) share?: Money;
+        }
+      `),
+    );
+  });
+});
+
+describe("registrations", () => {
+  const compileProgram = (program: string, body = "") =>
+    Tester.diagnose(
+      form(`
+        @Meta.tag(TagName.money) scalar Money extends string;
+        ${program}
+        ${body}
+      `),
+    );
+
+  it.each([
+    [
+      "value without stages",
+      `model Budget { a?: Money; @Populate.value(Budget.a) b?: Money; }`,
+      "populate-stages-missing",
+      "b has a @Populate.value, but the program declares no stages. Declare them once on a namespace, e.g. @Populate.stages(Stage).",
+    ],
+    [
+      "second stages enum",
+      `enum Stage { pre } enum Other { pre }
+       @Populate.stages(Stage) namespace A {}
+       @Populate.stages(Other) namespace B {}`,
+      "populate-registration-duplicate",
+      "The program already declares @Populate.stages(Stage). Declare it once.",
+    ],
+    [
+      "source without a stage",
+      `enum Stage { pre }
+       model Sources { organization?: string; }
+       @Populate.stages(Stage) @Populate.sources(Sources) namespace A {}`,
+      "populate-stage-missing",
+      "organization is a @Populate.sources source without a stage. Add @Populate.stage with a member of Stage.",
+    ],
+    [
+      "stage from another enum",
+      `enum Stage { pre } enum Other { pre }
+       model Sources { @Populate.stage(Other.pre) organization?: string; }
+       @Populate.stages(Stage) @Populate.sources(Sources) namespace A {}`,
+      "populate-stage-unregistered",
+      "@Populate.stage on organization names Other.pre, which isn't a member of the @Populate.stages enum, Stage.",
+    ],
+    [
+      "stage outside the sources model",
+      `enum Stage { pre }
+       model Sources { @Populate.stage(Stage.pre) organization?: string; }
+       model Elsewhere { @Populate.stage(Stage.pre) organization?: string; }
+       @Populate.stages(Stage) @Populate.sources(Sources) namespace A {}`,
+      "populate-stage-outside-sources",
+      "@Populate.stage on organization needs a property of the @Populate.sources model, Sources.",
+    ],
+    [
+      "unregistered source",
+      `enum Stage { pre }
+       model Organization { uei?: string; }
+       @Populate.stages(Stage) namespace A {}
+       model Applicant { @Populate.value(Organization.uei) uei?: string; }`,
+      "expression-field-unresolved",
+      "Organization.uei isn't a field of Applicant, or of a model inside it. Start the path from Applicant.",
+    ],
+  ])("reports %s", async (_, program, code, message) => {
+    expectDiagnostics(await compileProgram(program), {
+      code: `simpler-forms/${code}`,
+      message,
+    });
+  });
+});
+
+describe("numbers", () => {
+  const MODEL = `
+    model Amounts {
+      federal?: Money;
+      nonFederal?: Money;
+      rate?: int32;
+      ratio?: float64;
+      label?: string;
+      lines?: Row[];
+    }
+  `;
+  const check = (type: string, expr: string) =>
+    diagnose(`${MODEL}
+      model Result { @Populate.value(${expr}) value?: ${type}; amounts?: Amounts; }`);
+
+  it.each([
+    ["money sum", "Money", "Sum<[Amounts.federal, Amounts.nonFederal]>"],
+    [
+      "money difference",
+      "Money",
+      "Subtract<Amounts.federal, [Amounts.nonFederal]>",
+    ],
+    [
+      "percent of money",
+      "Money",
+      "Multiply<[Amounts.federal, Amounts.rate, 0.01]>",
+    ],
+    [
+      "money divided by number",
+      "Money",
+      "Divide<Amounts.federal, Amounts.rate>",
+    ],
+    ["sum of a list's money", "Money", "Sum<Each<Amounts.lines, Row.total>>"],
+    [
+      "number rounded to cents",
+      "Money",
+      "Round<Multiply<[Amounts.rate, Amounts.ratio]>, 2>",
+    ],
+    ["copy of a money field", "Money", "Amounts.federal"],
+    ["count", "int32", "Count<Amounts.lines>"],
+    ["integer sum", "int32", "Sum<[Amounts.rate, 1]>"],
+    ["number rounded to whole", "int32", "Round<Amounts.ratio>"],
+    ["number into number", "float64", "Divide<Amounts.rate, 3>"],
+    ["string into string", "string", "Amounts.label"],
+  ])("accepts a value that fits its field (%s)", async (_, type, expr) => {
+    expectDiagnosticEmpty(await check(type, expr));
+  });
+
+  it.each([
+    ["integer", "Amounts.rate", "populate-money-needs-round"],
+    [
+      "product of numbers",
+      "Multiply<[Amounts.rate, Amounts.ratio]>",
+      "populate-money-needs-round",
+    ],
+    [
+      "money times money",
+      "Multiply<[Amounts.federal, Amounts.nonFederal]>",
+      "populate-money-needs-round",
+    ],
+    [
+      "money plus number",
+      "Sum<[Amounts.federal, Amounts.ratio]>",
+      "populate-money-needs-round",
+    ],
+    [
+      "number rounded past cents",
+      "Round<Amounts.ratio, 3>",
+      "populate-money-needs-round",
+    ],
+    ["string", "Amounts.label", "populate-not-money"],
+    ["comparison", 'Is<Amounts.rate, "gt", 0>', "populate-not-money"],
+  ])(
+    "reports a money field whose value isn't money (%s)",
+    async (_, expr, code) => {
+      expectDiagnostics(await check("Money", expr), {
+        code: `simpler-forms/${code}`,
+      });
+    },
+  );
+
+  it.each([
+    ["money", "Amounts.federal"],
+    ["quotient", "Divide<Amounts.rate, 2>"],
+    ["number", "Amounts.ratio"],
+    ["number rounded to cents", "Round<Amounts.ratio, 2>"],
+  ])(
+    "reports an integer field whose value can have decimals (%s)",
+    async (_, expr) => {
+      expectDiagnostics(await check("int32", expr), {
+        code: "simpler-forms/populate-not-whole",
+        message:
+          "value is an integer, but its value can have decimals. Round it with Round<…, 0>.",
+      });
+    },
+  );
+});

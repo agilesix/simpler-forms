@@ -1,0 +1,356 @@
+import {
+  type DecoratorArgument,
+  type Diagnostic,
+  type EnumMember,
+  type Model,
+  type ModelProperty,
+  type Program,
+  type Type,
+} from "@typespec/compiler";
+import {
+  type Expression,
+  expressionJson,
+  type FieldExpression,
+  resolveExpression,
+} from "../expressions/index.js";
+import { behind, isList } from "../layout.js";
+import { createDiagnostic } from "../lib.js";
+import { modelProperties } from "../model.js";
+import { type NumberKind, numberKind } from "./numbers.js";
+import {
+  declaredValue,
+  populationStages,
+  populationSources,
+} from "./registrations.js";
+import { inferStage, sourcesRead } from "./value.js";
+
+/** A `@Populate.value` at one place in a form. */
+export interface Population {
+  /** The populated property, as the form uses it here. */
+  property: ModelProperty;
+  /** The properties from the form down to `property`, `property` last. */
+  path: ModelProperty[];
+  /**
+   * The innermost list that contains the field: the value runs once per item. `path` is the
+   * properties from the form down to the list, and `item` is the item's model.
+   */
+  list?: { path: ModelProperty[]; item: Model };
+  /**
+   * The expression, with each field read from one of three inputs: `list.item`, with a path
+   * from the item; the form, with a path from the form; or the `@Populate.sources` model.
+   * Fields inside `Each` and `Filter` are read from the list's items, as in any expression.
+   */
+  expression: Expression;
+  /** The expression's `$`-JSON, with property names from `ResolvePopulationOptions.name`. */
+  json: unknown;
+  /** The stage it runs in: the latest stage among the sources it reads, or the first. */
+  stage: EnumMember;
+  /** The properties of the `@Populate.sources` model it reads, in the order it reads them. */
+  sources: ModelProperty[];
+  /** The populated fields that this value reads in this form. Each runs before it. */
+  dependsOn: Population[];
+  /** 1 when it reads no populated field, otherwise one more than the highest of `dependsOn`. */
+  order: number;
+  /** The populated field's type, or its item type for a list, and how a number is written into it. */
+  result: { type: Type; number?: NumberKind };
+}
+
+/** Options for `resolvePopulation`. */
+export interface ResolvePopulationOptions {
+  /** The name each property in a field path is written under in `json`. Defaults to its TypeSpec name. */
+  name?: (property: ModelProperty) => string;
+}
+
+/** A model the walk is inside: the properties from the form down to it, and whether a list is among them. */
+interface Scope {
+  model: Model;
+  path: ModelProperty[];
+  inList: boolean;
+}
+
+/**
+ * Every `@Populate.value` in `form`, at each place the form uses its model, in the order the
+ * form declares them. Returns the problems with values that can't be read at their place,
+ * such as a path that starts at a model this place isn't inside.
+ */
+export function resolvePopulation(
+  p: Program,
+  form: Model,
+  options: ResolvePopulationOptions = {},
+): { populations: Population[]; diagnostics: Diagnostic[] } {
+  const populations: Population[] = [];
+  const diagnostics: Diagnostic[] = [];
+  const stages = populationStages(p);
+  const sources = populationSources(p);
+  if (!stages) return { populations, diagnostics };
+
+  /** The places each population reads, as keys of property names from the form. */
+  const reads = new Map<Population, string[]>();
+
+  const place = (
+    prop: ModelProperty,
+    argument: DecoratorArgument,
+    path: ModelProperty[],
+    scopes: Scope[],
+    list: Population["list"],
+  ) => {
+    const inputs = [
+      ...[...scopes].reverse().map((s) => s.model),
+      ...(sources ? [sources] : []),
+    ];
+    const resolved = resolveExpression(p, argument, inputs);
+    if (!resolved.expression) {
+      diagnostics.push(...resolved.diagnostics);
+      return;
+    }
+    const scopeOf = new Map(scopes.map((s) => [s.model, s]));
+    let problem = false;
+    const reroot = (field: FieldExpression): FieldExpression => {
+      if (field.input === sources) return field;
+      const scope = scopeOf.get(field.input)!;
+      const at = [...scope.path, ...field.path];
+      // A `$$INPUT` field inside `Each` or `Filter` keeps its path from the form.
+      if (field.root && !scope.inList)
+        return { ...field, input: form, path: at };
+      if (!field.root && list && startsWith(scope.path, list.path))
+        return { ...field, input: list.item, path: at.slice(list.path.length) };
+      if (scope.inList) {
+        problem = true;
+        diagnostics.push(
+          createDiagnostic({
+            code: "populate-read-across-list",
+            target: argument.node ?? prop,
+            format: {
+              name: prop.name,
+              list: names(list!.path),
+              field: names(at),
+            },
+          }),
+        );
+      }
+      return { ...field, input: form, path: at };
+    };
+    const expression = mapFields(resolved.expression, reroot);
+    if (problem) return;
+    const absolute = (field: FieldExpression) =>
+      field.input === sources
+        ? undefined
+        : field.input === form
+          ? field.path
+          : [...list!.path, ...field.path];
+    const found = sourcesRead(p, expression);
+    const type = isList(prop.type)
+      ? (prop.type as Model).indexer!.value
+      : prop.type;
+    const population: Population = {
+      property: prop,
+      path,
+      ...(list ? { list } : {}),
+      expression,
+      json: expressionJson(expression, options),
+      stage: inferStage(p, stages, found),
+      sources: found,
+      dependsOn: [],
+      order: 1,
+      result: { type, ...optional("number", numberKind(p, type)) },
+    };
+    populations.push(population);
+    reads.set(population, placesRead(expression, absolute).map(names));
+  };
+
+  const walk = (scopes: Scope[], list: Population["list"]) => {
+    const scope = scopes.at(-1)!;
+    for (const prop of modelProperties(scope.model)) {
+      const path = [...scope.path, prop];
+      const argument = declaredValue(p, prop);
+      if (argument) place(prop, argument, path, scopes, list);
+      const inner = behind(prop.type);
+      if (!inner || scopes.some((s) => s.model === inner)) continue;
+      const listed = isList(prop.type);
+      walk(
+        [...scopes, { model: inner, path, inList: scope.inList || listed }],
+        listed ? { path, item: inner } : list,
+      );
+    }
+  };
+  walk([{ model: form, path: [], inList: false }], undefined);
+
+  const byKey = new Map(populations.map((x) => [names(x.path), x]));
+  for (const population of populations) {
+    const own = names(population.path);
+    const deps = new Set<Population>();
+    for (const read of reads.get(population)!)
+      for (const [key, other] of byKey)
+        if (
+          key !== own &&
+          (key === read ||
+            key.startsWith(`${read}.`) ||
+            read.startsWith(`${key}.`))
+        )
+          deps.add(other);
+    population.dependsOn = [...deps];
+  }
+  const orders = new Map<Population, number>();
+  const orderOf = (x: Population, path: Population[]): number => {
+    const known = orders.get(x);
+    if (known !== undefined) return known;
+    // `$onValidate` reports a loop, so stop at one rather than recurse forever.
+    if (path.includes(x)) return 1;
+    const order =
+      1 + Math.max(0, ...x.dependsOn.map((d) => orderOf(d, [...path, x])));
+    orders.set(x, order);
+    return order;
+  };
+  for (const population of populations)
+    population.order = orderOf(population, []);
+  return { populations, diagnostics };
+}
+
+/**
+ * Return a copy of `e` with `fn` applied to each field read in `e`'s own context, and to each
+ * `$$INPUT` field inside `Each` and `Filter`. Leave the other fields inside them as they are,
+ * since they're read from the list's items.
+ */
+function mapFields(
+  e: Expression,
+  fn: (field: FieldExpression) => FieldExpression,
+  inItem = false,
+): Expression {
+  const m = (x: Expression) => mapFields(x, fn, inItem);
+  const item = (x: Expression) => mapFields(x, fn, true);
+  switch (e.kind) {
+    case "field":
+      return !inItem || e.root ? fn(e) : e;
+    case "literal":
+      return e;
+    case "list":
+      return { ...e, items: e.items.map(m) };
+    case "each":
+      return {
+        ...e,
+        items: m(e.items),
+        ...(e.return ? { return: item(e.return) } : {}),
+      };
+    case "filter":
+      return { ...e, items: m(e.items), where: item(e.where) };
+    case "count":
+      return { ...e, items: m(e.items) };
+    case "is":
+      return { ...e, left: m(e.left), right: m(e.right) };
+    case "exists":
+    case "round":
+    case "transform":
+      return { ...e, value: m(e.value) };
+    case "and":
+    case "or":
+      return { ...e, conditions: e.conditions.map(m) };
+    case "not":
+      return { ...e, condition: m(e.condition) };
+    case "if":
+      return {
+        ...e,
+        condition: m(e.condition),
+        then: m(e.then),
+        ...(e.else ? { else: m(e.else) } : {}),
+      };
+    case "lookup":
+      return {
+        ...e,
+        value: m(e.value),
+        in: m(e.in),
+        ...(e.else ? { else: m(e.else) } : {}),
+      };
+    case "sum":
+    case "multiply":
+      return { ...e, values: m(e.values) };
+    case "subtract":
+      return { ...e, value: m(e.value), minus: e.minus.map(m) };
+    case "divide":
+      return { ...e, value: m(e.value), by: m(e.by) };
+  }
+}
+
+/**
+ * The places in the form each field of `e` reads, as properties from the form. `at` places a
+ * field read in `e`'s own context; a field inside `Each` or `Filter` is placed below its list.
+ */
+function placesRead(
+  e: Expression,
+  at: (field: FieldExpression) => ModelProperty[] | undefined,
+): ModelProperty[][] {
+  const out: ModelProperty[][] = [];
+  const listAt = (items: Expression): ModelProperty[] | undefined => {
+    if (items.kind === "field") return at(items);
+    if (items.kind === "filter" || (items.kind === "each" && !items.return))
+      return listAt(items.items);
+    return undefined;
+  };
+  const visit = (x: Expression | undefined) => {
+    if (!x) return;
+    if (x.kind === "field") {
+      const found = at(x);
+      if (found) out.push(found);
+      return;
+    }
+    if (x.kind === "each" || x.kind === "filter") {
+      visit(x.items);
+      const list = listAt(x.items);
+      const inner = x.kind === "each" ? x.return : x.where;
+      if (list && inner)
+        out.push(
+          ...placesRead(inner, (f) => (f.root ? at(f) : [...list, ...f.path])),
+        );
+      return;
+    }
+    children(x).forEach(visit);
+  };
+  visit(e);
+  return out;
+}
+
+/** An expression's direct sub-expressions. */
+function children(e: Expression): (Expression | undefined)[] {
+  switch (e.kind) {
+    case "field":
+    case "literal":
+      return [];
+    case "list":
+      return e.items;
+    case "each":
+      return [e.items, e.return];
+    case "filter":
+      return [e.items, e.where];
+    case "count":
+      return [e.items];
+    case "is":
+      return [e.left, e.right];
+    case "exists":
+    case "round":
+    case "transform":
+      return [e.value];
+    case "and":
+    case "or":
+      return e.conditions;
+    case "not":
+      return [e.condition];
+    case "if":
+      return [e.condition, e.then, e.else];
+    case "lookup":
+      return [e.value, e.in, e.else];
+    case "sum":
+    case "multiply":
+      return [e.values];
+    case "subtract":
+      return [e.value, ...e.minus];
+    case "divide":
+      return [e.value, e.by];
+  }
+}
+
+const names = (path: ModelProperty[]) => path.map((x) => x.name).join(".");
+
+const startsWith = (path: ModelProperty[], prefix: ModelProperty[]) =>
+  prefix.every((step, i) => path[i] === step);
+
+const optional = <K extends string, V>(key: K, value: V | undefined) =>
+  (value === undefined ? {} : { [key]: value }) as Partial<Record<K, V>>;

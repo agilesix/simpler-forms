@@ -7,9 +7,9 @@ own `cases/expressions`.
 
 | File                                   | Lines | What it covers                                                                            |
 | -------------------------------------- | ----: | ----------------------------------------------------------------------------------------- |
-| `validate.test.ts`                     |   943 | Every `$onValidate` diagnostic except formulas'                                           |
-| `formula.test.ts`                      |   258 | `@Formula.*`: `propFormula`, block fields, and diagnostics                                |
+| `validate.test.ts`                     |  1150 | Every `$onValidate` diagnostic except population's                                        |
 | `linter.test.ts`                       |   372 | Every lint rule, via `createLinterRuleTester`                                             |
+| `populate/population.test.ts`          |   642 | `@Populate.*`: stages, sources, `resolvePopulation`, numbers, and diagnostics             |
 | `mapping/document.test.ts`             |   619 | `mappingDocument`: the document a form's mapping writes                                   |
 | `mapping/source-tree.test.ts`          |   541 | `resolveMappingFrom`, `@Mapping.for`, and every mapping diagnostic                        |
 | `mapping/values.test.ts`               |   444 | `Transform`, `Lookup`, `If`, and conditions in a mapping                                  |

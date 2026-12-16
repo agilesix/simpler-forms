@@ -52,7 +52,7 @@ import {
 } from "./conditions/index.js";
 import type { Expression } from "./expressions/index.js";
 import { emitLayoutUi } from "./emitters/layout-ui.js";
-import { checkFormulas } from "./formula.js";
+import { checkPopulation } from "./populate/index.js";
 
 /**
  * Whole-program checks whose failure means the emitted artifacts would be wrong.
@@ -60,7 +60,7 @@ import { checkFormulas } from "./formula.js";
  * These are errors, so they run here rather than in the linter, which may only warn. Each
  * one exists because the defect it catches is currently invisible: a question named after a
  * form, two blocks colliding on one output path, a condition comparing against a value the
- * source enum does not have, a formula that reads itself, a field that is required
+ * source enum does not have, a populated value that reads itself, a field that is required
  * but can be hidden, a widget no renderer was declared to provide, a form that cannot be
  * published, and a layout that misplaces a field.
  */
@@ -87,7 +87,7 @@ export function $onValidate(program: Program): void {
   checkMappings(program);
   checkDateOrders(program);
   checkCardinalityPaths(program);
-  checkFormulas(program);
+  checkPopulation(program);
 }
 
 function checkCardinalityPaths(program: Program): void {

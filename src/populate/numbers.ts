@@ -1,0 +1,149 @@
+import {
+  type Model,
+  type Program,
+  type Scalar,
+  type Type,
+} from "@typespec/compiler";
+import { type Expression, type LiteralValue } from "../expressions/index.js";
+import { isList } from "../layout.js";
+import { typeTags } from "../model.js";
+
+/**
+ * How a number is written into a field of this type: `money` for a scalar tagged
+ * `@Meta.tag(money)`, `integer` for a whole-number scalar, `number` for any other numeric
+ * scalar. Undefined for a type that isn't a number.
+ */
+export type NumberKind = "money" | "integer" | "number";
+
+/** The `NumberKind` of a field's type, or undefined when it isn't a number. */
+export function numberKind(p: Program, type: Type): NumberKind | undefined {
+  const chain: Scalar[] = [];
+  for (
+    let s: Scalar | undefined = type.kind === "Scalar" ? type : undefined;
+    s;
+    s = s.baseScalar
+  )
+    chain.push(s);
+  if (chain.some((s) => typeTags(p, s).includes("money"))) return "money";
+  if (chain.some((s) => p.checker.isStdType(s, "integer"))) return "integer";
+  if (chain.some((s) => p.checker.isStdType(s, "numeric"))) return "number";
+  return undefined;
+}
+
+/**
+ * What an expression produces, for the checks on its result field. `rounded` is a number
+ * rounded to at most two places, so it can go into money. `other` isn't a number, and
+ * `unknown` can't be told from the types, such as a `Transform`.
+ */
+type ValueKind = NumberKind | "rounded" | "other" | "unknown";
+
+const NUMERIC: ValueKind[] = ["money", "integer", "number", "rounded"];
+
+export function valueKind(p: Program, e: Expression): ValueKind {
+  const kinds = (es: Expression[]) => es.map((x) => valueKind(p, x));
+  switch (e.kind) {
+    case "field": {
+      const type = e.property.type;
+      if (!isList(type)) return fieldKind(p, type);
+      // One item of a list, from `Item`, is a value; the list itself isn't.
+      return e.select && "index" in e.select
+        ? fieldKind(p, (type as Model).indexer!.value)
+        : "other";
+    }
+    case "literal":
+      return literalKind(e.value);
+    case "count":
+      return "integer";
+    case "sum":
+      return additive(itemKinds(p, e.values));
+    case "subtract":
+      return additive(kinds([e.value, ...e.minus]));
+    case "multiply": {
+      const all = itemKinds(p, e.values);
+      if (all.includes("unknown")) return "unknown";
+      if (!all.every((k) => NUMERIC.includes(k))) return "other";
+      const money = all.filter((k) => k === "money").length;
+      if (money === 1) return "money";
+      if (money > 1) return "number";
+      return all.every((k) => k === "integer") ? "integer" : "number";
+    }
+    case "divide": {
+      const [value, by] = kinds([e.value, e.by]);
+      if (value === "unknown" || by === "unknown") return "unknown";
+      if (!NUMERIC.includes(value) || !NUMERIC.includes(by)) return "other";
+      return value === "money" && by !== "money" ? "money" : "number";
+    }
+    case "round": {
+      const kind = valueKind(p, e.value);
+      if (kind === "money" || kind === "integer") return kind;
+      if (kind !== "number" && kind !== "rounded") return kind;
+      if (e.places <= 0) return "integer";
+      return e.places <= 2 ? "rounded" : "number";
+    }
+    case "if":
+      return join(kinds(e.else ? [e.then, e.else] : [e.then]));
+    case "lookup": {
+      const table = e.in.kind === "literal" ? e.in.value : undefined;
+      if (!table || typeof table !== "object" || Array.isArray(table))
+        return "unknown";
+      return join([
+        ...Object.values(table).map(literalKind),
+        ...(e.else ? [valueKind(p, e.else)] : []),
+      ]);
+    }
+    case "transform":
+      return "unknown";
+    default:
+      return "other";
+  }
+}
+
+const fieldKind = (p: Program, type: Type): ValueKind =>
+  numberKind(p, type) ?? (type.kind === "Union" ? "unknown" : "other");
+
+/** The kinds of the values `Sum` or `Multiply` reads: a tuple's entries, or a list's items. */
+function itemKinds(p: Program, values: Expression): ValueKind[] {
+  switch (values.kind) {
+    case "list":
+      return values.items.map((v) => valueKind(p, v));
+    case "each":
+      return values.return
+        ? [valueKind(p, values.return)]
+        : itemKinds(p, values.items);
+    case "filter":
+      return itemKinds(p, values.items);
+    case "field": {
+      const type = values.property.type;
+      if (!isList(type)) return [valueKind(p, values)];
+      return [fieldKind(p, (type as Model).indexer!.value)];
+    }
+    default:
+      return ["unknown"];
+  }
+}
+
+const literalKind = (value: LiteralValue): ValueKind =>
+  typeof value === "number"
+    ? Number.isInteger(value)
+      ? "integer"
+      : "number"
+    : "other";
+
+/** What adding or subtracting values of these kinds produces. */
+function additive(all: ValueKind[]): ValueKind {
+  if (all.includes("unknown")) return "unknown";
+  if (!all.every((k) => NUMERIC.includes(k))) return "other";
+  if (all.length && all.every((k) => k === "money")) return "money";
+  if (all.includes("money") || all.includes("number")) return "number";
+  return all.includes("rounded") ? "rounded" : "integer";
+}
+
+/** What a choice between values of these kinds produces. */
+function join(all: ValueKind[]): ValueKind {
+  if (all.includes("unknown")) return "unknown";
+  if (all.every((k) => k === all[0])) return all[0] ?? "unknown";
+  if (!all.every((k) => NUMERIC.includes(k))) return "other";
+  return all.every((k) => k === "integer" || k === "rounded")
+    ? "rounded"
+    : "number";
+}

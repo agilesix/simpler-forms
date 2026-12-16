@@ -1,0 +1,166 @@
+import {
+  type Enum,
+  type EnumMember,
+  isTemplateDeclaration,
+  type Model,
+  type ModelProperty,
+  navigateProgram,
+  type Program,
+} from "@typespec/compiler";
+import {
+  type Expression,
+  expressionFields,
+  resolveExpression,
+} from "../expressions/index.js";
+import { behind } from "../layout.js";
+import { modelProperties } from "../model.js";
+import {
+  declaredValue,
+  populationStages,
+  populationSources,
+  sourceStage,
+} from "./registrations.js";
+
+/** A field's `@Populate.value`, read where the field is declared. */
+export interface PopulatedValue {
+  /**
+   * The expression. A field's `input` is the populated field's model, a model that contains
+   * it, or the `@Populate.sources` model.
+   */
+  expression: Expression;
+  /** The stage it runs in: the latest stage among the sources it reads, or the first. */
+  stage: EnumMember;
+  /** The properties of the `@Populate.sources` model it reads, in the order it reads them. */
+  sources: ModelProperty[];
+}
+
+/**
+ * A field's `@Populate.value`, or undefined when it has none or has a problem `$onValidate`
+ * reports. Use `resolvePopulation` to read a form's values with their paths and order.
+ */
+export function propPopulation(
+  p: Program,
+  prop: ModelProperty,
+): PopulatedValue | undefined {
+  const argument = declaredValue(p, prop);
+  const stages = populationStages(p);
+  if (!argument || !stages || !prop.model) return undefined;
+  const { expression } = resolveExpression(
+    p,
+    argument,
+    declarationInputs(p, prop.model),
+  );
+  if (!expression) return undefined;
+  const sources = sourcesRead(p, expression);
+  return { expression, stage: inferStage(p, stages, sources), sources };
+}
+
+/** The inputs a declaration's paths start at: its model, the models that contain it, then the sources. */
+export function declarationInputs(p: Program, model: Model): Model[] {
+  const sources = populationSources(p);
+  const outer = containers(p, model).filter((m) => m !== sources);
+  return [model, ...outer, ...(sources ? [sources] : [])];
+}
+
+/** The `@Populate.sources` properties an expression reads, each once. */
+export function sourcesRead(
+  p: Program,
+  expression: Expression,
+): ModelProperty[] {
+  const sources = populationSources(p);
+  const out: ModelProperty[] = [];
+  for (const field of expressionFields(expression))
+    if (field.input === sources && !out.includes(field.path[0]))
+      out.push(field.path[0]);
+  return out;
+}
+
+/** The latest stage among `sources`, or the first stage when there are none. */
+export function inferStage(
+  p: Program,
+  stages: Enum,
+  sources: ModelProperty[],
+): EnumMember {
+  const members = [...stages.members.values()];
+  let latest = 0;
+  for (const source of sources) {
+    const stage = sourceStage(p, source);
+    const index = stage ? members.indexOf(stage) : -1;
+    if (index > latest) latest = index;
+  }
+  return members[latest];
+}
+
+const containersCache = new WeakMap<Program, Map<Model, Model[]>>();
+
+/**
+ * Every model that contains `model`, or a copy of it made by `is`, a spread, or `extends`,
+ * through object or list properties, nearest first.
+ */
+function containers(p: Program, model: Model): Model[] {
+  let parents = containersCache.get(p);
+  if (!parents) {
+    const built = new Map<Model, Model[]>();
+    const add = (child: Model, parent: Model) =>
+      built.set(child, [...(built.get(child) ?? []), parent]);
+    navigateProgram(p, {
+      model(m) {
+        if (isTemplateDeclaration(m)) return;
+        for (const prop of modelProperties(m)) {
+          const inner = behind(prop.type);
+          if (inner && inner !== m) add(inner, m);
+        }
+      },
+    });
+    parents = built;
+    containersCache.set(p, parents);
+  }
+  const copies = derivedModels(p);
+  const out: Model[] = [];
+  const queue = [model];
+  const seen = new Set<Model>([model]);
+  while (queue.length) {
+    const current = queue.shift()!;
+    const same = [current, ...(copies.get(current) ?? [])];
+    for (const m of same)
+      for (const parent of parents.get(m) ?? [])
+        if (!seen.has(parent)) {
+          seen.add(parent);
+          out.push(parent);
+          queue.push(parent);
+        }
+  }
+  return out;
+}
+
+const derivedCache = new WeakMap<Program, Map<Model, Model[]>>();
+
+/** Each model's copies made by `is`, a spread, or `extends`, at any depth. */
+function derivedModels(p: Program): Map<Model, Model[]> {
+  const cached = derivedCache.get(p);
+  if (cached) return cached;
+  const direct = new Map<Model, Model[]>();
+  const add = (from: Model, to: Model) =>
+    direct.set(from, [...(direct.get(from) ?? []), to]);
+  navigateProgram(p, {
+    model(m) {
+      if (isTemplateDeclaration(m)) return;
+      if (m.baseModel) add(m.baseModel, m);
+      for (const s of m.sourceModels) add(s.model, m);
+    },
+  });
+  const all = new Map<Model, Model[]>();
+  for (const from of direct.keys()) {
+    const out: Model[] = [];
+    const queue = [...direct.get(from)!];
+    while (queue.length) {
+      const m = queue.shift()!;
+      if (out.includes(m)) continue;
+      out.push(m);
+      queue.push(...(direct.get(m) ?? []));
+    }
+    all.set(from, out);
+  }
+  derivedCache.set(p, all);
+  return all;
+}

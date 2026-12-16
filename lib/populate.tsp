@@ -1,0 +1,64 @@
+// The JS that implements the `extern dec` declarations below. Imported here rather than
+// only from `main.tsp` so that this file type-checks on its own -- an editor opens one
+// file, not an entry point, and an unimplemented `extern dec` is an error.
+import "../dist/src/index.js";
+
+using TypeSpec.Reflection;
+
+/**
+ * Values written into a form's answers: formulas, values copied from other forms, and values
+ * the program fills in, such as the organization or the submission date.
+ *
+ * A program registers its stages and its sources once, on a namespace:
+ *
+ * ```typespec
+ * enum Stage { pre, post }
+ *
+ * model Sources {
+ *   @Populate.stage(Stage.pre) organization: Organization;
+ *   @Populate.stage(Stage.post) submission: Submission;
+ * }
+ *
+ * @Populate.stages(Stage)
+ * @Populate.sources(Sources)
+ * namespace Forms;
+ * ```
+ */
+namespace SimplerForms.Populate;
+
+/**
+ * Declare the program's population stages, in the order they run. A populated value runs in
+ * the latest stage among the sources it reads, or in the first stage when it reads only the
+ * form's own answers.
+ */
+extern dec stages(target: Namespace, stages: Enum);
+
+/**
+ * Declare the model of every source outside the form that `@Populate.value` can read, such
+ * as `Path<[Sources.organization, Organization.uei]>`. Give each of its properties a
+ * `@Populate.stage`.
+ */
+extern dec sources(target: Namespace, sources: Model);
+
+/**
+ * The first stage at which this source's values exist. A populated value runs in the latest
+ * stage among the sources it reads. Valid only on a property of the `@Populate.sources` model.
+ */
+extern dec stage(target: ModelProperty, stage: EnumMember);
+
+/**
+ * Write the value of `expr` into this field each time its stage runs. A field or `Path` in
+ * `expr` starts at this field's model, at a model that contains it, or at the
+ * `@Populate.sources` model. Add `@UI.readOnly` to keep the applicant from editing it.
+ *
+ * ```typespec
+ * @Populate.value(Sum<[Budget.federal, Budget.nonFederal]>) total?: Money;
+ * @Populate.value(Multiply<[Budget.total, Budget.rate, 0.01]>) share?: Money;
+ * @Populate.value(Path<[Sources.submission, Submission.date]>) dateSigned?: string;
+ * ```
+ *
+ * The result field's type decides how a number is written. A money field
+ * (`@Meta.tag(money)`) takes money, or a number rounded with `Round<…, 2>`, and an integer
+ * field takes a whole number.
+ */
+extern dec value(target: ModelProperty, expr: unknown);

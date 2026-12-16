@@ -188,34 +188,59 @@ model Application {
 - A comparison with `As` is a compile error, except a decimal compared `"gt"` 0, such as
   `Is<Budget.requested, "gt", 0>` on a `DecimalString` field. It's written as a pattern.
 
-### Formulas
+### Populated values
 
-An answer calculated from others, like a budget's total, has a `@Formula.*` decorator: `sum`,
-`subtract` or `percentOf`. A source is a field, or a path of fields written as a tuple, where a
-list means every item. The first field is on the formula's own model, so each place the model
-is used reads its own answers, or on a model that contains it:
+A value written into a field, like a budget's total, a value copied from another form, or the
+submission date, has `@Populate.value(expr)`. The expression uses the templates in
+`lib/expressions.tsp`, such as `Sum`, `Subtract`, `Multiply`, `Each`, and `If`. A field or
+`Path` starts at the field's own model, so each place the model is used reads its own answers,
+at a model that contains it, or at the program's sources:
 
 ```tsp
+enum Stage { pre, post }
+
+model Sources {
+  @Populate.stage(Stage.pre) organization: Organization;
+  @Populate.stage(Stage.post) submission: Submission;
+}
+
+@Populate.stages(Stage)
+@Populate.sources(Sources)
+namespace Forms;
+
 model CostRow {
   total?: Money;
   nonAllowable?: Money;
-  @Formula.subtract(CostRow.total, CostRow.nonAllowable) allowable?: Money;
+  @Populate.value(Subtract<CostRow.total, [CostRow.nonAllowable]>) allowable?: Money;
 }
 
 model Budget {
   rows?: CostRow[];
-  @Formula.sum([Budget.rows, CostRow.allowable]) allowableTotal?: Money;
+  @Populate.value(Sum<Each<Budget.rows, CostRow.allowable>>) allowableTotal?: Money;
+  rate?: int32;
 
-  // A block answer is calculated field by field. It skips the fields it calculates itself,
-  // which are then worked out from the totals.
-  @Formula.sum(Budget.rows) rowTotals?: CostRow;
+  // 5 means 5%
+  @Populate.value(Multiply<[Budget.allowableTotal, Budget.rate, 0.01]>) share?: Money;
+
+  @UI.readOnly
+  @Populate.value(Path<[Sources.submission, Submission.date]>) dateSigned?: string;
 }
 ```
 
-Formulas say what is calculated, not when: an emitter that runs them in order works the order
-out from what each one reads, and formulas that read each other in a loop are an error. Which
-value types each formula supports is up to the emitter that runs it. An emitter reads a
-field's formula with `propFormula`, which resolves each source to the fields it reads.
+- **The stage follows from what the value reads.** A value runs in the latest stage among the
+  sources it reads, or in the first stage when it reads only the form's answers. A program
+  names its stages and their order; simpler-forms doesn't fix a set.
+- **The order follows from what it reads.** A value that reads another populated field runs
+  after it, and values that read each other in a loop are an error.
+- **The field's type decides how a number is written.** A money field (`@Meta.tag(money)`)
+  takes money, or a number rounded to cents with `Round<…, 2>`. An integer field takes a whole
+  number.
+- **Editability is the author's choice.** `@Populate.value` writes nothing to the JSON Schema
+  or the UI schema. Add `@UI.readOnly` to keep the applicant from editing a value.
+
+An emitter reads a form's values with `resolvePopulation`, which gives each one's path, the
+list it runs once per item of, its expression and `$`-JSON, its stage, the sources it reads,
+and its order.
 
 A platform's own identity for a form, such as the name and version a submission system knows it
 by, belongs in that platform's TypeSpec library, as a decorator of its own on the same model.
