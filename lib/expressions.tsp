@@ -214,15 +214,23 @@ model If<
 > {}
 
 /**
- * `$match`: the entry of `Cases` for `Value`, keyed as JSON writes it (`true` as `"true"`,
- * `1` as `"1"`), or `Default` for a value `Cases` doesn't list. Without `Default`, an unlisted
- * value is an error. No value when `Value` is absent, `null`, `""`, or `[]`. A key that isn't an
- * identifier is written in backticks.
+ * `$lookup`: the entry of `In` for `Value`, keyed as JSON writes it (`true` as `"true"`, `1`
+ * as `"1"`), or `Else` for a value `In` doesn't list. Without `Else`, an unlisted value is an
+ * error. No value when `Value` is absent, `null`, `""`, or `[]`.
+ *
+ * `In` is a table, `#{ … }`, or a field or `Path<>` whose value is an object. The entry found
+ * is returned as is: an entry is data, not an expression. A key that isn't an identifier is
+ * written in backticks.
+ *
+ * ```typespec
+ * Lookup<Form.state, In = #{ `b. state`: "b. State" }, Else = Form.state>
+ * Lookup<Line.sku, In = Path<[Form.catalog, Catalog.names]>>
+ * ```
  */
-model Match<
+model Lookup<
   Value extends Expression,
-  Cases extends valueof Record<unknown>,
-  Default extends Expression = never
+  In extends Expression | (valueof Record<unknown>),
+  Else extends Expression = never
 > {}
 
 // Math -----------------------------------------------------------------------

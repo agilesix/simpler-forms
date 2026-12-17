@@ -53,97 +53,97 @@
       "output": "N: No"
     },
     {
-      "name": "match",
+      "name": "lookup",
       "input": { "review": "c" },
       "expression": {
-        "$match": {
+        "$lookup": {
           "value": { "$get": "review" },
-          "case": { "a": "Reviewed", "c": "Not covered" }
+          "in": { "a": "Reviewed", "c": "Not covered" }
         }
       },
       "output": "Not covered"
     },
     {
-      "name": "match boolean key",
+      "name": "lookup boolean key",
       "input": { "agreed": true },
       "expression": {
-        "$match": {
+        "$lookup": {
           "value": { "$get": "agreed" },
-          "case": { "true": "Y: Yes", "false": "N: No" }
+          "in": { "true": "Y: Yes", "false": "N: No" }
         }
       },
       "output": "Y: Yes"
     },
     {
-      "name": "match default",
+      "name": "lookup else",
       "input": { "review": "z", "other": "Other review" },
       "expression": {
-        "$match": {
+        "$lookup": {
           "value": { "$get": "review" },
-          "case": { "a": "Reviewed" },
-          "default": { "$get": "other" }
+          "in": { "a": "Reviewed" },
+          "else": { "$get": "other" }
         }
       },
       "output": "Other review"
     },
     {
-      "name": "match absent value",
+      "name": "lookup absent value",
       "input": {},
       "expression": {
-        "$match": {
+        "$lookup": {
           "value": { "$get": "review" },
-          "case": { "a": "Reviewed" }
+          "in": { "a": "Reviewed" }
         }
       }
     },
     {
-      "name": "match null value",
+      "name": "lookup null value",
       "input": { "review": null },
       "expression": {
-        "$match": {
+        "$lookup": {
           "value": { "$get": "review" },
-          "case": { "a": "Reviewed" }
+          "in": { "a": "Reviewed" }
         }
       }
     },
     {
-      "name": "match empty string value",
+      "name": "lookup empty string value",
       "input": { "review": "" },
       "expression": {
-        "$match": {
+        "$lookup": {
           "value": { "$get": "review" },
-          "case": { "a": "Reviewed" }
+          "in": { "a": "Reviewed" }
         }
       }
     },
     {
-      "name": "match empty list value",
+      "name": "lookup empty list value",
       "input": { "review": [] },
       "expression": {
-        "$match": {
+        "$lookup": {
           "value": { "$get": "review" },
-          "case": { "a": "Reviewed" }
+          "in": { "a": "Reviewed" }
         }
       }
     },
     {
-      "name": "match unlisted value without default",
+      "name": "lookup unlisted value without else",
       "input": { "review": "z" },
       "expression": {
-        "$match": {
+        "$lookup": {
           "value": { "$get": "review" },
-          "case": { "a": "Reviewed" }
+          "in": { "a": "Reviewed" }
         }
       },
       "error": true
     },
     {
-      "name": "match keys missing entry as null",
+      "name": "lookup keys missing entry as null",
       "input": {},
       "expression": {
-        "$match": {
+        "$lookup": {
           "value": [{ "$get": "a" }, 1],
-          "case": { "[null,1]": "Blank first" }
+          "in": { "[null,1]": "Blank first" }
         }
       },
       "output": "Blank first"

@@ -132,7 +132,7 @@ export function mappingDocument(
       if (selectedShape(field).array !== to.array) return undefined;
       if (
         to.object &&
-        (expression.kind === "transform" || expression.kind === "match")
+        (expression.kind === "transform" || expression.kind === "lookup")
       )
         return undefined;
       if (!to.object || stack.includes(to.object))

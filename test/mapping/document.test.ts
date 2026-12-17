@@ -348,7 +348,7 @@ describe("mappingDocument", () => {
 
   it.each([
     ["Transform", "Transform<Transforms.Transformation.truncate, F.mailing>"],
-    ["Match", `Match<F.mailing, #{ a: "b" }>`],
+    ["Lookup", `Lookup<F.mailing, In = #{ a: "b" }>`],
   ])("reports %s on object target", async (template, expression) => {
     const [{ program }, diagnostics] = await Tester.compileAndDiagnose(
       spec(`

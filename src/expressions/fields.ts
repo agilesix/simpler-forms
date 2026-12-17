@@ -42,8 +42,8 @@ function children(e: Expression): (Expression | undefined)[] {
       return [e.condition];
     case "if":
       return [e.condition, e.then, e.else];
-    case "match":
-      return [e.value, e.default];
+    case "lookup":
+      return [e.value, e.in, e.else];
     case "sum":
     case "multiply":
       return [e.values];

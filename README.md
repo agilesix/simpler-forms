@@ -264,7 +264,7 @@ model Root {
 
 ### Expressions
 
-`@Mapping.from` takes any expression template: `Transform`, `Match`, `If`, `Is`,
+`@Mapping.from` takes any expression template: `Transform`, `Lookup`, `If`, `Is`,
 `Sum`, and the others in `lib/expressions.tsp`. Each writes one word of the `$`-JSON an
 emitter's runtime evaluates. The cases in `cases/expressions` show what each one does.
 
@@ -284,21 +284,25 @@ model Root {
 }
 ```
 
-`Match` spells a lookup out, so every emitter applies it the same way. A value it doesn't
-list is written as the default: a fixed value, or a field. Naming the field the property is
-filled from passes other values through unchanged:
+`Lookup` spells a table out, so every emitter applies it the same way. A value the table
+doesn't list is written as `Else`: a fixed value, or a field. Naming the field the property is
+filled from passes other values through unchanged. `In` can also name a field whose value is
+an object, to look the value up in a table from the answers:
 
 ```tsp
 model Root {
-  @Mapping.from(Match<Forms.Application.agrees, #{ `true`: "Y: Yes", `false`: "N: No" }>)
+  @Mapping.from(Lookup<Forms.Application.agrees, In = #{ `true`: "Y: Yes", `false`: "N: No" }>)
   agrees: string;
 
-  @Mapping.from(Match<
+  @Mapping.from(Lookup<
     Forms.Application.review,
-    #{ `b. … by the state`: "b. … by the State" },
-    Forms.Application.review
+    In = #{ `b. … by the state`: "b. … by the State" },
+    Else = Forms.Application.review
   >)
   stateReview: string;
+
+  @Mapping.from(Lookup<Forms.Application.sku, In = Forms.Application.catalogNames>)
+  productName?: string;
 }
 ```
 

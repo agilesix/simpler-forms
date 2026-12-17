@@ -84,12 +84,12 @@ export function expressionJson(
             ...(e.else ? { else: json(e.else) } : {}),
           },
         };
-      case "match":
+      case "lookup":
         return {
-          $match: {
+          $lookup: {
             value: json(e.value),
-            case: e.cases,
-            ...(e.default ? { default: json(e.default) } : {}),
+            in: json(e.in),
+            ...(e.else ? { else: json(e.else) } : {}),
           },
         };
       case "sum":

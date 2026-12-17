@@ -347,6 +347,18 @@ export const $lib = createTypeSpecLibrary({
         default: `Is with "in" is true when the left side is one of a list's items, so its right side is a tuple, e.g. ["A", "B"], or a list field.`,
       },
     },
+    "expression-lookup-not-a-table": {
+      severity: "error",
+      messages: {
+        default: paramMessage`Lookup's In is a table, such as #{ a: "A" }, or a field whose value is an object. ${"table"} isn't an object.`,
+      },
+    },
+    "expression-lookup-entry-word": {
+      severity: "error",
+      messages: {
+        default: paramMessage`Lookup's In table has the key ${"key"}, which a runtime reads as an expression. Lookup returns an entry as data, so write keys without a leading $.`,
+      },
+    },
     "expression-unreadable-as": {
       severity: "error",
       messages: {

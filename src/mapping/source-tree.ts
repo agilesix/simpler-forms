@@ -40,7 +40,7 @@ export interface MappingNode {
   /**
    * The target's `@Mapping.from` expression, with field paths relative to the field its
    * parent is filled from. `source` is the field it reads: the expression itself, the value
-   * inside a `Transform` or `Match`, or the `then` of an `If`. A group has none.
+   * inside a `Transform` or `Lookup`, or the `then` of an `If`. A group has none.
    */
   expression?: Expression;
   /** The condition of the target's `@Mapping.from`, with paths relative to its parent's field. */
@@ -159,7 +159,7 @@ export function resolveMappingFrom(
       }
       if (
         to.object &&
-        (resolved.from.kind === "transform" || resolved.from.kind === "match")
+        (resolved.from.kind === "transform" || resolved.from.kind === "lookup")
       ) {
         problems.push(
           createDiagnostic({
@@ -169,7 +169,7 @@ export function resolveMappingFrom(
               mapping: mapping.name,
               target: describe(element),
               template:
-                resolved.from.kind === "transform" ? "Transform" : "Match",
+                resolved.from.kind === "transform" ? "Transform" : "Lookup",
             },
           }),
         );

@@ -133,7 +133,7 @@ export function shapeOf(type: Type): { array: boolean; object?: Model } {
 
 /**
  * The field an expression fills its target from: the expression itself, the value inside a
- * `Transform` or `Match`, or the `then` of an `If`, whose `else` is `otherwise`.
+ * `Transform` or `Lookup`, or the `then` of an `If`, whose `else` is `otherwise`.
  */
 export function filledFrom(expression: Expression): {
   field?: FieldExpression;
@@ -143,7 +143,7 @@ export function filledFrom(expression: Expression): {
     case "field":
       return { field: expression };
     case "transform":
-    case "match":
+    case "lookup":
       return { field: filledFrom(expression.value).field };
     case "if":
       return {

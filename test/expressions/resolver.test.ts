@@ -37,6 +37,7 @@ const FORM = `
     details?: Details;
     federal?: numeric;
     nonFederal?: numeric;
+    names?: Record<string>;
   }
 `;
 
@@ -250,15 +251,36 @@ describe("expression templates", () => {
       },
     ],
     [
-      "match",
-      `Match<Form.country, #{ USA: "United States", \`true\`: "Yes" }, Path<[Form.applicant, Applicant.name]>>`,
+      "lookup",
+      `Lookup<Form.country, #{ USA: "United States", \`true\`: "Yes" }, Path<[Form.applicant, Applicant.name]>>`,
       {
-        $match: {
+        $lookup: {
           value: { $get: "country" },
-          case: { USA: "United States", true: "Yes" },
-          default: { $get: "applicant.name" },
+          in: { USA: "United States", true: "Yes" },
+          else: { $get: "applicant.name" },
         },
       },
+    ],
+    [
+      "lookup with named in and else",
+      `Lookup<Form.country, In = #{ USA: "United States" }, Else = Form.country>`,
+      {
+        $lookup: {
+          value: { $get: "country" },
+          in: { USA: "United States" },
+          else: { $get: "country" },
+        },
+      },
+    ],
+    [
+      "lookup in field",
+      "Lookup<Form.country, In = Form.names>",
+      { $lookup: { value: { $get: "country" }, in: { $get: "names" } } },
+    ],
+    [
+      "lookup in model field",
+      "Lookup<Form.country, In = Form.details>",
+      { $lookup: { value: { $get: "country" }, in: { $get: "details" } } },
     ],
     [
       "sum of tuple",
@@ -498,6 +520,31 @@ describe("malformed expressions", () => {
       "subtract nothing",
       "e: Subtract<Form.federal, []>;",
       "expression-too-few-values",
+    ],
+    [
+      "lookup in string field",
+      "e: Lookup<Form.country, In = Form.country>;",
+      "expression-lookup-not-a-table",
+    ],
+    [
+      "lookup in list field",
+      "e: Lookup<Form.country, In = Form.codes>;",
+      "expression-lookup-not-a-table",
+    ],
+    [
+      "lookup in tuple",
+      `e: Lookup<Form.country, In = ["a"]>;`,
+      "expression-lookup-not-a-table",
+    ],
+    [
+      "lookup in string",
+      `e: Lookup<Form.country, In = "a">;`,
+      "expression-lookup-not-a-table",
+    ],
+    [
+      "lookup table entry with $ key",
+      `e: Lookup<Form.country, In = #{ USA: #{ \`$get\`: "country" } }>;`,
+      "expression-lookup-entry-word",
     ],
     [
       "undeclared transform",

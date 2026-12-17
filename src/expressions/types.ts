@@ -26,10 +26,10 @@ export type Expression =
       else?: Expression;
     }
   | {
-      kind: "match";
+      kind: "lookup";
       value: Expression;
-      cases: Record<string, LiteralValue>;
-      default?: Expression;
+      in: Expression;
+      else?: Expression;
     }
   | { kind: "sum" | "multiply"; values: Expression }
   | { kind: "subtract"; value: Expression; minus: Expression[] }

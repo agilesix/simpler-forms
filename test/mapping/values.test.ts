@@ -95,14 +95,14 @@ describe("Transform in @Mapping.from", () => {
   });
 });
 
-describe("Match in @Mapping.from", () => {
-  it("spells out each value's entry, and a fixed default", async () => {
+describe("Lookup in @Mapping.from", () => {
+  it("spells out each value's entry, and a fixed else", async () => {
     const [{ program }, diagnostics] = await Tester.compileAndDiagnose(
       spec(
-        `@Mapping.from(Match<
+        `@Mapping.from(Lookup<
            Forms.Example.agrees,
-           #{ \`true\`: "Y: Yes", \`false\`: "N: No" },
-           "N: No"
+           In = #{ \`true\`: "Y: Yes", \`false\`: "N: No" },
+           Else = "N: No"
          >)
          agrees?: string;`,
         "agrees?: boolean;",
@@ -110,60 +110,74 @@ describe("Match in @Mapping.from", () => {
     );
     expect(diagnostics).toEqual([]);
     expect(mapped(program, "agrees").from).toEqual({
-      $match: {
+      $lookup: {
         value: { $get: "agrees" },
-        case: { true: "Y: Yes", false: "N: No" },
-        default: "N: No",
+        in: { true: "Y: Yes", false: "N: No" },
+        else: "N: No",
       },
     });
   });
 
-  it("passes unlisted values through when the default names a field", async () => {
+  it("passes unlisted values through when else names a field", async () => {
     const [{ program }, diagnostics] = await Tester.compileAndDiagnose(
       spec(`
-        @Mapping.from(Match<
+        @Mapping.from(Lookup<
           Forms.Example.title,
-          #{ \`b. the state\`: "b. the State" },
-          Forms.Example.title
+          In = #{ \`b. the state\`: "b. the State" },
+          Else = Forms.Example.title
         >)
         title?: string;
       `),
     );
     expect(diagnostics).toEqual([]);
     expect(mapped(program, "title").from).toEqual({
-      $match: {
+      $lookup: {
         value: { $get: "title" },
-        case: { "b. the state": "b. the State" },
-        default: { $get: "title" },
+        in: { "b. the state": "b. the State" },
+        else: { $get: "title" },
       },
     });
   });
 
-  it("has no default unless one is given", async () => {
+  it("has no else unless one is given", async () => {
     const { program } = await Tester.compile(
       spec(`
-        @Mapping.from(Match<Forms.Example.title, #{ a: "A" }>)
+        @Mapping.from(Lookup<Forms.Example.title, In = #{ a: "A" }>)
         title?: string;
       `),
     );
     expect(mapped(program, "title").from).toEqual({
-      $match: { value: { $get: "title" }, case: { a: "A" } },
+      $lookup: { value: { $get: "title" }, in: { a: "A" } },
     });
   });
 
   it("keeps numbers and booleans as values", async () => {
     const { program } = await Tester.compile(
       spec(`
-        @Mapping.from(Match<Forms.Example.title, #{ one: 1, yes: true }, 0>)
+        @Mapping.from(Lookup<Forms.Example.title, #{ one: 1, yes: true }, 0>)
         title?: string;
       `),
     );
     expect(mapped(program, "title").from).toEqual({
-      $match: {
+      $lookup: {
         value: { $get: "title" },
-        case: { one: 1, yes: true },
-        default: 0,
+        in: { one: 1, yes: true },
+        else: 0,
       },
+    });
+  });
+
+  it("reads the table from a form field", async () => {
+    const [{ program }, diagnostics] = await Tester.compileAndDiagnose(
+      spec(
+        `@Mapping.from(Lookup<Forms.Example.title, In = Forms.Example.names>)
+         title?: string;`,
+        "title?: string; names?: Record<string>;",
+      ),
+    );
+    expect(diagnostics).toEqual([]);
+    expect(mapped(program, "title").from).toEqual({
+      $lookup: { value: { $get: "title" }, in: { $get: "names" } },
     });
   });
 });

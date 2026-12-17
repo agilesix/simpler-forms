@@ -78,13 +78,13 @@ function valueOf(
         : arg.else === undefined
           ? undefined
           : run(arg.else);
-    case "$match": {
+    case "$lookup": {
       const value = serialize(run(arg.value));
       if (blank(value)) return undefined;
       const key = typeof value === "string" ? value : JSON.stringify(value);
-      if (key in arg.case) return arg.case[key];
-      if (arg.default === undefined) throw new Error(`no case for ${key}`);
-      return run(arg.default);
+      if (key in arg.in) return arg.in[key];
+      if (arg.else === undefined) throw new Error(`no entry for ${key}`);
+      return run(arg.else);
     }
     case "$transform": {
       if (blank(serialize(run(arg.value)))) return undefined;

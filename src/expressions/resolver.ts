@@ -376,16 +376,33 @@ export function resolveExpression(
           ...(otherwise ? { else: otherwise } : {}),
         };
       }
-      case "Match": {
+      case "Lookup": {
         const value = sub(0);
-        const cases = plain(arg(1) as Value) as Record<string, LiteralValue>;
-        const fallback = given(2) ? sub(2) : undefined;
-        if (!value || (given(2) && !fallback)) return undefined;
+        const table = arg(1);
+        const dollar = table && dollarKey(plain(table));
+        if (table?.entityKind === "Value" && dollar) {
+          report("expression-lookup-entry-word", nodes[1], { key: dollar });
+          return undefined;
+        }
+        const from = sub(1);
+        if (from && !tableLike(from)) {
+          report("expression-lookup-not-a-table", nodes[1], {
+            table:
+              from.kind === "literal"
+                ? JSON.stringify(from.value)
+                : from.kind === "list"
+                  ? "a tuple"
+                  : describeExpression(from),
+          });
+          return undefined;
+        }
+        const otherwise = given(2) ? sub(2) : undefined;
+        if (!value || !from || (given(2) && !otherwise)) return undefined;
         return {
-          kind: "match",
+          kind: "lookup",
           value,
-          cases,
-          ...(fallback ? { default: fallback } : {}),
+          in: from,
+          ...(otherwise ? { else: otherwise } : {}),
         };
       }
       case "Sum":
@@ -540,7 +557,7 @@ const WORDS = new Set([
   "Or",
   "Not",
   "If",
-  "Match",
+  "Lookup",
   "Sum",
   "Subtract",
   "Multiply",
@@ -626,6 +643,54 @@ const isList = (type: Type) => {
 };
 
 const listed = (prop: ModelProperty) => isList(prop.type);
+
+/**
+ * Whether `Lookup`'s `In` can be an object: a literal object, a field whose type is a model
+ * or record, or a word whose type isn't known until it runs, such as `If`.
+ */
+function tableLike(e: Expression): boolean {
+  switch (e.kind) {
+    case "literal":
+      return isObject(e.value);
+    case "list":
+      return false;
+    case "field": {
+      if (e.select && "start" in e.select) return false;
+      const listedType = withoutNull(e.property.type);
+      const type =
+        e.select && listedType.kind === "Model" && listedType.indexer
+          ? withoutNull(listedType.indexer.value)
+          : listedType;
+      return (
+        type.kind === "Model" &&
+        (!type.indexer || type.indexer.key.name === "string")
+      );
+    }
+    default:
+      return true;
+  }
+}
+
+const isObject = (value: unknown): value is Record<string, unknown> =>
+  value !== null && typeof value === "object" && !Array.isArray(value);
+
+/** The first key that starts with `$` in a literal object, at any depth. */
+function dollarKey(value: unknown): string | undefined {
+  if (Array.isArray(value)) {
+    for (const item of value) {
+      const key = dollarKey(item);
+      if (key) return key;
+    }
+    return undefined;
+  }
+  if (!isObject(value)) return undefined;
+  for (const [key, entry] of Object.entries(value)) {
+    if (key.startsWith("$")) return key;
+    const inner = dollarKey(entry);
+    if (inner) return inner;
+  }
+  return undefined;
+}
 
 /** Whether a model is an instance of `Path<…>`. */
 export const isPath = (model: Model) =>
