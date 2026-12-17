@@ -133,7 +133,7 @@ export const $lib = createTypeSpecLibrary({
     "layout-condition-replaces": {
       severity: "warning",
       messages: {
-        default: paramMessage`${"name"}'s condition replaces the one ${"field"} declares itself. Restate that condition here if both should hold.`,
+        default: paramMessage`${"name"}'s condition replaces the one ${"field"} declares itself. Restate that condition here if both should apply.`,
       },
     },
     "duplicate-block-id": {
@@ -229,9 +229,16 @@ export const $lib = createTypeSpecLibrary({
     "condition-field-not-nested": {
       severity: "error",
       messages: {
-        default: paramMessage`${"decorator"} on ${"name"} names ${"field"}, which isn't a field inside ${"type"}.`,
+        default: paramMessage`${"decorator"} on ${"name"} names ${"field"}, which isn't a field in ${"type"}.${"suggestion"}`,
+        scalar: paramMessage`${"decorator"} on ${"name"} names ${"field"}, but ${"name"} is ${"kind"} with no nested fields.${"suggestion"}`,
         missing: paramMessage`${"decorator"} on model ${"name"} needs a nested field: the field of ${"name"} it applies to.`,
-        scalar: paramMessage`${"decorator"} on ${"name"} names a nested field, but ${"name"} has no fields inside it.`,
+        section: paramMessage`${"decorator"} on ${"name"} names a nested field, but ${"name"} is a section with no nested fields.`,
+      },
+    },
+    "condition-not-wrapped": {
+      severity: "error",
+      messages: {
+        default: paramMessage`Wrap ${"decorator"}'s condition in When<>, as in ${"example"}.`,
       },
     },
     "condition-unsupported": {

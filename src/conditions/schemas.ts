@@ -196,7 +196,7 @@ const scope = (path: string[]) =>
 
 /**
  * The JSON Forms rule condition an expression writes. A comparison fails while its field is
- * missing, and `Not<>` holds while it is, as the expression runtime does.
+ * missing, and `Not<>` is true while it is, as the expression runtime does.
  */
 export function jsonFormsCondition(
   expression: Expression,

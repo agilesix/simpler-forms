@@ -60,8 +60,8 @@ const spec = `
     )
     model ContactForm {
       contactKind?: ContactKind;
-      @UI.visible(Is<ContactForm.contactKind, "eq", ContactKind.organization>)
-      @Validation.required(Is<ContactForm.contactKind, "eq", ContactKind.organization>)
+      @UI.visible(When<Is<ContactForm.contactKind, "eq", ContactKind.organization>>)
+      @Validation.required(When<Is<ContactForm.contactKind, "eq", ContactKind.organization>>)
       organizationName?: string;
       primaryContact?: KeyContact;
       keyContacts?: KeyContact[];

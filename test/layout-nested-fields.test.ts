@@ -15,8 +15,8 @@ type Json = Record<string, any>;
 /** Form `F` with `rule` on `sub` (or on `F` itself when `onModel`), laid out by `layout`. */
 const layoutUi = async (layout: string, onModel = false): Promise<Json> => {
   const rule = onModel
-    ? "@UI.visible(Path<[F.sub, Sub.t]>, F.flag)"
-    : "@UI.visible(Sub.t, F.flag)";
+    ? "@UI.visible(Path<[F.sub, Sub.t]>, When<F.flag>)"
+    : "@UI.visible(Sub.t, When<F.flag>)";
   const [result, diagnostics] = await EmitTester.emit("simpler-forms")
     .compileAndDiagnose(`
     import "simpler-forms";
@@ -86,7 +86,7 @@ describe("rule on field inside placed property", () => {
   it("combines with condition on entry that places nested field", async () => {
     const ui = await layoutUi(`
       a: { flag: F.flag; ready: F.ready; @UI.field(F.sub) sub: { s: Sub.s; }; };
-      b: { @UI.visible(F.ready) t: F.sub::type.t; };
+      b: { @UI.visible(When<F.ready>) t: F.sub::type.t; };
     `);
     expect(rules(ui)).toEqual({
       [`${P}/sub/properties/t`]: {
@@ -159,21 +159,21 @@ describe("visibility and enablement rules on one nested field", () => {
   it.each([
     [
       "both on property",
-      "@UI.visible(Sub.t, F.flag) @UI.enabled(Sub.t, F.ready)",
+      "@UI.visible(Sub.t, When<F.flag>) @UI.enabled(Sub.t, When<F.ready>)",
       "a: { flag: F.flag; ready: F.ready; sub: F.sub; };",
       { effect: "ENABLE", condition: ready },
     ],
     [
       "enablement on flattened entry",
-      "@UI.visible(Sub.t, F.flag)",
-      "a: { flag: F.flag; ready: F.ready; @UI.flatten @UI.readOnly(F.ready) sub: F.sub; };",
+      "@UI.visible(Sub.t, When<F.flag>)",
+      "a: { flag: F.flag; ready: F.ready; @UI.flatten @UI.readOnly(When<F.ready>) sub: F.sub; };",
       { effect: "DISABLE", condition: ready },
     ],
     [
       "visibility on entry that places nested field",
-      "@UI.enabled(Sub.t, F.ready)",
+      "@UI.enabled(Sub.t, When<F.ready>)",
       `a: { flag: F.flag; ready: F.ready; @UI.field(F.sub) sub: { s: Sub.s; }; };
-       b: { @UI.visible(F.flag) t: F.sub::type.t; };`,
+       b: { @UI.visible(When<F.flag>) t: F.sub::type.t; };`,
       { effect: "ENABLE", condition: ready },
     ],
   ])(

@@ -1,8 +1,9 @@
+import { type Diagnostic, getSourceLocation } from "@typespec/compiler";
 import {
   expectDiagnosticEmpty,
   expectDiagnostics,
 } from "@typespec/compiler/testing";
-import { describe, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { Tester, bank, form, formMeta } from "./tester.js";
 
 /**
@@ -79,7 +80,7 @@ describe("$onValidate", () => {
               @Validation.required(Path<[SharedDetails.address, Address.country]>)
               @Validation.required(
                 Path<[SharedDetails.address, Address.state]>,
-                Is<Path<[SharedDetails.address, Address.country]>, "eq", Country.usa>
+                When<Is<Path<[SharedDetails.address, Address.country]>, "eq", Country.usa>>
               )
               details: SharedDetails;
             }
@@ -336,7 +337,7 @@ describe("$onValidate", () => {
           model Address {
             country: Country;
 
-            @Validation.required(Is<Address.country, "eq", "USA: UNITED STATE">)
+            @Validation.required(When<Is<Address.country, "eq", "USA: UNITED STATE">>)
             state?: string;
           }
         `),
@@ -360,7 +361,7 @@ describe("$onValidate", () => {
             model Address {
               country: Country;
 
-              @Validation.required(Is<Address.country, "eq", Country.usa>)
+              @Validation.required(When<Is<Address.country, "eq", Country.usa>>)
               state?: string;
             }
           `),
@@ -383,7 +384,7 @@ describe("$onValidate", () => {
             role: Role;
 
             @UI.enabled(
-              Is<Person.role, "in", [Role.professional, "Unknown Role"]>
+              When<Is<Person.role, "in", [Role.professional, "Unknown Role"]>>
             )
             otherRole?: string;
           }
@@ -407,7 +408,7 @@ describe("$onValidate", () => {
           model Address {
             country: Country;
 
-            @UI.enabled(Not<Is<Address.country, "eq", "USA: UNITED STATE">>)
+            @UI.enabled(When<Not<Is<Address.country, "eq", "USA: UNITED STATE">>>)
             province?: string;
           }
         `),
@@ -431,7 +432,7 @@ describe("$onValidate", () => {
             model Address {
               country: Country;
 
-              @UI.enabled(Not<Is<Address.country, "eq", Country.usa>>)
+              @UI.enabled(When<Not<Is<Address.country, "eq", Country.usa>>>)
               province?: string;
             }
           `),
@@ -452,7 +453,7 @@ describe("$onValidate", () => {
             details: Details;
 
             @Validation.required(
-              Is<Path<[NestedCondition.details, Details.choce]>, "eq", Choice.yes>
+              When<Is<Path<[NestedCondition.details, Details.choce]>, "eq", Choice.yes>>
             )
             explanation?: string;
           }
@@ -476,7 +477,7 @@ describe("$onValidate", () => {
               details: Details;
 
               @Validation.required(
-                Is<Path<[NestedCondition.details, Details.choice]>, "eq", Choice.yes>
+                When<Is<Path<[NestedCondition.details, Details.choice]>, "eq", Choice.yes>>
               )
               explanation?: string;
             }
@@ -495,15 +496,14 @@ describe("$onValidate", () => {
           ${formMeta("cardinality-check")}
           model CardinalityCheck {
             flag?: boolean;
-            @Validation.required(OtherDetails.missing, CardinalityCheck.flag)
+            @Validation.required(OtherDetails.missing, When<CardinalityCheck.flag>)
             details: SharedDetails;
           }
         `),
       );
       expectDiagnostics(diagnostics, {
         code: "simpler-forms/condition-field-not-nested",
-        message:
-          /OtherDetails.missing, which isn't a field inside SharedDetails/,
+        message: /OtherDetails.missing, which isn't a field in SharedDetails/,
       });
     });
 
@@ -513,7 +513,7 @@ describe("$onValidate", () => {
           model SharedDetails { name?: string; }
           ${formMeta("cardinality-check")}
           model CardinalityCheck {
-            @UI.visible(SharedDetails.name, Is<CardinalityCheck.flag, "eq", true>)
+            @UI.visible(SharedDetails.name, When<Is<CardinalityCheck.flag, "eq", true>>)
             note?: string;
             flag?: boolean;
           }
@@ -521,7 +521,7 @@ describe("$onValidate", () => {
       );
       expectDiagnostics(diagnostics, {
         code: "simpler-forms/condition-field-not-nested",
-        message: /note has no fields inside it/,
+        message: /note is a string with no nested fields/,
       });
     });
 
@@ -531,7 +531,7 @@ describe("$onValidate", () => {
           /** A name. */
           @Meta.question(#{ id: "person/name" })
           @Meta.tag(TagName.name)
-          @Validation.required(Is<PersonName.first, "eq", "Ada">)
+          @Validation.required(When<Is<PersonName.first, "eq", "Ada">>)
           model PersonName { first?: string; last?: string; }
         `),
       );
@@ -539,6 +539,128 @@ describe("$onValidate", () => {
         code: "simpler-forms/condition-field-not-nested",
         message: /needs a nested field/,
       });
+    });
+  });
+
+  describe("condition decorator arguments", () => {
+    const diagnose = (property: string) =>
+      Tester.diagnose(
+        form(`
+          enum Kind { New, Old }
+          model Contact { email?: string; }
+          ${formMeta("f")}
+          model F {
+            flag?: boolean;
+            kind?: Kind;
+            name?: string;
+            ${property}
+          }
+        `),
+      );
+    /** The source text a diagnostic underlines. */
+    const underlined = (d: Diagnostic) => {
+      const { file, pos, end } = getSourceLocation(d.target as never);
+      return file.text.slice(pos, end);
+    };
+
+    it.each([
+      ["@UI.visible(F.flag)", "show amount only", "@UI.visible(When<F.flag>)"],
+      [
+        "@UI.enabled(F.flag)",
+        "enable amount only",
+        "@UI.enabled(When<F.flag>)",
+      ],
+      [
+        "@UI.readOnly(F.flag)",
+        "make amount read-only",
+        "@UI.readOnly(When<F.flag>)",
+      ],
+      [
+        "@Validation.required(F.flag)",
+        "require amount only",
+        "@Validation.required(When<F.flag>)",
+      ],
+      [
+        "@Validation.constraints(F.flag, #{ minLength: 9 })",
+        "constrain amount only",
+        "@Validation.constraints(#{ minLength: 9 }, When<F.flag>)",
+      ],
+    ])(
+      "suggests When<> for boolean field on property with no nested fields (%s)",
+      async (decorator, action, fix) => {
+        const diagnostics = await diagnose(`${decorator} amount?: string;`);
+        const name = decorator.slice(0, decorator.indexOf("("));
+        expectDiagnostics(diagnostics, {
+          code: "simpler-forms/condition-field-not-nested",
+          message: `${name} on amount names F.flag, but amount is a string with no nested fields. To ${action} when F.flag is true, write ${fix}.`,
+        });
+      },
+    );
+
+    it("suggests When<> for boolean field outside property's type", async () => {
+      const diagnostics = await diagnose(
+        "@UI.visible(F.flag) contact?: Contact;",
+      );
+      expectDiagnostics(diagnostics, {
+        code: "simpler-forms/condition-field-not-nested",
+        message:
+          "@UI.visible on contact names F.flag, which isn't a field in Contact. To show contact only when F.flag is true, write @UI.visible(When<F.flag>).",
+      });
+    });
+
+    it("leaves out suggestion for field that isn't boolean", async () => {
+      const diagnostics = await diagnose(
+        "@UI.visible(F.name) contact?: Contact;",
+      );
+      expectDiagnostics(diagnostics, {
+        code: "simpler-forms/condition-field-not-nested",
+        message:
+          "@UI.visible on contact names F.name, which isn't a field in Contact.",
+      });
+    });
+
+    it.each([
+      [
+        `@UI.visible(Is<F.kind, "eq", Kind.New>)`,
+        `Wrap @UI.visible's condition in When<>, as in @UI.visible(When<Is<F.kind, "eq", Kind.New>>).`,
+      ],
+      [
+        `@Validation.constraints(#{ minLength: 9 }, Is<F.kind, "eq", Kind.New>)`,
+        `Wrap @Validation.constraints's condition in When<>, as in @Validation.constraints(#{ minLength: 9 }, When<Is<F.kind, "eq", Kind.New>>).`,
+      ],
+    ])("rejects condition without When<> (%s)", async (decorator, message) => {
+      const diagnostics = await diagnose(`${decorator} amount?: string;`);
+      expectDiagnostics(diagnostics, {
+        code: "simpler-forms/condition-not-wrapped",
+        message,
+      });
+    });
+
+    it("rejects When<> inside condition", async () => {
+      const diagnostics = await diagnose(
+        "@UI.visible(When<Not<When<F.flag>>>) amount?: string;",
+      );
+      expectDiagnostics(diagnostics, {
+        code: "simpler-forms/expression-when-misplaced",
+      });
+    });
+
+    it.each([
+      ["string field in When<>", "@UI.visible(When<F.name>)", "F.name"],
+      [
+        "And's entry in When<>",
+        "@UI.enabled(When<And<[F.flag, F.name]>>)",
+        "F.name",
+      ],
+      [
+        "condition without When<>",
+        `@Validation.required(Is<F.kind, "eq", Kind.New>)`,
+        `Is<F.kind, "eq", Kind.New>`,
+      ],
+      ["field outside property's type", "@UI.readOnly(F.flag)", "F.flag"],
+    ])("underlines argument at fault (%s)", async (_, decorator, text) => {
+      const diagnostics = await diagnose(`${decorator} amount?: string;`);
+      expect(diagnostics.map(underlined)).toEqual([text]);
     });
   });
 
@@ -596,7 +718,7 @@ describe("$onValidate", () => {
           model Details { name?: string; }
           model Other { name?: string; }
           ${formMeta("nested")}
-          @Validation.required(${field}, Nested.flag)
+          @Validation.required(${field}, When<Nested.flag>)
           model Nested {
             flag?: boolean;
             details?: Details;
@@ -624,8 +746,8 @@ describe("$onValidate", () => {
             model Stacked {
               flag?: boolean;
               other?: boolean;
-              ${decorator}(${field}Is<Stacked.flag, "eq", true>)
-              ${decorator}(${field}Is<Stacked.other, "eq", true>)
+              ${decorator}(${field}When<Is<Stacked.flag, "eq", true>>)
+              ${decorator}(${field}When<Is<Stacked.other, "eq", true>>)
               details?: Details;
             }
           `),
@@ -649,8 +771,8 @@ describe("$onValidate", () => {
             model Stacked {
               flag?: boolean;
               other?: boolean;
-              ${decorator}(Details.name, Is<Stacked.flag, "eq", true>)
-              ${decorator}(Path<[Details.name]>, Is<Stacked.other, "eq", true>)
+              ${decorator}(Details.name, When<Is<Stacked.flag, "eq", true>>)
+              ${decorator}(Path<[Details.name]>, When<Is<Stacked.other, "eq", true>>)
               details?: Details;
             }
           `),
@@ -696,7 +818,7 @@ describe("$onValidate", () => {
             a?: string;
             b?: string;
             list?: string[];
-            @UI.enabled(${condition})
+            @UI.enabled(When<${condition}>)
             note?: string;
           }
         `),
@@ -718,7 +840,7 @@ describe("$onValidate", () => {
           model Contradiction {
             choice: Choice;
 
-            @UI.visible(Is<Contradiction.choice, "eq", Choice.yes>)
+            @UI.visible(When<Is<Contradiction.choice, "eq", Choice.yes>>)
             explanation: string;
           }
         `),
@@ -729,10 +851,14 @@ describe("$onValidate", () => {
     });
 
     it.each([
-      ["on property", "", '@UI.visible(Sub.t, Is<Hidden.flag, "eq", true>)'],
+      [
+        "on property",
+        "",
+        '@UI.visible(Sub.t, When<Is<Hidden.flag, "eq", true>>)',
+      ],
       [
         "on model",
-        '@UI.visible(Path<[Hidden.sub, Sub.t]>, Is<Hidden.flag, "eq", true>)',
+        '@UI.visible(Path<[Hidden.sub, Sub.t]>, When<Is<Hidden.flag, "eq", true>>)',
         "",
       ],
     ])(
@@ -770,8 +896,8 @@ describe("$onValidate", () => {
             model Consistent {
               choice: Choice;
 
-              @UI.visible(Is<Consistent.choice, "eq", Choice.yes>)
-              @Validation.required(Is<Consistent.choice, "eq", Choice.yes>)
+              @UI.visible(When<Is<Consistent.choice, "eq", Choice.yes>>)
+              @Validation.required(When<Is<Consistent.choice, "eq", Choice.yes>>)
               explanation?: string;
             }
           `),

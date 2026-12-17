@@ -68,7 +68,7 @@ describe("@Validation.required with nested field", () => {
 
        @Meta.form(#{ id: "roles", formName: "ROLES" })
        model Roles {
-         @Validation.required(Role.other, Is<Role.kind, "eq", "Other">)
+         @Validation.required(Role.other, When<Is<Role.kind, "eq", "Other">>)
          roles: Role[];
        }`,
     );

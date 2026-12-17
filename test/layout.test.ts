@@ -35,7 +35,7 @@ const spec = (layouts: string) => `
     model Address {
       street?: string;
       country?: Country;
-      @UI.enabled(Is<Address.country, "eq", Country.USA>)
+      @UI.enabled(When<Is<Address.country, "eq", Country.USA>>)
       state?: string;
       county?: string;
       province?: string;
@@ -171,7 +171,7 @@ describe("@UI.layout", () => {
         model Vendor {
           isBusiness?: boolean;
 
-          @UI.visible(Is<Vendor.isBusiness, "eq", true>)
+          @UI.visible(When<Is<Vendor.isBusiness, "eq", true>>)
           contact?: Person;
         }
 
@@ -576,11 +576,11 @@ describe("@UI.layout", () => {
             payee: {
               @UI.field(Person.address)
               address: {
-                @UI.visible(Is<Address.country, "eq", Country.CAN>)
+                @UI.visible(When<Is<Address.country, "eq", Country.CAN>>)
                 province: Address.province;
               };
             };
-            @UI.visible(Not<Is<Path<[Contacts.payee, Person.title]>, "eq", "none">>)
+            @UI.visible(When<Not<Is<Path<[Contacts.payee, Person.title]>, "eq", "none">>>)
             manager: Contacts.manager;
             contacts: Contacts.contacts;
           };
@@ -614,10 +614,10 @@ describe("@UI.layout", () => {
           people: {
             payee: Contacts.payee;
             @UI.enabled(
-              Or<[
+              When<Or<[
               Not<Exists<Path<[Contacts.payee, Person.title]>>>,
               Is<Path<[Contacts.payee, Person.title]>, "eq", "none">
-            ]>
+            ]>>
             )
             manager: Contacts.manager;
             contacts: Contacts.contacts;
@@ -681,7 +681,7 @@ describe("@UI.layout", () => {
               payee: {
                 title: Person.title;
                 ${flatten}
-                @UI.enabled(Not<Is<Person.title, "eq", "none">>)
+                @UI.enabled(When<Not<Is<Person.title, "eq", "none">>>)
                 address: Person.address;
               };
               manager: { manager: Contacts.manager; contacts: Contacts.contacts; };
@@ -710,7 +710,7 @@ describe("@UI.layout", () => {
           people: {
             @UI.visible(
               Person.title,
-              Is<Path<[Contacts.manager, Person.title]>, "eq", "lead">
+              When<Is<Path<[Contacts.manager, Person.title]>, "eq", "lead">>
             )
             payee: Contacts.payee;
             manager: Contacts.manager;
@@ -743,7 +743,7 @@ describe("@UI.layout", () => {
               payee: {
                 @UI.field(Person.address)
                 address: {
-                  @UI.enabled(Is<Address.country, "eq", Country.CAN>)
+                  @UI.enabled(When<Is<Address.country, "eq", Country.CAN>>)
                   state: Address.state;
                 };
               };
@@ -768,7 +768,7 @@ describe("@UI.layout", () => {
             payee: {
               @UI.field(Person.address)
               address: {
-                @UI.visible(Is<Path<[Contacts.payee, Person.title]>, "eq", "x">)
+                @UI.visible(When<Is<Path<[Contacts.payee, Person.title]>, "eq", "x">>)
                 state: Address.state;
               };
             };
@@ -818,8 +818,8 @@ describe("@UI.layout", () => {
         @UI.layout(Contacts)
         model ContactsLayout {
           people: { payee: Contacts.payee; manager: Contacts.manager; };
-          @UI.visible(Is<Path<[Contacts.payee, Person.title]>, "eq", "x">)
-          @UI.enabled(Is<Path<[Contacts.payee, Person.title]>, "eq", "y">)
+          @UI.visible(When<Is<Path<[Contacts.payee, Person.title]>, "eq", "x">>)
+          @UI.enabled(When<Is<Path<[Contacts.payee, Person.title]>, "eq", "y">>)
           @UI.field(Contacts.contacts)
           contacts: { role: Contact.role; };
         }
@@ -848,7 +848,7 @@ describe("@UI.layout", () => {
           @UI.layout(Contacts)
           model ContactsLayout {
             people: {
-              @UI.visible(Is<Path<[Contacts.payee, Person.title]>, "eq", "x">)
+              @UI.visible(When<Is<Path<[Contacts.payee, Person.title]>, "eq", "x">>)
               payee: Contacts.payee;
               manager: Contacts.manager;
               contacts: Contacts.contacts;
@@ -865,8 +865,8 @@ describe("@UI.layout", () => {
         model ContactsLayout {
           people: {
             payee: Contacts.payee;
-            @UI.visible(Is<Path<[Contacts.payee, Person.title]>, "eq", "x">)
-            @UI.enabled(Is<Path<[Contacts.payee, Person.title]>, "eq", "y">)
+            @UI.visible(When<Is<Path<[Contacts.payee, Person.title]>, "eq", "x">>)
+            @UI.enabled(When<Is<Path<[Contacts.payee, Person.title]>, "eq", "y">>)
             manager: Contacts.manager;
             contacts: Contacts.contacts;
           };
@@ -897,7 +897,7 @@ describe("@UI.layout", () => {
             people: {
               @UI.field(Contacts.payee)
               payee: { @UI.omit title: Person.title; };
-              @UI.visible(Is<Path<[Contacts.payee, Person.title]>, "eq", "x">)
+              @UI.visible(When<Is<Path<[Contacts.payee, Person.title]>, "eq", "x">>)
               manager: Contacts.manager;
               contacts: Contacts.contacts;
             };
@@ -933,7 +933,7 @@ describe("conditions combined with And", () => {
         application: {
           applicationType: Application.applicationType;
 
-          @UI.enabled(Is<Application.applicationType, "eq", ApplicationType.Revision>)
+          @UI.enabled(When<Is<Application.applicationType, "eq", ApplicationType.Revision>>)
           revisionType: Application.revisionType;
 
           ${decorators}
@@ -980,10 +980,10 @@ describe("conditions combined with And", () => {
         "simpler-forms",
       ).compileAndDiagnose(
         application(`
-          ${decorator}(And<[
+          ${decorator}(When<And<[
             ${first},
             Is<Application.revisionType, "eq", "E">
-          ]>)
+          ]>>)
         `),
       );
       expectDiagnosticEmpty(diagnostics);
@@ -1001,8 +1001,8 @@ describe("conditions combined with And", () => {
       "simpler-forms",
     ).compileAndDiagnose(
       application(`
-        @UI.visible(Is<Application.applicationType, "eq", ApplicationType.Revision>)
-        @UI.enabled(Is<Application.revisionType, "eq", "E">)
+        @UI.visible(When<Is<Application.applicationType, "eq", ApplicationType.Revision>>)
+        @UI.enabled(When<Is<Application.revisionType, "eq", "E">>)
       `),
     );
     expectDiagnosticEmpty(diagnostics);
@@ -1032,8 +1032,8 @@ describe("conditions combined with And", () => {
       expectDiagnostics(
         await EmitTester.diagnose(
           application(`
-            ${decorator}(Is<Application.applicationType, "eq", ApplicationType.Revision>)
-            ${decorator}(Is<Application.revisionType, "eq", "E">)
+            ${decorator}(When<Is<Application.applicationType, "eq", ApplicationType.Revision>>)
+            ${decorator}(When<Is<Application.revisionType, "eq", "E">>)
           `),
         ),
         {
@@ -1055,7 +1055,7 @@ describe("conditions that can hide a required field", () => {
       @Meta.form(#{ id: "changes", formName: "Changes" })
       model ChangeForm {
         changes?: Changes;
-        @Validation.required(Is<Path<[ChangeForm.changes, Changes.pd]>, "eq", YesNo.yes>)
+        @Validation.required(When<Is<Path<[ChangeForm.changes, Changes.pd]>, "eq", YesNo.yes>>)
         formerPd?: string;
         always: string;
       }
@@ -1071,7 +1071,7 @@ describe("conditions that can hide a required field", () => {
           model L {
             s: {
               changes: ChangeForm.changes;
-              @UI.enabled(Is<Path<[ChangeForm.changes, Changes.pd]>, "eq", YesNo.yes>)
+              @UI.enabled(When<Is<Path<[ChangeForm.changes, Changes.pd]>, "eq", YesNo.yes>>)
               formerPd: ChangeForm.formerPd;
               always: ChangeForm.always;
             };
@@ -1090,10 +1090,10 @@ describe("conditions that can hide a required field", () => {
             s: {
               changes: ChangeForm.changes;
               @UI.enabled(
-                Or<[
+                When<Or<[
                 Not<Exists<Path<[ChangeForm.changes, Changes.pd]>>>,
                 Is<Path<[ChangeForm.changes, Changes.pd]>, "eq", YesNo.yes>
-              ]>
+              ]>>
               )
               formerPd: ChangeForm.formerPd;
               always: ChangeForm.always;
@@ -1112,7 +1112,7 @@ describe("conditions that can hide a required field", () => {
           model L {
             s: {
               changes: ChangeForm.changes;
-              @UI.enabled(Is<Path<[ChangeForm.changes, Changes.org]>, "eq", YesNo.yes>)
+              @UI.enabled(When<Is<Path<[ChangeForm.changes, Changes.org]>, "eq", YesNo.yes>>)
               formerPd: ChangeForm.formerPd;
               always: ChangeForm.always;
             };
@@ -1136,10 +1136,10 @@ describe("conditions that can hide a required field", () => {
             s: {
               changes: ChangeForm.changes;
               @UI.enabled(
-                And<[
+                When<And<[
                 Is<Path<[ChangeForm.changes, Changes.pd]>, "eq", YesNo.yes>,
                 Is<Path<[ChangeForm.changes, Changes.org]>, "eq", YesNo.yes>
-              ]>
+              ]>>
               )
               formerPd: ChangeForm.formerPd;
               always: ChangeForm.always;
@@ -1163,7 +1163,7 @@ describe("conditions that can hide a required field", () => {
           model L {
             s: {
               changes: ChangeForm.changes;
-              @UI.enabled(Not<Is<Path<[ChangeForm.changes, Changes.pd]>, "eq", YesNo.yes>>)
+              @UI.enabled(When<Not<Is<Path<[ChangeForm.changes, Changes.pd]>, "eq", YesNo.yes>>>)
               formerPd: ChangeForm.formerPd;
               always: ChangeForm.always;
             };
@@ -1186,7 +1186,7 @@ describe("conditions that can hide a required field", () => {
             s: {
               changes: ChangeForm.changes;
               formerPd: ChangeForm.formerPd;
-              @UI.visible(Is<Path<[ChangeForm.changes, Changes.pd]>, "eq", YesNo.yes>)
+              @UI.visible(When<Is<Path<[ChangeForm.changes, Changes.pd]>, "eq", YesNo.yes>>)
               always: ChangeForm.always;
             };
           }
@@ -1328,10 +1328,10 @@ describe("entry condition over fields with their own", () => {
         enum Country { USA, CAN }
         model Addr {
           country?: Country;
-          @UI.enabled(Or<[
+          @UI.enabled(When<Or<[
             Not<Answered<Addr.country>>,
             Is<Addr.country, "eq", Country.USA>
-          ]>)
+          ]>>)
           state?: string;
         }
         model Contact { sameAsDirector?: boolean; submitting?: boolean; name?: string; address?: Addr; }
@@ -1346,12 +1346,12 @@ describe("entry condition over fields with their own", () => {
             contact: {
               sameAsDirector: Contact.sameAsDirector;
               submitting: Contact.submitting;
-              @UI.enabled(And<[
+              @UI.enabled(When<And<[
                 Is<Contact.sameAsDirector, "eq", false>,
                 Is<Contact.submitting, "eq", true>
-              ]>)
+              ]>>)
               name: Contact.name;
-              @UI.enabled(Not<Is<Contact.sameAsDirector, "eq", true>>)
+              @UI.enabled(When<Not<Is<Contact.sameAsDirector, "eq", true>>>)
               @UI.flatten
               address: Contact.address;
             };

@@ -353,13 +353,13 @@ describe("no-redeclared-property", () => {
           @Meta.tag(TagName.generic)
           model Base {
             people?: string[];
-            @UI.enabled(Is<Count<Base.people>, "gte", 2>)
+            @UI.enabled(When<Is<Count<Base.people>, "gte", 2>>)
             upload?: string;
           }
 
           model Derived extends Base {
             people?: string[];
-            @UI.enabled(Is<Count<Derived.people>, "gte", 2>)
+            @UI.enabled(When<Is<Count<Derived.people>, "gte", 2>>)
             upload?: string;
           }
         `),

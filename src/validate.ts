@@ -448,7 +448,7 @@ function checkConditions(program: Program): void {
         const declarations = conditionDeclarations(program, model, decorator);
         checkStacked(program, model, declarations);
         for (const declaration of declarations) {
-          if (!declaration.nestedField)
+          if (!declaration.nestedField && !declaration.unwrapped)
             reportDiagnostic(program, {
               code: "condition-field-not-nested",
               messageId: "missing",
@@ -522,7 +522,7 @@ function checkCondition(
     return;
   }
   if (always(condition.expression))
-    return unsupported("true always holds, so leave out the condition");
+    return unsupported("the condition is always true, so leave it out");
   const list = owner.kind === "ModelProperty" && isListType(owner.type);
   const nested =
     required &&
@@ -549,8 +549,8 @@ function checkCondition(
 }
 
 /**
- * A comparison of an enumerated field with a value that isn't one of its members never holds,
- * so the field it governs is permanently hidden, read-only, or never required.
+ * A comparison of an enumerated field with a value that isn't one of its members is never
+ * true, so the field it governs is permanently hidden, read-only, or never required.
  */
 function checkEnumValues(
   program: Program,

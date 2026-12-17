@@ -100,31 +100,31 @@ describe("rewrites of removed condition decorators", () => {
     it.each([
       [
         "@UI.visibleWhen(source, value)",
-        `@UI.visible(${isRevision})`,
+        `@UI.visible(When<${isRevision}>)`,
         "SHOW",
         { scope: `${P}/kind`, schema: { const: "Revision" } },
       ],
       [
         "@UI.enabledWhen(source, value)",
-        `@UI.enabled(${isRevision})`,
+        `@UI.enabled(When<${isRevision}>)`,
         "ENABLE",
         { scope: `${P}/kind`, schema: { const: "Revision" } },
       ],
       [
         "@UI.enabledWhen(boolean, true)",
-        `@UI.enabled(F.flag)`,
+        `@UI.enabled(When<F.flag>)`,
         "ENABLE",
         { scope: `${P}/flag`, schema: { const: true } },
       ],
       [
         "@UI.readOnlyWhen(source, value)",
-        `@UI.readOnly(${isRevision})`,
+        `@UI.readOnly(When<${isRevision}>)`,
         "DISABLE",
         { scope: `${P}/kind`, schema: { const: "Revision" } },
       ],
       [
         "@UI.hiddenWhen(source, value)",
-        `@UI.visible(And<[Answered<F.kind>, Not<${isRevision}>]>)`,
+        `@UI.visible(When<And<[Answered<F.kind>, Not<${isRevision}>]>>)`,
         "SHOW",
         {
           scope: `${P}/kind`,
@@ -134,19 +134,19 @@ describe("rewrites of removed condition decorators", () => {
       ],
       [
         "@UI.disabledWhen(source, value)",
-        `@UI.enabled(Not<Is<F.flag, "eq", true>>)`,
+        `@UI.enabled(When<Not<Is<F.flag, "eq", true>>>)`,
         "ENABLE",
         { scope: `${P}/flag`, schema: { not: { const: true } } },
       ],
       [
         "@UI.disabledWhen(boolean, true)",
-        `@UI.enabled(Not<F.flag>)`,
+        `@UI.enabled(When<Not<F.flag>>)`,
         "ENABLE",
         { scope: `${P}/flag`, schema: { not: { const: true } } },
       ],
       [
         "@UI.enabledWhen(source, value, #{ whileUnanswered: true })",
-        `@UI.enabled(Or<[Not<Answered<F.kind>>, ${isRevision}]>)`,
+        `@UI.enabled(When<Or<[Not<Answered<F.kind>>, ${isRevision}]>>)`,
         "ENABLE",
         {
           scope: `${P}/kind`,
@@ -155,13 +155,13 @@ describe("rewrites of removed condition decorators", () => {
       ],
       [
         "@UI.enabledWhenAny(source, a, b)",
-        `@UI.enabled(Is<F.kind, "in", [AppType.Revision, AppType.Renewal]>)`,
+        `@UI.enabled(When<Is<F.kind, "in", [AppType.Revision, AppType.Renewal]>>)`,
         "ENABLE",
         { scope: `${P}/kind`, schema: { enum: ["Revision", "Renewal"] } },
       ],
       [
         "@UI.enabledWhenCount(source, n)",
-        `@UI.enabled(Is<Count<F.items>, "gte", 2>)`,
+        `@UI.enabled(When<Is<Count<F.items>, "gte", 2>>)`,
         "ENABLE",
         { scope: `${P}/items`, schema: { type: "array", minItems: 2 } },
       ],
@@ -175,12 +175,12 @@ describe("rewrites of removed condition decorators", () => {
     it.each([
       [
         "@Validation.requiredWhen(source, value)",
-        `@Validation.required(${isRevision})`,
+        `@Validation.required(When<${isRevision}>)`,
         [{ if: kindIs("Revision"), then: { required: ["note"] } }],
       ],
       [
         "@Validation.requiredWhen(boolean, false)",
-        `@Validation.required(Is<F.flag, "eq", false>)`,
+        `@Validation.required(When<Is<F.flag, "eq", false>>)`,
         [
           {
             if: { properties: { flag: { const: false } }, required: ["flag"] },
@@ -190,10 +190,10 @@ describe("rewrites of removed condition decorators", () => {
       ],
       [
         "stacked @Validation.requiredWhen, listed last first",
-        `@Validation.required(Or<[
+        `@Validation.required(When<Or<[
           Is<F.kind, "eq", AppType.Renewal>,
           Is<F.kind, "eq", AppType.Revision>
-        ]>)`,
+        ]>>)`,
         [
           { if: kindIs("Renewal"), then: { required: ["note"] } },
           { if: kindIs("Revision"), then: { required: ["note"] } },
@@ -201,7 +201,7 @@ describe("rewrites of removed condition decorators", () => {
       ],
       [
         "@Validation.constraintsWhen(source, value, patch)",
-        `@Validation.constraints(#{ minLength: 9 }, ${isRevision})`,
+        `@Validation.constraints(#{ minLength: 9 }, When<${isRevision}>)`,
         [
           {
             if: kindIs("Revision"),
@@ -217,8 +217,8 @@ describe("rewrites of removed condition decorators", () => {
     it("merges if/then of fields with same condition", async () => {
       const { schema } = await emit(
         form(
-          `@Validation.required(${isRevision})`,
-          `@Validation.required(${isRevision}) other?: string;`,
+          `@Validation.required(When<${isRevision}>)`,
+          `@Validation.required(When<${isRevision}>) other?: string;`,
         ),
       );
       expect(schema.allOf).toEqual([
@@ -235,7 +235,7 @@ describe("rewrites of removed condition decorators", () => {
 
       @Meta.form(#{ id: "f", formName: "F" })
       model F {
-        @Validation.required(Review.date, Is<Review.status, "eq", AppType.Revision>)
+        @Validation.required(Review.date, When<Is<Review.status, "eq", AppType.Revision>>)
         review?: Review;
 
         @Validation.required(Contact.email)
@@ -278,8 +278,8 @@ describe("rewrites of removed condition decorators", () => {
     const address = `
       /** An address. */
       @Meta.question(#{ id: "types/address" })
-      @Validation.required(Address.state, Is<Address.country, "eq", Country.USA>)
-      @Validation.required(Address.zip, Is<Address.country, "eq", Country.USA>)
+      @Validation.required(Address.state, When<Is<Address.country, "eq", Country.USA>>)
+      @Validation.required(Address.zip, When<Is<Address.country, "eq", Country.USA>>)
       model Address {
         country: Country;
         state?: string;
@@ -312,7 +312,7 @@ describe("rewrites of removed condition decorators", () => {
         @@Validation.constraints(
           AddressZip.zip,
           #{ minLength: 9 },
-          Is<AddressZip.country, "eq", Country.USA>
+          When<Is<AddressZip.country, "eq", Country.USA>>
         );
         @Meta.form(#{ id: "f", formName: "F" })
         model F { address?: Address; zip?: AddressZip; }
@@ -332,10 +332,10 @@ describe("rewrites of removed condition decorators", () => {
         @Meta.question(#{ id: "types/address" })
         model Address { country?: Country; province?: string; }
         model SiteAddress {
-          @UI.enabled(Or<[
+          @UI.enabled(When<Or<[
             Not<Answered<Address.country>>,
             Is<Address.country, "eq", Country.USA>
-          ]>)
+          ]>>)
           state?: string;
           ...OptionalProperties<PickProperties<Address, "province" | "country">>;
         }
@@ -356,7 +356,7 @@ describe("rewrites of removed condition decorators", () => {
     it("writes OR of field conditions, for @UI.enabledWhenCountOrPresent", async () => {
       const { ui } = await emit(
         form(
-          `@UI.enabled(Or<[Is<Count<F.items>, "gte", 3>, Answered<F.note>]>)`,
+          `@UI.enabled(When<Or<[Is<Count<F.items>, "gte", 3>, Answered<F.note>]>>)`,
         ),
       );
       expect(ruleOf(ui, `${P}/note`)).toEqual({
@@ -373,7 +373,7 @@ describe("rewrites of removed condition decorators", () => {
 
     it("requires array for @Validation.requiredWhen(list, value)", async () => {
       const { schema } = await emit(
-        form(`@Validation.required(Is<AppType.Revision, "in", F.kinds>)`),
+        form(`@Validation.required(When<Is<AppType.Revision, "in", F.kinds>>)`),
       );
       expect(schema.allOf).toEqual([
         {
@@ -391,7 +391,7 @@ describe("rewrites of removed condition decorators", () => {
     it("requires object above field for @Validation.requiredWhenPath", async () => {
       const { schema } = await emit(
         form(
-          `@Validation.required(Is<Path<[F.app, App.kind]>, "eq", AppType.Revision>)`,
+          `@Validation.required(When<Is<Path<[F.app, App.kind]>, "eq", AppType.Revision>>)`,
           "app?: App;",
         ) + "model App { kind?: AppType; }",
       );
@@ -425,7 +425,7 @@ describe("rewrites of removed condition decorators", () => {
       it("requires nested field only, not its parent", async () => {
         const { schema } = await emit(
           application(
-            `@Validation.required(Revision.type, ${isRevisionApplication})`,
+            `@Validation.required(Revision.type, When<${isRevisionApplication}>)`,
           ),
         );
         expect(schema.properties.application.allOf).toEqual([
@@ -439,8 +439,8 @@ describe("rewrites of removed condition decorators", () => {
       it("requires parent too with second rule", async () => {
         const { schema } = await emit(
           application(`
-            @Validation.required(Application.revision, ${isRevisionApplication})
-            @Validation.required(Revision.type, ${isRevisionApplication})
+            @Validation.required(Application.revision, When<${isRevisionApplication}>)
+            @Validation.required(Revision.type, When<${isRevisionApplication}>)
           `),
         );
         expect(schema.properties.application.allOf).toEqual([
@@ -472,7 +472,7 @@ describe("@Validation.required with nested field and outer condition", () => {
 
   it("requires nested field only while its parent exists", async () => {
     const { schema } = await emit(
-      sub(`@Validation.required(Sub.t, Not<Is<F.flag, "eq", true>>)`),
+      sub(`@Validation.required(Sub.t, When<Not<Is<F.flag, "eq", true>>>)`),
     );
     expect(schema.allOf).toEqual([
       {
@@ -489,14 +489,14 @@ describe("@Validation.required with nested field and outer condition", () => {
     ["condition fails", { flag: true, sub: {} }, true],
   ])("validates data with outer condition (%s)", async (_, data, valid) => {
     const { schema } = await emit(
-      sub(`@Validation.required(Sub.t, Not<Is<F.flag, "eq", true>>)`),
+      sub(`@Validation.required(Sub.t, When<Not<Is<F.flag, "eq", true>>>)`),
     );
     expect(new Ajv({ strict: false }).validate(schema, data)).toBe(valid);
   });
 
   it("accepts missing parent with condition inside it", async () => {
     const { schema } = await emit(
-      sub(`@Validation.required(Sub.t, Not<Is<Sub.s, "eq", "x">>)`),
+      sub(`@Validation.required(Sub.t, When<Not<Is<Sub.s, "eq", "x">>>)`),
     );
     const validate = new Ajv({ strict: false }).compile(schema);
     expect(validate({})).toBe(true);
@@ -504,7 +504,9 @@ describe("@Validation.required with nested field and outer condition", () => {
   });
 
   it("requires deeper nested field without requiring objects above it", async () => {
-    const { schema } = await emit(sub(`@Validation.required(Inner.t, F.flag)`));
+    const { schema } = await emit(
+      sub(`@Validation.required(Inner.t, When<F.flag>)`),
+    );
     expect(schema.allOf).toEqual([
       {
         if: { properties: { flag: { const: true } }, required: ["flag"] },
@@ -520,11 +522,11 @@ describe("@Validation.required with nested field and outer condition", () => {
   it("writes same if/then for nested field given as path", async () => {
     const route = await emit(
       sub(
-        `@Validation.required(Path<[F.sub, Sub.t]>, Not<Is<F.flag, "eq", true>>)`,
+        `@Validation.required(Path<[F.sub, Sub.t]>, When<Not<Is<F.flag, "eq", true>>>)`,
       ),
     );
     const short = await emit(
-      sub(`@Validation.required(Sub.t, Not<Is<F.flag, "eq", true>>)`),
+      sub(`@Validation.required(Sub.t, When<Not<Is<F.flag, "eq", true>>>)`),
     );
     expect(route.schema.allOf).toEqual(short.schema.allOf);
   });
@@ -533,7 +535,7 @@ describe("@Validation.required with nested field and outer condition", () => {
     const onModel = await emit(`
       model Sub { s?: string; t?: string; }
       @Meta.form(#{ id: "f", formName: "F" })
-      @Validation.required(Path<[F.sub, Sub.t]>, Not<Is<F.flag, "eq", true>>)
+      @Validation.required(Path<[F.sub, Sub.t]>, When<Not<Is<F.flag, "eq", true>>>)
       model F {
         flag?: boolean;
         sub?: Sub;
@@ -561,13 +563,13 @@ describe("one argument on a property", () => {
     expect(schema.properties.name.required).toEqual(["suffix"]);
   });
 
-  it("reads field outside property's type as condition", async () => {
+  it("reads boolean field in When<> as condition", async () => {
     const { schema } = await emit(`
       model Name { first?: string; suffix?: string; }
       @Meta.form(#{ id: "f", formName: "F" })
       model F {
         flag?: boolean;
-        @Validation.required(F.flag)
+        @Validation.required(When<F.flag>)
         name?: Name;
       }
     `);
@@ -627,7 +629,7 @@ describe("JSON Forms rule conditions", () => {
     ],
   ])("writes %s", async (_, condition, expected) => {
     const { ui } = await emit(
-      form(`@UI.visible(${condition})`, "amount?: float64;"),
+      form(`@UI.visible(When<${condition}>)`, "amount?: float64;"),
     );
     expect(ruleOf(ui, `${P}/note`)).toEqual({
       effect: "SHOW",
@@ -666,9 +668,9 @@ describe("rule for value in list field", () => {
     };
     const { ui } = await emit(
       form(`
-        @UI.visible(Is<AppType.Revision, "in", F.kinds>)
+        @UI.visible(When<Is<AppType.Revision, "in", F.kinds>>)
         shown?: string;
-        @UI.visible(Not<Is<AppType.Revision, "in", F.kinds>>)
+        @UI.visible(When<Not<Is<AppType.Revision, "in", F.kinds>>>)
         hidden?: string;
       `),
     );
@@ -695,7 +697,7 @@ describe("decimal string compared with 0", () => {
   ])("holds when expression runtime does (%s)", async (_, data) => {
     const { ui, schema } = await emit(
       form(
-        `@UI.visible(${positive}) @Validation.required(${positive})`,
+        `@UI.visible(When<${positive}>) @Validation.required(When<${positive}>)`,
         "amount?: Money;",
       ) + money,
     );
@@ -721,8 +723,10 @@ describe("decimal string compared with 0", () => {
     ["string As", `Is<F.text, "eq", "a", As.string>`],
   ])("rejects other comparison with As (%s)", async (_, condition) => {
     const [, diagnostics] = await compile(
-      form(`@UI.visible(${condition})`, "amount?: Money; text?: string;") +
-        money,
+      form(
+        `@UI.visible(When<${condition}>)`,
+        "amount?: Money; text?: string;",
+      ) + money,
     );
     expectDiagnostics(diagnostics, {
       code: "simpler-forms/condition-unsupported",
@@ -772,7 +776,7 @@ describe("JSON Schema if conditions", () => {
     ],
   ])("writes %s", async (_, condition, expected) => {
     const { schema } = await emit(
-      form(`@Validation.required(${condition})`, "app?: App;") +
+      form(`@Validation.required(When<${condition}>)`, "app?: App;") +
         "model App { kind?: AppType; }",
     );
     expect(schema.allOf).toEqual([
@@ -785,7 +789,7 @@ describe("JSON Schema if conditions", () => {
     ["presence", `Exists<Path<[F.sub, Sub.s]>>`],
   ])("fails %s through null parent", async (_, condition) => {
     const { schema } = await emit(
-      form(`@Validation.required(${condition})`, "sub?: Sub;") +
+      form(`@Validation.required(When<${condition}>)`, "sub?: Sub;") +
         "model Sub { s?: string; }",
     );
     const ajv = new Ajv({ strict: false });
@@ -802,7 +806,7 @@ describe("JSON Schema if conditions", () => {
         @Validation.constraints(
           Review.date,
           #{ minLength: 8 },
-          Is<Review.status, "eq", AppType.Revision>
+          When<Is<Review.status, "eq", AppType.Revision>>
         )
         review?: Review;
       }
@@ -832,7 +836,7 @@ describe("JSON Schema if conditions", () => {
       @Validation.constraints(
         Path<[F.review, Review.date]>,
         #{ minLength: 8 },
-        Is<Path<[F.review, Review.status]>, "eq", AppType.Revision>
+        When<Is<Path<[F.review, Review.status]>, "eq", AppType.Revision>>
       )
       model F { review?: Review; }
     `);
@@ -843,7 +847,7 @@ describe("JSON Schema if conditions", () => {
         @Validation.constraints(
           Review.date,
           #{ minLength: 8 },
-          Is<Review.status, "eq", AppType.Revision>
+          When<Is<Review.status, "eq", AppType.Revision>>
         )
         review?: Review;
       }
@@ -854,10 +858,10 @@ describe("JSON Schema if conditions", () => {
 
 describe("And and Or without conditions", () => {
   it.each([
-    ["And", "@Validation.required(And<[]>)"],
-    ["Or", "@Validation.required(Or<[]>)"],
-    ["And", "@UI.visible(And<[]>)"],
-    ["Or", "@UI.visible(Or<[]>)"],
+    ["And", "@Validation.required(When<And<[]>>)"],
+    ["Or", "@Validation.required(When<Or<[]>>)"],
+    ["And", "@UI.visible(When<And<[]>>)"],
+    ["Or", "@UI.visible(When<Or<[]>>)"],
   ])("rejects empty %s (%s)", async (_, decorator) => {
     const [, diagnostics] = await compile(form(decorator));
     expectDiagnostics(diagnostics, {
@@ -876,12 +880,12 @@ describe("condition named with alias", () => {
   it.each([
     [
       "alias after model",
-      `${form("@UI.visible(Flagged)")} alias Flagged = Is<F.flag, "eq", true>;`,
+      `${form("@UI.visible(When<Flagged>)")} alias Flagged = Is<F.flag, "eq", true>;`,
     ],
     [
       "templated alias before model",
       `alias Flag<C extends Expression> = Is<C, "eq", true>;
-       ${form("@UI.visible(Flag<F.flag>)")}`,
+       ${form("@UI.visible(When<Flag<F.flag>>)")}`,
     ],
   ])("writes same rule as condition written out (%s)", async (_, models) => {
     const { ui } = await emit(models);
@@ -900,17 +904,17 @@ describe("condition decorator with condition that can't be true or false", () =>
   it.each([
     [
       "@UI.visible",
-      "@UI.visible(F.items)",
+      "@UI.visible(When<F.items>)",
       "@UI.visible's condition must be true or false, but items is a list.",
     ],
     [
       "@Validation.required",
-      "@Validation.required(F.kind)",
+      "@Validation.required(When<F.kind>)",
       `@Validation.required's condition must be true or false, but kind can be "New".`,
     ],
     [
       "And entry",
-      "@UI.enabled(And<[F.flag, F.kind]>)",
+      "@UI.enabled(When<And<[F.flag, F.kind]>>)",
       `Each condition of And must be true or false, but kind can be "New".`,
     ],
   ])("reports compile error (%s)", async (_, decorator, message) => {

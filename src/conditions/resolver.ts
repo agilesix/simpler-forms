@@ -1,5 +1,6 @@
 import { getTypeName } from "@typespec/compiler";
 import type {
+  DecoratorArgument,
   Diagnostic,
   Model,
   ModelProperty,
@@ -12,9 +13,14 @@ import {
   resolveExpression,
 } from "../expressions/index.js";
 import { createDiagnostic } from "../lib.js";
+import { isPath, pathSteps } from "../expressions/resolver.js";
 import {
+  argumentText,
   type ConditionDeclaration,
+  type ConditionDecorator,
+  placedType,
   resolveNestedField,
+  wrapInWhen,
 } from "./declarations.js";
 
 /** A condition resolved for one place: a property and its model, or a layout entry. */
@@ -39,8 +45,8 @@ export const isListType = (type: Type) =>
 
 /**
  * Resolve a declaration's condition against `inner`, the decorated property's type or model,
- * and then `outer`, and its nested field against `inner` alone. A bare field in a condition holds
- * while it's `true`.
+ * and then `outer`, and its nested field against `inner` alone. A bare field in a condition is
+ * true while it's `true`.
  */
 export function resolveCondition(
   program: Program,
@@ -55,6 +61,17 @@ export function resolveCondition(
         condition: `${declaration.decorator}'s condition`,
       })
     : { expression: ALWAYS, diagnostics: [] as Diagnostic[] };
+  if (declaration.unwrapped)
+    diagnostics.push(
+      createDiagnostic({
+        code: "condition-not-wrapped",
+        target: declaration.unwrapped.node ?? owner,
+        format: {
+          decorator: declaration.decorator,
+          example: wrapInWhen(declaration.decorator, declaration.unwrapped),
+        },
+      }),
+    );
   let nestedField: string[] | undefined;
   if (declaration.nestedField) {
     const resolved = resolveNestedField(
@@ -66,17 +83,7 @@ export function resolveCondition(
     if (resolved.diagnostics.length) diagnostics.push(...resolved.diagnostics);
     else if (!nestedField)
       diagnostics.push(
-        createDiagnostic({
-          code: "condition-field-not-nested",
-          target: declaration.nestedField.node ?? declaration.nestedField.value,
-          messageId: inner ? "default" : "scalar",
-          format: {
-            decorator: declaration.decorator,
-            name: owner.name || "an anonymous model",
-            field: describeType(declaration.nestedField.value as Type),
-            type: inner?.name || "the property's type",
-          },
-        }),
+        notNested(program, declaration, declaration.nestedField, owner, inner),
       );
   }
   if (!expression || diagnostics.length) return { diagnostics };
@@ -93,6 +100,92 @@ export function resolveCondition(
 }
 
 const ALWAYS: Expression = { kind: "literal", value: true };
+
+/** What each decorator does to the decorated property, as `condition-field-not-nested` says it. */
+const ACTIONS: Record<ConditionDecorator, (name: string) => string> = {
+  "@UI.visible": (name) => `show ${name} only`,
+  "@UI.enabled": (name) => `enable ${name} only`,
+  "@UI.readOnly": (name) => `make ${name} read-only`,
+  "@Validation.required": (name) => `require ${name} only`,
+  "@Validation.constraints": (name) => `constrain ${name} only`,
+};
+
+/**
+ * `condition-field-not-nested` for a field that isn't inside the property's type or the model.
+ * Without a condition in `When<…>`, and for a boolean field, the message suggests wrapping the
+ * field in `When<…>`, since the author likely meant it as the condition.
+ */
+function notNested(
+  program: Program,
+  declaration: ConditionDeclaration,
+  field: DecoratorArgument,
+  owner: Model | ModelProperty,
+  inner: Model | undefined,
+): Diagnostic {
+  const name = owner.name || "an anonymous model";
+  const text = argumentText(field);
+  const suggestion =
+    !declaration.condition && isBooleanField(program, field)
+      ? ` To ${ACTIONS[declaration.decorator](name)} when ${text} is true, write ${wrapInWhen(declaration.decorator, field)}.`
+      : "";
+  return createDiagnostic({
+    code: "condition-field-not-nested",
+    target: field.node ?? field.value,
+    messageId: inner ? "default" : "scalar",
+    format: {
+      decorator: declaration.decorator,
+      name,
+      field: text,
+      type: inner?.name || "the property's type",
+      kind:
+        owner.kind === "ModelProperty"
+          ? describeKind(placedType(program, owner))
+          : "a model",
+      suggestion,
+    },
+  });
+}
+
+/** Whether a field argument, or the last step of a `Path<[…]>`, is a boolean. */
+function isBooleanField(program: Program, field: DecoratorArgument): boolean {
+  const value = field.value as Type;
+  const prop =
+    value.kind === "ModelProperty"
+      ? value
+      : value.kind === "Model" && isPath(value)
+        ? lastStep(program, value)
+        : undefined;
+  return !!prop && isBoolean(prop.type);
+}
+
+function lastStep(program: Program, path: Model): ModelProperty | undefined {
+  const result = pathSteps(program, path, undefined);
+  return "steps" in result ? result.steps[result.steps.length - 1] : undefined;
+}
+
+const isBoolean = (type: Type): boolean =>
+  type.kind === "Union"
+    ? [...type.variants.values()].every(
+        (v) => isNull(v.type) || isBoolean(v.type),
+      ) && [...type.variants.values()].some((v) => !isNull(v.type))
+    : (type.kind === "Scalar" && type.name === "boolean") ||
+      type.kind === "Boolean";
+
+const isNull = (type: Type) =>
+  type.kind === "Intrinsic" && type.name === "null";
+
+/** A type as `condition-field-not-nested` names it: `a string`, `an int32`, or `a list`. */
+function describeKind(type: Type): string {
+  if (type.kind === "Union") {
+    const variants = [...type.variants.values()].filter((v) => !isNull(v.type));
+    return variants.length === 1 ? describeKind(variants[0].type) : "a union";
+  }
+  if (type.kind === "Scalar")
+    return `${/^[aeio]/i.test(type.name) ? "an" : "a"} ${type.name}`;
+  if (type.kind === "Model" && type.indexer) return "a list";
+  if (type.kind === "Enum") return "an enum";
+  return `a ${getTypeName(type)}`;
+}
 
 /** Read a bare field where a condition is expected as `Is<field, "eq", true>`. */
 function asCondition(expression: Expression): Expression {
@@ -148,13 +241,6 @@ export function ownCondition(
 /** A field's path from the model it was read from. */
 export const pathInInput: PathOf = (field) => field.path.map((p) => p.name);
 
-const describeType = (type: Type) =>
-  type.kind === "ModelProperty"
-    ? `${type.model?.name ? `${type.model.name}.` : ""}${type.name}`
-    : type.kind === "Model"
-      ? getTypeName(type)
-      : type.kind;
-
 /** Every field an expression reads, outside `Each` and `Filter`. */
 function fieldsOf(expression: Expression): FieldExpression[] {
   switch (expression.kind) {
@@ -191,6 +277,6 @@ export const disjuncts = (expression: Expression): Expression[] =>
 /** A field's data path, or undefined when it can't be addressed from the rule's root. */
 export type PathOf = (field: FieldExpression) => string[] | undefined;
 
-/** Whether an expression is the literal `true`: a condition that always holds. */
+/** Whether an expression is the literal `true`: a condition that is always true. */
 export const always = (expression: Expression) =>
   expression.kind === "literal" && expression.value === true;

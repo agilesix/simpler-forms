@@ -15,7 +15,7 @@ const MISSING = {
   not: { type: ["null", "boolean", "object", "array", "number", "string"] },
 };
 
-/** The condition that holds exactly when `condition` doesn't. */
+/** The condition that is true exactly when `condition` isn't. */
 export function negate(condition: Condition): Condition {
   if (condition.type === "AND" || condition.type === "OR")
     return {
@@ -31,7 +31,7 @@ export function negate(condition: Condition): Condition {
     keys.length === 1 && keys[0] === "not"
       ? (schema.not as Condition)
       : { not: schema };
-  // A condition that fails for a missing source holds for one once negated.
+  // A condition that fails for a missing source is true for one once negated.
   return {
     ...rest,
     schema: failWhenUndefined ? { anyOf: [not, MISSING] } : not,
@@ -141,7 +141,7 @@ export const unwrap = (node: UiNode): UiNode =>
 /**
  * One rule for an element with its own rule and an outer one. Rules of one kind combine with
  * AND. A visibility rule and an enablement rule can't share an element, so show it only while
- * both hold: the element hides where it would be disabled.
+ * both are true: the element hides where it would be disabled.
  */
 export function mergeRules(own: Rule, outer: Rule): Rule {
   const a = positive(own);

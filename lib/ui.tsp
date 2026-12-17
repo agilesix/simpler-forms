@@ -62,57 +62,50 @@ extern dec order(target: Model, ...props: ModelProperty[]);
 extern dec omit(target: ModelProperty);
 /**
  * Make the property, or a field inside it, read-only. Without a condition it's always
- * read-only. With one it's read-only while the condition holds, such as
- * `Is<Form.status, "eq", Status.Final>`.
+ * read-only. With one it's read-only while the condition is true, such as
+ * `@UI.readOnly(When<Is<Form.status, "eq", Status.Final>>)`.
  *
- * On a property: `@UI.readOnly(condition?)` for the property itself, or
- * `@UI.readOnly(field, condition?)` for a field inside its type, such as `Contact.email`.
- * One argument is the nested field when it's a field inside the property's type, and the condition
- * otherwise. On a model: `@UI.readOnly(field, condition?)`, where the nested field is a field of
- * the model or a path from one, such as `Path<[Form.contact, Contact.email]>`.
+ * On a property: `@UI.readOnly(When<condition>?)` for the property itself, or
+ * `@UI.readOnly(field, When<condition>?)` for a field inside its type, such as
+ * `Contact.email`. On a model: `@UI.readOnly(field, When<condition>?)`, where the field is a
+ * field of the model or a path from one, such as `Path<[Form.contact, Contact.email]>`.
  *
- * @param fieldOrCondition The field to make read-only, such as `Contact.email`, or the
- *   condition, such as `Answered<Form.kind>`. One argument is the nested field when it's a field
- *   inside the property's type, and the condition otherwise.
- * @param condition The condition, such as `Answered<Form.kind>`, when the first argument is
- *   the nested field.
+ * @param fieldOrCondition The nested field to make read-only, such as `Contact.email`, or
+ *   the condition in `When<…>` when there's no nested field.
+ * @param condition The condition, in `When<…>`, such as `When<Answered<Form.kind>>`.
  */
 extern dec readOnly(
   target: Model | ModelProperty,
   fieldOrCondition?: unknown,
-  condition?: unknown
+  condition?: When
 );
 
 /**
- * Show the property, or a field inside it, only while the condition holds, such as
- * `Is<Form.country, "eq", Country.USA>`. A bare boolean field, such as `Form.isUS`, holds
- * while it's `true`. The arguments work as they do on `@UI.readOnly`, except that a
- * condition is required.
+ * Show the property, or a field inside it, only while the condition is true, such as
+ * `@UI.visible(When<Is<Form.country, "eq", Country.USA>>)`. A bare boolean field, such as
+ * `When<Form.isUS>`, is true while it's `true`. The arguments work as they do on
+ * `@UI.readOnly`, except that a condition is required.
  *
- * @param fieldOrCondition The field to show, such as `Contact.email`, or the
- *   condition, such as `Answered<Form.kind>`. One argument is the nested field when it's a field
- *   inside the property's type, and the condition otherwise.
- * @param condition The condition, such as `Answered<Form.kind>`, when the first argument is
- *   the nested field.
+ * @param fieldOrCondition The nested field to show, such as `Contact.email`, or the
+ *   condition in `When<…>` when there's no nested field.
+ * @param condition The condition, in `When<…>`, such as `When<Answered<Form.kind>>`.
  */
 extern dec visible(
   target: Model | ModelProperty,
   fieldOrCondition?: unknown,
-  condition?: unknown
+  condition?: When
 );
 
 /**
- * Keep the property, or a field inside it, visible, but enable it only while the condition
- * holds. The arguments work as they do on `@UI.visible`.
+ * Keep the property, or a field inside it, visible, but enable it only while the condition is
+ * true. The arguments work as they do on `@UI.visible`.
  *
- * @param fieldOrCondition The field to enable, such as `Contact.email`, or the
- *   condition, such as `Answered<Form.kind>`. One argument is the nested field when it's a field
- *   inside the property's type, and the condition otherwise.
- * @param condition The condition, such as `Answered<Form.kind>`, when the first argument is
- *   the nested field.
+ * @param fieldOrCondition The nested field to enable, such as `Contact.email`, or the
+ *   condition in `When<…>` when there's no nested field.
+ * @param condition The condition, in `When<…>`, such as `When<Answered<Form.kind>>`.
  */
 extern dec enabled(
   target: Model | ModelProperty,
   fieldOrCondition?: unknown,
-  condition?: unknown
+  condition?: When
 );

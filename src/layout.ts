@@ -91,7 +91,7 @@ interface Context {
   scopeBase: string[];
 }
 
-/** The display conditions an entry can set, and what each does while it holds. */
+/** The display conditions an entry can set, and what each does while it's true. */
 const CONDITIONS = [
   {
     effect: "SHOW",
@@ -458,7 +458,7 @@ function resolve(
             decorator: "A display condition",
             name: entry.name,
           },
-          "scalar",
+          "section",
         );
       return {
         kind: "group",

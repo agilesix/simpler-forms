@@ -123,39 +123,40 @@ requiredness (`@Validation.required`), constraints (`@Validation.constraints`), 
 ### Conditions
 
 `@UI.visible`, `@UI.enabled`, `@UI.readOnly`, `@Validation.required`, and
-`@Validation.constraints` each take an optional condition, written with the expression templates
-in `lib/expressions.tsp`: `Is`, `Exists`, `Answered`, `Count`, `And`, `Or`, and `Not`. A boolean
-field is a condition on its own.
+`@Validation.constraints` each take an optional condition in `When<…>`, written with the
+expression templates in `lib/expressions.tsp`: `Is`, `Exists`, `Answered`, `Count`, `And`, `Or`,
+and `Not`. A boolean field is a condition on its own: `When<Form.isUS>`.
 
 ```tsp
 model Application {
   applicationType?: ApplicationType;
 
-  @Validation.required(Or<[
+  @Validation.required(When<Or<[
     Is<Application.applicationType, "eq", ApplicationType.Revision>,
     Is<Application.applicationType, "eq", ApplicationType.Continuation>
-  ]>)
-  @UI.enabled(Is<Application.applicationType, "in", [
+  ]>>)
+  @UI.enabled(When<Is<Application.applicationType, "in", [
     ApplicationType.Revision,
     ApplicationType.Continuation
-  ]>)
+  ]>>)
   revision?: Revision;
 
   // Applies to a field inside a shared model, in this form only.
-  @Validation.required(StateReview.date, Is<StateReview.status, "eq", Yes>)
+  @Validation.required(StateReview.date, When<Is<StateReview.status, "eq", Yes>>)
   stateReview?: StateReview;
 }
 ```
 
-- On a property, a decorator takes `(condition?)` for the property itself, or
-  `(field, condition?)` for a field inside the property's type. On a model it takes
-  `(field, condition?)`, where the field is a field of the model or a path such as
-  `Path<[Form.applicant, Applicant.name]>`. With one argument on a property, a field inside the
-  property's type is the nested field, and anything else is the condition.
+- On a property, a decorator takes `(When<condition>?)` for the property itself, or
+  `(field, When<condition>?)` for a nested field: a field inside the property's type. On a model
+  it takes `(field, When<condition>?)`, where the field is a field of the model or a path such
+  as `Path<[Form.applicant, Applicant.name]>`. An argument in `When<…>` is the condition, and
+  any other argument is the nested field, so `@UI.visible(Form.isUS)` on a string property is an
+  error that suggests `@UI.visible(When<Form.isUS>)`.
 - A rule on a nested field applies to that field here only, and leaves its shared model unchanged.
 - A nested field can't be a field inside a list's items: `Path<[F.contacts, Contact.email]>` is
   `expression-path-through-list`. Put `@Validation.required` on the list property instead
-  (`@Validation.required(Contact.email, …) contacts?: Contact[]`), and a UI rule on the item
+  (`@Validation.required(Contact.email, When<…>) contacts?: Contact[]`), and a UI rule on the item
   model. Either way, the condition reads only the item's fields.
 - A condition reads fields from the decorated property's type first, then from the model that
   declares the property.
@@ -163,15 +164,16 @@ model Application {
   field read-only, and `@Validation.constraints` applies its constraints. `@UI.visible` and
   `@UI.enabled` need a condition.
 - A required nested field is required only while the object that contains it is present:
-  `@Validation.required(Sub.t, …)` requires `sub.t`, and leaves `sub` optional.
+  `@Validation.required(Sub.t, When<…>)` requires `sub.t`, and leaves `sub` optional.
 - One rule per decorator and nested field. Combine several conditions with `And<[…]>` or
   `Or<[…]>`.
 - A field can have a `@UI.visible` rule and an enablement rule. It's hidden while the first
   fails, and shown but disabled while only the second fails. `@UI.enabled` and `@UI.readOnly`
   rules on one field combine with AND.
 - A comparison with a missing field is false, and `Not<>` of one is true. `null`, `""`, and `[]`
-  are values, so `Exists<>` holds for them; `Answered<>` doesn't.
-- `Is<value, "in", list>` with a list field on the right holds when the list contains the value.
+  are values, so `Exists<>` is true for them; `Answered<>` isn't.
+- `Is<value, "in", list>` with a list field on the right is true when the list contains the
+  value.
 - Name a condition you use more than once with an alias. Declare it after the models it reads:
   TypeSpec checks an alias where it is declared, so an alias above a model whose properties use
   it is `circular-alias-type`. A templated alias, such as

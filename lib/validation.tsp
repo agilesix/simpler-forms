@@ -3,6 +3,7 @@
 // file, not an entry point, and an unimplemented `extern dec` is an error.
 import "../dist/src/index.js";
 import "./types.tsp";
+import "./expressions.tsp";
 
 using TypeSpec.Reflection;
 
@@ -10,19 +11,18 @@ namespace SimplerForms.Validation;
 
 /**
  * Apply source-specific limits to this use of a reusable question without changing its
- * identity, such as `#{ minLength: 9 }`. With a condition, apply them only while it holds.
+ * identity, such as `#{ minLength: 9 }`. With a condition, apply them only while it's true.
  *
- * On a property: `@Validation.constraints(patch, condition?)` for the property itself, or
- * `@Validation.constraints(field, patch, condition?)` for a field inside its type. On a
- * model: `@Validation.constraints(field, patch, condition?)`, where the nested field is a field
- * of the model or a path from one. Conditions work as they do on `@Validation.required`.
+ * On a property: `@Validation.constraints(patch, When<condition>?)` for the property itself,
+ * or `@Validation.constraints(field, patch, When<condition>?)` for a field inside its type. On
+ * a model: `@Validation.constraints(field, patch, When<condition>?)`, where the field is a
+ * field of the model or a path from one. Conditions work as they do on `@Validation.required`.
  *
- * @param fieldOrPatch The field to limit, such as `Contact.email`, or the patch, such as
- *   `#{ minLength: 9 }`.
- * @param patchOrCondition The patch, when the first argument is the nested field, or the
- *   condition, such as `Answered<Form.kind>`.
- * @param condition The condition, such as `Answered<Form.kind>`, when the first two arguments
- *   are the nested field and the patch.
+ * @param fieldOrPatch The nested field to constrain, such as `Contact.email`, or the patch,
+ *   such as `#{ minLength: 9 }`.
+ * @param patchOrCondition The patch, after a nested field, or the condition, in `When<…>`.
+ * @param condition The condition, in `When<…>`, such as `When<Answered<Form.kind>>`, after a
+ *   nested field and a patch.
  */
 extern dec constraints(
   target: Model | ModelProperty,
@@ -31,7 +31,7 @@ extern dec constraints(
     | Path<ModelProperty[]>
     | (valueof ValidationConstraints),
   patchOrCondition?: unknown | (valueof ValidationConstraints),
-  condition?: unknown
+  condition?: When
 );
 
 /**
@@ -46,30 +46,27 @@ extern dec exclusiveValues(target: ModelProperty, ...values: valueof unknown[]);
 extern dec atLeastOneOf(target: Model, ...properties: ModelProperty[]);
 
 /**
- * Require the property, or a field inside it, while the condition holds, such as
- * `Is<Form.country, "eq", Country.USA>`. A bare boolean field, such as `Form.isUS`, holds
- * while it's `true`.
+ * Require the property, or a field inside it, while the condition is true, such as
+ * `@Validation.required(When<Is<Form.country, "eq", Country.USA>>)`. A bare boolean field, such
+ * as `When<Form.isUS>`, is true while it's `true`.
  *
- * On a property: `@Validation.required(condition)` for the property itself, or
- * `@Validation.required(field, condition?)` for a field inside its type, such as
- * `Contact.email`. One argument is the nested field when it's a field inside the property's type,
- * and the condition otherwise. On a model: `@Validation.required(field, condition?)`, where
- * the nested field is a field of the model or a path from one, such as
+ * On a property: `@Validation.required(When<condition>)` for the property itself, or
+ * `@Validation.required(field, When<condition>?)` for a field inside its type, such as
+ * `Contact.email`. On a model: `@Validation.required(field, When<condition>?)`, where the
+ * field is a field of the model or a path from one, such as
  * `Path<[Form.contact, Contact.email]>`.
  *
  * A nested field is required only while the object that contains it is present: requiring
  * `Contact.email` on `contact` doesn't require `contact`.
  *
- * @param fieldOrCondition The field to require, such as `Contact.email`, or the
- *   condition, such as `Answered<Form.kind>`. One argument is the nested field when it's a field
- *   inside the property's type, and the condition otherwise.
- * @param condition The condition, such as `Answered<Form.kind>`, when the first argument is
- *   the nested field.
+ * @param fieldOrCondition The nested field to require, such as `Contact.email`, or the
+ *   condition in `When<…>` when there's no nested field.
+ * @param condition The condition, in `When<…>`, such as `When<Answered<Form.kind>>`.
  */
 extern dec required(
   target: Model | ModelProperty,
   fieldOrCondition?: unknown,
-  condition?: unknown
+  condition?: When
 );
 
 /** Require this date to be the same as or later than a sibling date. */

@@ -241,7 +241,7 @@ describe("emitBlockUi", () => {
           ${formMeta("hidden")}
           model Hidden {
             country?: string;
-            @UI.visible(Not<Is<Hidden.country, "eq", "USA">>)
+            @UI.visible(When<Not<Is<Hidden.country, "eq", "USA">>>)
             province?: string;
           }
         `),
@@ -267,10 +267,10 @@ describe("emitBlockUi", () => {
           ${formMeta("while-unanswered")}
           model WhileUnanswered {
             @UI.enabled(
-              Or<[
+              When<Or<[
               Not<Exists<WhileUnanswered.country>>,
               Is<WhileUnanswered.country, "eq", "USA">
-            ]>
+            ]>>
             )
             state?: string;
             country?: string;
@@ -316,7 +316,7 @@ describe("emitBlockUi", () => {
             isBusiness?: boolean;
             @UI.visible(
               QuestionContact.email,
-              Is<Targeted.isBusiness, "eq", true>
+              When<Is<Targeted.isBusiness, "eq", true>>
             )
             contact?: QuestionContact;
           }
@@ -350,7 +350,7 @@ describe("emitBlockUi", () => {
           model Targeted {
             @UI.enabled(
               QuestionContact.email,
-              Is<QuestionContact.name, "eq", "Ada">
+              When<Is<QuestionContact.name, "eq", "Ada">>
             )
             contact?: QuestionContact;
           }
@@ -384,7 +384,7 @@ describe("emitBlockUi", () => {
             ${formMeta("group-rule")}
             model GroupRule {
               isBusiness?: boolean;
-              ${decorator}(Is<GroupRule.isBusiness, "eq", true>)
+              ${decorator}(When<Is<GroupRule.isBusiness, "eq", true>>)
               details?: ${type};
             }
           `),
@@ -563,8 +563,8 @@ describe("visibility and enablement conditions on one field", () => {
           model Both {
             isBusiness?: boolean;
             isLocked?: boolean;
-            @UI.visible(Is<Both.isBusiness, "eq", true>)
-            ${decorator}(Is<Both.isLocked, "eq", true>)
+            @UI.visible(When<Is<Both.isBusiness, "eq", true>>)
+            ${decorator}(When<Is<Both.isLocked, "eq", true>>)
             title?: string;
           }
         `),
@@ -597,8 +597,8 @@ describe("visibility and enablement conditions on one field", () => {
         model Both {
           isBusiness?: boolean;
           isLocked?: boolean;
-          @UI.enabled(Is<Both.isBusiness, "eq", true>)
-          @UI.readOnly(Is<Both.isLocked, "eq", true>)
+          @UI.enabled(When<Is<Both.isBusiness, "eq", true>>)
+          @UI.readOnly(When<Is<Both.isLocked, "eq", true>>)
           title?: string;
         }
       `),
@@ -629,8 +629,8 @@ describe("visibility and enablement conditions on one field", () => {
         ${formMeta("targeted")}
         model Targeted {
           isBusiness?: boolean;
-          @UI.visible(QuestionContact.email, Is<Targeted.isBusiness, "eq", true>)
-          @UI.enabled(QuestionContact.email, Is<QuestionContact.name, "eq", "Ada">)
+          @UI.visible(QuestionContact.email, When<Is<Targeted.isBusiness, "eq", true>>)
+          @UI.enabled(QuestionContact.email, When<Is<QuestionContact.name, "eq", "Ada">>)
           contact?: QuestionContact;
         }
       `),
@@ -655,8 +655,8 @@ describe("visibility and enablement conditions on one field", () => {
         model Site {
           isUS?: boolean;
           isLocked?: boolean;
-          @UI.visible(Is<Site.isUS, "eq", true>)
-          @UI.enabled(Not<Is<Site.isLocked, "eq", true>>)
+          @UI.visible(When<Is<Site.isUS, "eq", true>>)
+          @UI.enabled(When<Not<Is<Site.isLocked, "eq", true>>>)
           state?: string;
         }
         ${formMeta("sites")}

@@ -149,7 +149,7 @@ function fieldSource(
   return layoutSource(program, type);
 }
 
-/** The effect each display condition writes while its condition holds. */
+/** The effect each display condition writes while its condition is true. */
 const EFFECTS = [
   ["SHOW", "@UI.visible"],
   ["ENABLE", "@UI.enabled"],

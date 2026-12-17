@@ -7,8 +7,14 @@ import type {
   Type,
   Value,
 } from "@typespec/compiler";
-import { serializeValueAsJson } from "@typespec/compiler";
-import { resolveExpression } from "../expressions/index.js";
+import {
+  getSourceLocation,
+  getTypeName,
+  isErrorType,
+  serializeValueAsJson,
+} from "@typespec/compiler";
+import { type Node, SyntaxKind } from "@typespec/compiler/ast";
+import { resolveExpression, unwrapWhen } from "../expressions/index.js";
 import { isPath, pathSteps } from "../expressions/resolver.js";
 import { getDecoratorArguments, entryField } from "../model.js";
 
@@ -26,17 +32,21 @@ export interface ConditionDeclaration {
   decorator: ConditionDecorator;
   /** The field the rule is about, inside the decorated property's type or model. */
   nestedField?: DecoratorArgument;
-  /** The condition. Without one, the rule always applies. */
+  /**
+   * The condition, read from inside `When<…>`, with the syntax of `When`'s argument. Without
+   * one, the rule always applies.
+   */
   condition?: DecoratorArgument;
+  /** An argument that is neither a field nor in `When<…>`, such as `Is<…>`, to report. */
+  unwrapped?: DecoratorArgument;
   /** `@Validation.constraints`'s constraints. */
   patch?: Record<string, unknown>;
 }
 
 /**
  * Each application of `decorator` on `owner`, bottom to top as TypeSpec lists them, with its
- * arguments sorted into a nested field and a condition. On a property, one argument is the nested field
- * when it's a field inside the property's type, and the condition otherwise. On a model, the
- * first argument is always the nested field.
+ * arguments sorted: an argument in `When<…>` is the condition, and a field or a `Path<[…]>` is
+ * the nested field.
  */
 export function conditionDeclarations(
   program: Program,
@@ -44,50 +54,75 @@ export function conditionDeclarations(
   decorator: ConditionDecorator,
 ): ConditionDeclaration[] {
   return getDecoratorArguments(owner, `SimplerForms.${decorator.slice(1)}`).map(
-    (args) => split(program, owner, decorator, args),
+    (args) => split(program, decorator, args),
   );
 }
 
 function split(
   program: Program,
-  owner: Model | ModelProperty,
   decorator: ConditionDecorator,
   args: DecoratorArgument[],
 ): ConditionDeclaration {
-  let rest = args;
-  let patch: Record<string, unknown> | undefined;
-  if (decorator === "@Validation.constraints") {
-    const at = args.findIndex((arg) => isValue(arg.value));
-    if (at >= 0) {
-      patch = jsonOf(program, args[at].value as Value);
-      rest = [...args.slice(0, at), ...args.slice(at + 1)];
-    }
+  const declaration: ConditionDeclaration = { decorator };
+  for (const arg of args) {
+    // TypeSpec has already reported an argument that failed to resolve.
+    if (isErrorType(arg.value)) continue;
+    const condition = unwrapWhen(program, arg);
+    if (condition) declaration.condition ??= condition;
+    else if (decorator === "@Validation.constraints" && isValue(arg.value))
+      declaration.patch ??= jsonOf(program, arg.value as Value);
+    else if (isField(arg) && !declaration.nestedField)
+      declaration.nestedField = arg;
+    else declaration.unwrapped ??= arg;
   }
-  const [first, second] = rest;
-  const named = (
-    nestedField?: DecoratorArgument,
-    condition?: DecoratorArgument,
-  ) => ({
-    decorator,
-    ...(nestedField ? { nestedField } : {}),
-    ...(condition ? { condition } : {}),
-    ...(patch ? { patch } : {}),
-  });
-  // On a model, one argument that isn't a field is a condition with no nested field, which
-  // validation reports.
-  if (owner.kind === "Model" && !second && first && !isField(first))
-    return named(undefined, first);
-  if (second || owner.kind === "Model") return named(first, second);
-  if (!first) return named();
-  return nestedFieldPath(program, first, owner)
-    ? named(first)
-    : named(undefined, first);
+  return declaration;
+}
+
+/** The source text of a decorator argument, such as `F.flag`, or its type's name without one. */
+export function argumentText(argument: DecoratorArgument): string {
+  const node = argument.node;
+  if (node) {
+    const { file, pos, end } = getSourceLocation(node);
+    return file.text.slice(pos, end);
+  }
+  const value = argument.value;
+  return value.entityKind === "Type" ? getTypeName(value) : "the argument";
 }
 
 /**
- * The path of a nested field inside the model `owner` decorates, or inside a property's type. A
- * nested field is a field (`Contact.email`) or a `Path<[…]>` to one, from the decorated model, the
- * property's type, or the property (`Path<[Form.contact, Contact.email]>` on `contact`).
+ * The decorator application `argument` belongs to, as written, with `argument` moved to the end
+ * in `When<…>`: `@UI.visible(When<F.flag>)` for `F.flag`, and
+ * `@Validation.constraints(#{ minLength: 9 }, When<F.flag>)` for `F.flag` before a patch.
+ * Without syntax, the decorator with only that argument.
+ */
+export function wrapInWhen(
+  decorator: ConditionDecorator,
+  argument: DecoratorArgument,
+): string {
+  const text = argumentText(argument);
+  const application = argument.node?.parent;
+  if (
+    application?.kind !== SyntaxKind.DecoratorExpression &&
+    application?.kind !== SyntaxKind.AugmentDecoratorStatement
+  )
+    return `${decorator}(When<${text}>)`;
+  const { file } = getSourceLocation(application);
+  const source = (node: Node) => {
+    const { pos, end } = getSourceLocation(node);
+    return file.text.slice(pos, end);
+  };
+  const augment = application.kind === SyntaxKind.AugmentDecoratorStatement;
+  const args = [
+    ...(augment ? [application.targetType] : []),
+    ...application.arguments.filter((node) => node !== argument.node),
+  ].map(source);
+  return `${augment ? "@@" : "@"}${source(application.target)}(${[...args, `When<${text}>`].join(", ")})`;
+}
+
+/**
+ * The path of a nested field inside the model `owner` decorates, or inside a property's type.
+ * The argument is a field (`Contact.email`) or a `Path<[…]>` to one, from the decorated model,
+ * the property's type, or the property (`Path<[Form.contact, Contact.email]>` on `contact`).
  * Returns undefined when the argument isn't one.
  */
 export function nestedFieldPath(
@@ -99,8 +134,8 @@ export function nestedFieldPath(
 }
 
 /**
- * A nested field's path, as `nestedFieldPath` reads it. Without a path, `diagnostics` contains the
- * errors of a malformed `Path<[…]>` or a `::type` route, such as
+ * A nested field's path, as `nestedFieldPath` reads it. Without a path, `diagnostics` contains
+ * the errors of a malformed `Path<[…]>` or a `::type` route, such as
  * `expression-path-step-unrelated`, and is empty for a field outside the property's type or
  * the model.
  */
@@ -151,14 +186,19 @@ export function nestedFieldModel(
   program: Program,
   prop: ModelProperty,
 ): Model | undefined {
+  const type = placedType(program, prop);
+  if (type.kind !== "Model") return undefined;
+  if (!type.indexer) return type;
+  return type.indexer.value.kind === "Model" ? type.indexer.value : undefined;
+}
+
+/** A property's type, or for a layout entry, the type of the field it places. */
+export function placedType(program: Program, prop: ModelProperty): Type {
   const placed = placedField(
     program,
     entryField(program, prop)?.field ?? prop.type,
   );
-  const type = placed ? placed.type : prop.type;
-  if (type.kind !== "Model") return undefined;
-  if (!type.indexer) return type;
-  return type.indexer.value.kind === "Model" ? type.indexer.value : undefined;
+  return placed ? placed.type : prop.type;
 }
 
 /** The property a layout reference names: the property itself, or a `Path<[…]>`'s last step. */
