@@ -1,8 +1,10 @@
 /**
  * A reference evaluator for the `$`-JSON in `cases/expressions`, to check each case's expected
  * output. `scope` is the current item inside `$each` and `$filter`, and `root` is the input.
- * `undefined` is no value. Throws for an expression that is an error. It registers no transforms:
- * `$transform` gives no value for a blank input and throws for any other.
+ * `undefined` is no value. An object that isn't one `$` word is a document: each key is
+ * evaluated, and keys with no value are left out. Throws for an expression that is an error.
+ * It registers no transforms: `$transform` gives no value for a blank input and throws for any
+ * other.
  */
 export function evaluate(
   expression: unknown,
@@ -11,9 +13,16 @@ export function evaluate(
 ): unknown {
   const run = (e: unknown) => evaluate(e, scope, root);
   const inItem = (e: unknown, item: unknown) => evaluate(e, item, root);
-  if (Array.isArray(expression)) return expression.map(run);
+  if (Array.isArray(expression)) return expression.map((e) => run(e) ?? null);
   if (expression === null || typeof expression !== "object") return expression;
-  const [word, arg] = Object.entries(expression)[0] as [string, any];
+  const entries = Object.entries(expression);
+  if (entries.length !== 1 || !entries[0][0].startsWith("$"))
+    return Object.fromEntries(
+      entries
+        .map(([key, value]) => [key, run(value)])
+        .filter(([, value]) => value !== undefined),
+    );
+  const [word, arg] = entries[0] as [string, any];
   switch (word) {
     case "$field":
       return (arg as string).startsWith("$$ROOT.")

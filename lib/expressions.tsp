@@ -11,6 +11,10 @@ using TypeSpec.Reflection;
  *
  * An absent field has no value, and so does a word that reads one, except for the logic,
  * list, and math words, which say what they do with one. `null`, `""`, and `[]` are values.
+ *
+ * In `$`-JSON, a list of expressions keeps its positions, with `null` for an entry that has no
+ * value. An object that isn't one `$` word, such as a mapping document, is evaluated key by
+ * key, and a key with no value is left out.
  */
 namespace SimplerForms;
 
