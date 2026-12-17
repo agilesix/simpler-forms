@@ -185,6 +185,12 @@ export const $lib = createTypeSpecLibrary({
         default: paramMessage`In mapping ${"mapping"}, ${"target"} is filled from ${"source"} or, when its condition fails, ${"otherwise"}, which is a different kind of field. Name an object where the other is an object, and a list where the other is a list.`,
       },
     },
+    "mapping-from-object-value": {
+      severity: "error",
+      messages: {
+        default: paramMessage`In mapping ${"mapping"}, ${"target"} is an object, so it can't be filled from a ${"template"}. Fill it from a field, and apply the ${"template"} to its properties.`,
+      },
+    },
     "mapping-root-duplicate": {
       severity: "error",
       messages: {

@@ -130,6 +130,11 @@ export function mappingDocument(
       const { field, otherwise } = filledFrom(expression);
       if (!field) return json(expression, prefix);
       if (selectedShape(field).array !== to.array) return undefined;
+      if (
+        to.object &&
+        (expression.kind === "transform" || expression.kind === "match")
+      )
+        return undefined;
       if (!to.object || stack.includes(to.object))
         return json(expression, prefix);
       const object = to.object;
@@ -161,14 +166,19 @@ export function mappingDocument(
       };
       if (expression.kind !== "if") return scoped(field);
       const then = scoped(field);
-      const otherwiseValue = otherwise && scoped(otherwise);
-      if (then === undefined || (otherwise && otherwiseValue === undefined))
+      const otherwiseValue = otherwise
+        ? scoped(otherwise)
+        : expression.else && json(expression.else, prefix);
+      if (
+        then === undefined ||
+        (expression.else && otherwiseValue === undefined)
+      )
         return undefined;
       return {
         $if: {
           condition: json(expression.condition, prefix),
           then,
-          ...(otherwise ? { else: otherwiseValue } : {}),
+          ...(expression.else ? { else: otherwiseValue } : {}),
         },
       };
     }

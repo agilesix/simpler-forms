@@ -297,6 +297,50 @@ describe("mappingDocument", () => {
     });
   });
 
+  it("writes literal else of if on object target", async () => {
+    const { result } = await document(`
+      model WireAddress { @Mapping.from(Forms.Address.state) state?: string; }
+      @Mapping.for(xml, Forms.Example)
+      model Root {
+        @Mapping.from(If<Is<F.sameAddress, "eq", true>, Then = F.mailing, Else = null>)
+        mailing?: WireAddress;
+      }
+    `);
+    expect(result.document).toEqual({
+      mailing: {
+        $if: {
+          condition: {
+            $is: { left: { $field: "sameAddress" }, op: "eq", right: true },
+          },
+          then: { state: { $field: "mailing.state" } },
+          else: null,
+        },
+      },
+    });
+  });
+
+  it.each([
+    ["Transform", "Transform<Transforms.Transformation.truncate, F.mailing>"],
+    ["Match", `Match<F.mailing, #{ a: "b" }>`],
+  ])("reports %s on object target", async (template, expression) => {
+    const [{ program }, diagnostics] = await Tester.compileAndDiagnose(
+      spec(`
+        model WireAddress { @Mapping.from(Forms.Address.state) state?: string; }
+        @Mapping.for(xml, Forms.Example)
+        model Root { @Mapping.from(${expression}) addr?: WireAddress; }
+      `),
+    );
+    expectDiagnostics(diagnostics, {
+      code: "simpler-forms/mapping-from-object-value",
+      message: `In mapping xml, Root.addr is an object, so it can't be filled from a ${template}. Fill it from a field, and apply the ${template} to its properties.`,
+    });
+    const [form] = program.resolveTypeReference("Forms.Example");
+    const [xml] = program.resolveTypeReference("Mappings.Target.xml");
+    expect(
+      mappingDocument(program, form as Model, xml as EnumMember).document,
+    ).toEqual({});
+  });
+
   it("reads @Mapping.from added with augment decorator", async () => {
     const { result } = await document(`
       @Mapping.for(xml, Forms.Example)

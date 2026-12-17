@@ -157,6 +157,24 @@ export function resolveMappingFrom(
         );
         continue;
       }
+      if (
+        to.object &&
+        (resolved.from.kind === "transform" || resolved.from.kind === "match")
+      ) {
+        problems.push(
+          createDiagnostic({
+            code: "mapping-from-object-value",
+            target: element,
+            format: {
+              mapping: mapping.name,
+              target: describe(element),
+              template:
+                resolved.from.kind === "transform" ? "Transform" : "Match",
+            },
+          }),
+        );
+        continue;
+      }
       // A tree keyed by the item's properties can't contain a field of the form.
       if (field.root) continue;
       const alternative = otherwise && selectedShape(otherwise);
