@@ -1,21 +1,34 @@
 /**
  * A reference evaluator for the `$`-JSON in `cases/expressions`, to check each case's expected
- * output. `scope` is the current item inside `$each` and `$filter`, `root` is the input, and
- * `index` is the item's position, which `$$INDEX` reads. `undefined` is no value. An object that
- * isn't one `$` word is a document: each key is evaluated, and keys with no value are left out.
- * Throws for an expression that is an error. It registers no transforms: `$transform` gives no
- * value for a blank input and throws for any other.
+ * output: the value of `expression` read against `input`, with each list entry that has no
+ * value written as `null`. `undefined` is no value. An object that isn't one `$` word is a
+ * document: each key is evaluated, and keys with no value are left out. Throws for an
+ * expression that is an error. It registers no transforms: `$transform` gives no value for a
+ * blank input and throws for any other.
  */
-export function evaluate(
+export function evaluate(expression: unknown, input: unknown): unknown {
+  return serialize(valueOf(expression, input, input));
+}
+
+/** A list entry that has no value, which list words tell apart from `null`. */
+const MISSING = Symbol("missing");
+
+/**
+ * The value of `expression`. `scope` is the current item inside `$each` and `$filter`, `root`
+ * is the input, and `index` is the item's position, which `$$INDEX` reads. Lists keep `MISSING`
+ * for an entry that has no value.
+ */
+function valueOf(
   expression: unknown,
   scope: unknown,
-  root: unknown = scope,
+  root: unknown,
   index?: number,
 ): unknown {
-  const run = (e: unknown) => evaluate(e, scope, root, index);
+  const run = (e: unknown) => valueOf(e, scope, root, index);
   const inItem = (e: unknown, item: unknown, at: number) =>
-    evaluate(e, item, root, at);
-  if (Array.isArray(expression)) return expression.map((e) => run(e) ?? null);
+    valueOf(e, item === MISSING ? undefined : item, root, at);
+  if (Array.isArray(expression))
+    return expression.map((e) => orMissing(run(e)));
   if (expression === null || typeof expression !== "object") return expression;
   const entries = Object.entries(expression);
   if (entries.length !== 1 || !entries[0][0].startsWith("$"))
@@ -37,7 +50,7 @@ export function evaluate(
     case "$each": {
       const items = list(run(arg.items));
       if (items === undefined || arg.return === undefined) return items;
-      return items.map((item, i) => inItem(arg.return, item, i) ?? null);
+      return items.map((item, i) => orMissing(inItem(arg.return, item, i)));
     }
     case "$filter": {
       const items = list(run(arg.items));
@@ -63,7 +76,7 @@ export function evaluate(
           ? undefined
           : run(arg.else);
     case "$match": {
-      const value = run(arg.value);
+      const value = serialize(run(arg.value));
       if (blank(value)) return undefined;
       const key = typeof value === "string" ? value : JSON.stringify(value);
       if (key in arg.case) return arg.case[key];
@@ -71,17 +84,18 @@ export function evaluate(
       return run(arg.default);
     }
     case "$transform": {
-      if (blank(run(arg.value))) return undefined;
+      if (blank(serialize(run(arg.value)))) return undefined;
       throw new Error(`unknown transform ${arg.name}`);
     }
     case "$sum": {
-      const values = (list(run(arg)) ?? []).filter((v) => v != null);
+      const values = (list(run(arg)) ?? []).filter(
+        (v) => v !== MISSING && v !== null,
+      );
       return values.map(amount).reduce((total, value) => total + value, 0);
     }
     case "$multiply": {
-      // Read a tuple's entries one by one, so an absent entry stays absent instead of null.
-      const values = Array.isArray(arg) ? arg.map(run) : list(run(arg));
-      if (values === undefined || values.includes(undefined)) return undefined;
+      const values = list(run(arg));
+      if (values === undefined || values.includes(MISSING)) return undefined;
       if (values.includes(null)) return null;
       return values.map(amount).reduce((product, value) => product * value, 1);
     }
@@ -138,7 +152,7 @@ function read(scope: unknown, path: string): unknown {
 function compare(left: unknown, operator: string, right: unknown): boolean {
   if (left === undefined || right === undefined) return false;
   const equal = (a: unknown, b: unknown) =>
-    JSON.stringify(a) === JSON.stringify(b);
+    JSON.stringify(serialize(a)) === JSON.stringify(serialize(b));
   switch (operator) {
     case "eq":
       return equal(left, right);
@@ -176,6 +190,19 @@ function list(value: unknown): unknown[] | undefined {
   if (Array.isArray(value)) return value;
   if (value === undefined || value === null) return undefined;
   throw new Error(`not a list: ${JSON.stringify(value)}`);
+}
+
+/** A list entry's value, or `MISSING` for no value. */
+const orMissing = (value: unknown) => (value === undefined ? MISSING : value);
+
+/** A value with each `MISSING` list entry as `null`, in lists inside documents too. */
+function serialize(value: unknown): unknown {
+  if (value === MISSING) return null;
+  if (Array.isArray(value)) return value.map(serialize);
+  if (value === null || typeof value !== "object") return value;
+  return Object.fromEntries(
+    Object.entries(value).map(([key, entry]) => [key, serialize(entry)]),
+  );
 }
 
 /** Whether a value is absent, `null`, `""`, or `[]`. */

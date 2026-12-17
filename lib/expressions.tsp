@@ -11,9 +11,10 @@ using TypeSpec.Reflection;
  * An absent field has no value, and so does a word that reads one, except for the logic,
  * list, and math words, which say what they do with one. `null`, `""`, and `[]` are values.
  *
- * In `$`-JSON, a list of expressions keeps its positions, with `null` for an entry that has no
- * value. An object that isn't one `$` word, such as a mapping document, is evaluated key by
- * key, and a key with no value is left out.
+ * In `$`-JSON, a list of expressions keeps its positions. An entry that has no value stays
+ * missing while the list words read it, so they tell it apart from `null`, and the result
+ * writes it as `null`. `eq` and `in` treat it as `null`. An object that isn't one `$` word,
+ * such as a mapping document, is evaluated key by key, and a key with no value is left out.
  */
 namespace SimplerForms;
 
@@ -101,7 +102,10 @@ model Each<Items extends Expression, Return extends Expression = never> {}
  */
 model Filter<Items extends Expression, Where extends Expression> {}
 
-/** `$count`: the number of items in the list `Items`, blank ones included. 0 for no list. */
+/**
+ * `$count`: the number of items in the list `Items`, blank and missing ones included. 0 for no
+ * list.
+ */
 model Count<Items extends Expression> {}
 
 // Logic ----------------------------------------------------------------------
@@ -164,7 +168,7 @@ model Match<
 // as `""`, "hello", `true`, or a list, is an error, and so is division by 0.
 
 /**
- * `$sum`: the sum of the values, skipping absent and `null` ones. `Values` is a tuple or a
+ * `$sum`: the sum of the values, skipping missing and `null` ones. `Values` is a tuple or a
  * list, such as `Each<…>`, read as the list words read one. 0 for an empty or absent list.
  */
 model Sum<Values extends Expression> {}
@@ -177,7 +181,8 @@ model Subtract<Value extends Expression, Minus extends Expression[]> {}
 
 /**
  * `$multiply`: the product of the values. `Values` is a tuple or a list, such as `Each<…>`,
- * read as the list words read one. 1 for an empty list, and no value for an absent one.
+ * read as the list words read one. No value when a value is missing, and `null` when one is
+ * `null`. 1 for an empty list, and no value for an absent one.
  */
 model Multiply<Values extends Expression> {}
 
