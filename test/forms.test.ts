@@ -108,3 +108,26 @@ describe("@Meta.form", () => {
     expect(schema.properties.name.title).toEqual("Name");
   });
 });
+
+describe("form schema $defs", () => {
+  it("includes scalars from namespaces without @jsonSchema with inlined models", async () => {
+    const { json } = await emit(`
+      import "simpler-forms";
+      import "@typespec/json-schema";
+      using SimplerForms;
+      namespace Codes { scalar Code extends string; }
+      @JsonSchema.jsonSchema
+      namespace Forms {
+        model Address { street?: string; }
+        ${formMeta("contact-form")}
+        model ContactForm { code?: Codes.Code; address?: Address; }
+      }
+    `);
+    const schema = json("forms/contact-form/schema.json");
+    expect(schema.properties).toEqual({
+      code: { $ref: "#/$defs/Code" },
+      address: { $ref: "#/$defs/Address" },
+    });
+    expect(Object.keys(schema.$defs).sort()).toEqual(["Address", "Code"]);
+  });
+});

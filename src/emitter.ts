@@ -137,7 +137,10 @@ export async function $onEmit(
       modelsByName,
       ownsDefinition,
     });
-    if (Object.keys(defs).length) schema = { ...schema, $defs: defs };
+    // Merge the stock emitter's `$defs`, such as a scalar from a namespace without
+    // `@jsonSchema`, with the inlined ones.
+    if (Object.keys(defs).length)
+      schema = { ...schema, $defs: { ...schema.$defs, ...defs } };
 
     // 4. Fold in the conditional requiredness only we can know about.
     const overlay = emitSchemaOverlay(program, block, ownsDefinition);
