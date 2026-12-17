@@ -78,3 +78,18 @@ extern dec from(
   expression: unknown,
   condition?: unknown
 );
+
+/** `Item<Source, Index>`, under its name before 0.5.0. */
+#deprecated "Use Item<…> instead of Mapping.Item<…>."
+alias Item<
+  Source extends ModelProperty | Path<ModelProperty[]>,
+  Index extends valueof int32
+> = SimplerForms.Item<Source, Index>;
+
+/** `Slice<Source, Start, Stop>`, under its name before 0.5.0. */
+#deprecated "Use Slice<…> instead of Mapping.Slice<…>."
+alias Slice<
+  Source extends ModelProperty | Path<ModelProperty[]>,
+  Start extends valueof int32,
+  Stop extends valueof int32 | null = null
+> = SimplerForms.Slice<Source, Start, Stop>;

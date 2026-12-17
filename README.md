@@ -260,6 +260,8 @@ model Root {
 }
 ```
 
+`Mapping.Item` and `Mapping.Slice` still compile to the same output, with a deprecation warning.
+
 ### Expressions
 
 `@Mapping.from` takes any expression template: `Transform`, `Match`, `If`, `Is`,

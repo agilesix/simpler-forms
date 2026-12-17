@@ -564,3 +564,56 @@ describe("mappingDocument root reading form", () => {
     expect(result.document).toEqual({ name: { $get: "applicant.name" } });
   });
 });
+
+describe("Mapping.Item and Mapping.Slice", () => {
+  /** The mapping document and compiler diagnostics for one `@Mapping.from` expression. */
+  const map = async (from: string) => {
+    const target = from.includes("Item")
+      ? "lead?: WireContact"
+      : "others?: WireContact[]";
+    const [{ program }, diagnostics] = await Tester.compileAndDiagnose(
+      spec(`
+        model WireContact { @Mapping.from(Forms.Contact.name) name?: string; }
+        @Mapping.for(xml, Forms.Example)
+        model Root { @Mapping.from(${from}) ${target}; }
+      `),
+    );
+    const [form] = program.resolveTypeReference("Forms.Example");
+    const [member] = program.resolveTypeReference("Mappings.Target.xml");
+    const result = mappingDocument(
+      program as Program,
+      form as Model,
+      member as EnumMember,
+    );
+    return { diagnostics, result };
+  };
+
+  it.each([
+    ["Mapping.Item", "Mapping.Item<F.contacts, 0>", "Item<F.contacts, 0>"],
+    ["Mapping.Slice", "Mapping.Slice<F.contacts, 1>", "Slice<F.contacts, 1>"],
+    [
+      "Mapping.Slice with stop",
+      "Mapping.Slice<F.contacts, 1, 3>",
+      "Slice<F.contacts, 1, 3>",
+    ],
+  ])(
+    "writes same document as expression template (%s)",
+    async (_, alias, template) => {
+      const [deprecated, current] = await Promise.all([
+        map(alias),
+        map(template),
+      ]);
+      expectDiagnosticEmpty(current.diagnostics);
+      expect(deprecated.result.diagnostics).toEqual([]);
+      expect(deprecated.result.document).toEqual(current.result.document);
+    },
+  );
+
+  it.each([
+    ["Mapping.Item", "Mapping.Item<F.contacts, 0>", /Use Item<…> instead/],
+    ["Mapping.Slice", "Mapping.Slice<F.contacts, 1>", /Use Slice<…> instead/],
+  ])("warns that alias is deprecated (%s)", async (_, from, message) => {
+    const { diagnostics } = await map(from);
+    expectDiagnostics(diagnostics, { code: "deprecated", message });
+  });
+});
