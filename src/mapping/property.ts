@@ -38,7 +38,7 @@ export interface PropertyMapping {
  * several forms fill has one `@Mapping.from` per form; the first whose expression and
  * condition have all their fields in `scope` is used, and its condition decides at run time
  * whether the property is written. Inside a list of objects, `options.root` is the form, and a
- * field that isn't in `scope` is read from it as a `$$ROOT` field. With `options.direct`, the
+ * field that isn't in `scope` is read from it as a `$$INPUT` field. With `options.direct`, the
  * property reads the form itself, so each field is the form's own or a route from one.
  */
 export function resolveMappingProperty(

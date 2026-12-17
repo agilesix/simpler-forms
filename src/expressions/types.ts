@@ -6,13 +6,13 @@ export type Expression =
   | FieldExpression
   | LiteralExpression
   | ListExpression
-  | { kind: "each"; items: Expression; map?: Expression }
+  | { kind: "each"; items: Expression; return?: Expression }
   | { kind: "filter"; items: Expression; where: Expression }
   | { kind: "count"; items: Expression }
   | {
       kind: "is";
       left: Expression;
-      op: ComparisonOperator;
+      operator: ComparisonOperator;
       right: Expression;
     }
   | { kind: "exists"; value: Expression }
@@ -46,7 +46,7 @@ export type Expression =
  * A field the expression reads: `path` is the properties from `input` down to `property`,
  * `property` last. `select` picks one item or a slice of a list field, from `Mapping.Item`
  * or `Mapping.Slice`. `root` is true for a field inside `Each` or `Filter` that reads the
- * form instead of the item, which `$field` writes as `$$ROOT.<path>`.
+ * form instead of the item, which `$get` writes as `$$INPUT.<path>`.
  */
 export interface FieldExpression {
   kind: "field";

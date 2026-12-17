@@ -77,11 +77,11 @@ describe("mappingDocument", () => {
       title: {
         $transform: {
           name: "truncate_string",
-          value: { $field: "title" },
+          value: { $get: "title" },
           params: { max_length: 60 },
         },
       },
-      state: { $field: "applicant.address.state" },
+      state: { $get: "applicant.address.state" },
       version: "1.0",
     });
   });
@@ -98,8 +98,8 @@ describe("mappingDocument", () => {
     `);
     expect(result.document).toEqual({
       applicant: {
-        name: { $field: "applicant.name" },
-        address: { state: { $field: "applicant.address.state" } },
+        name: { $get: "applicant.name" },
+        address: { state: { $get: "applicant.address.state" } },
       },
     });
   });
@@ -116,14 +116,14 @@ describe("mappingDocument", () => {
     expect(result.document).toEqual({
       contacts: {
         $each: {
-          items: { $field: "contacts" },
-          map: { name: { $field: "name" }, phone: { $field: "phone" } },
+          items: { $get: "contacts" },
+          return: { name: { $get: "name" }, phone: { $get: "phone" } },
         },
       },
     });
   });
 
-  it("writes form field read inside list of objects as $$ROOT field", async () => {
+  it("writes form field read inside list of objects as $$INPUT field", async () => {
     const { result } = await document(`
       model WireContact {
         @Mapping.from(Forms.Contact.name) name?: string;
@@ -136,17 +136,17 @@ describe("mappingDocument", () => {
     expect(result.document).toEqual({
       contacts: {
         $each: {
-          items: { $field: "contacts" },
-          map: {
-            name: { $field: "name" },
-            organization: { $field: "$$ROOT.applicant.name" },
+          items: { $get: "contacts" },
+          return: {
+            name: { $get: "name" },
+            organization: { $get: "$$INPUT.applicant.name" },
           },
         },
       },
     });
   });
 
-  it("writes form field in list item's condition as $$ROOT field", async () => {
+  it("writes form field in list item's condition as $$INPUT field", async () => {
     const { result } = await document(`
       model WireContact {
         @Mapping.from(Forms.Contact.phone, Is<F.sameAddress, "eq", true>)
@@ -159,18 +159,18 @@ describe("mappingDocument", () => {
     expect(result.document).toEqual({
       contacts: {
         $each: {
-          items: { $field: "contacts" },
-          map: {
+          items: { $get: "contacts" },
+          return: {
             phone: {
               $if: {
                 condition: {
                   $is: {
-                    left: { $field: "$$ROOT.sameAddress" },
-                    op: "eq",
+                    left: { $get: "$$INPUT.sameAddress" },
+                    operator: "eq",
                     right: true,
                   },
                 },
-                then: { $field: "phone" },
+                then: { $get: "phone" },
               },
             },
           },
@@ -179,7 +179,7 @@ describe("mappingDocument", () => {
     });
   });
 
-  it("writes form field read inside list item's object as $$ROOT field", async () => {
+  it("writes form field read inside list item's object as $$INPUT field", async () => {
     const { result } = await document(`
       model WireOrganization { @Mapping.from(F.title) title?: string; }
       model WireContact {
@@ -192,17 +192,17 @@ describe("mappingDocument", () => {
     expect(result.document).toEqual({
       contacts: {
         $each: {
-          items: { $field: "contacts" },
-          map: {
-            name: { $field: "name" },
-            organization: { title: { $field: "$$ROOT.title" } },
+          items: { $get: "contacts" },
+          return: {
+            name: { $get: "name" },
+            organization: { title: { $get: "$$INPUT.title" } },
           },
         },
       },
     });
   });
 
-  it("writes form field inside each in object as $$ROOT path from form", async () => {
+  it("writes form field inside each in object as $$INPUT path from form", async () => {
     const { result } = await document(`
       model WireApplicant {
         @Mapping.from(Each<Forms.Applicant.contacts, Forms.Applicant.name>)
@@ -215,8 +215,8 @@ describe("mappingDocument", () => {
       applicant: {
         names: {
           $each: {
-            items: { $field: "applicant.contacts" },
-            map: { $field: "$$ROOT.applicant.name" },
+            items: { $get: "applicant.contacts" },
+            return: { $get: "$$INPUT.applicant.name" },
           },
         },
       },
@@ -230,7 +230,7 @@ describe("mappingDocument", () => {
       model Root { @Mapping.from(Mapping.Item<F.contacts, 0>) lead?: WireContact; }
     `);
     expect(result.document).toEqual({
-      lead: { name: { $field: "contacts[0].name" } },
+      lead: { name: { $get: "contacts[0].name" } },
     });
   });
 
@@ -241,7 +241,7 @@ describe("mappingDocument", () => {
       model Root { header: Header; }
     `);
     expect(result.document).toEqual({
-      header: { title: { $field: "title" } },
+      header: { title: { $get: "title" } },
     });
   });
 
@@ -257,19 +257,19 @@ describe("mappingDocument", () => {
         $if: {
           condition: {
             $and: [
-              { $exists: { $field: "title" } },
+              { $exists: { $get: "title" } },
               {
                 $not: {
                   $is: {
-                    left: { $field: "title" },
-                    op: "in",
+                    left: { $get: "title" },
+                    operator: "in",
                     right: [null, "", []],
                   },
                 },
               },
             ],
           },
-          then: { $field: "codes" },
+          then: { $get: "codes" },
         },
       },
     });
@@ -288,10 +288,10 @@ describe("mappingDocument", () => {
       mailing: {
         $if: {
           condition: {
-            $is: { left: { $field: "sameAddress" }, op: "eq", right: true },
+            $is: { left: { $get: "sameAddress" }, operator: "eq", right: true },
           },
-          then: { state: { $field: "applicant.address.state" } },
-          else: { state: { $field: "mailing.state" } },
+          then: { state: { $get: "applicant.address.state" } },
+          else: { state: { $get: "mailing.state" } },
         },
       },
     });
@@ -310,9 +310,9 @@ describe("mappingDocument", () => {
       mailing: {
         $if: {
           condition: {
-            $is: { left: { $field: "sameAddress" }, op: "eq", right: true },
+            $is: { left: { $get: "sameAddress" }, operator: "eq", right: true },
           },
-          then: { state: { $field: "mailing.state" } },
+          then: { state: { $get: "mailing.state" } },
           else: null,
         },
       },
@@ -348,7 +348,7 @@ describe("mappingDocument", () => {
       @@Mapping.from(Root.name, F.applicant::type.name);
     `);
     expect(result.diagnostics).toEqual([]);
-    expect(result.document).toEqual({ name: { $field: "applicant.name" } });
+    expect(result.document).toEqual({ name: { $get: "applicant.name" } });
   });
 
   it("reads @Mapping.from on templated model's instance", async () => {
@@ -360,8 +360,8 @@ describe("mappingDocument", () => {
     expect(result.document).toEqual({
       contacts: {
         $each: {
-          items: { $field: "contacts" },
-          map: { name: { $field: "name" } },
+          items: { $get: "contacts" },
+          return: { name: { $get: "name" } },
         },
       },
     });
@@ -384,7 +384,7 @@ describe("mappingDocument", () => {
       { name: (p) => p.name.toUpperCase() },
     );
     expect(document).toEqual({
-      MAILINGADDRESS: { STATE: { $field: "MAILING.STATE" } },
+      MAILINGADDRESS: { STATE: { $get: "MAILING.STATE" } },
     });
   });
 
@@ -413,8 +413,8 @@ describe("mappingDocument", () => {
     expect(result.document).toEqual({
       contacts: {
         $each: {
-          items: { $field: "contacts" },
-          map: { name: { $field: "name" } },
+          items: { $get: "contacts" },
+          return: { name: { $get: "name" } },
         },
       },
     });
@@ -436,7 +436,7 @@ describe("mappingDocument", () => {
     const [form] = program.resolveTypeReference("Forms.Example");
     const [xml] = program.resolveTypeReference("Mappings.Target.xml");
     const result = mappingDocument(program, form as Model, xml as EnumMember);
-    expect(result.document).toEqual({ title: { $field: "title" } });
+    expect(result.document).toEqual({ title: { $get: "title" } });
     expect(result.diagnostics.map((d) => d.code)).toEqual([
       "simpler-forms/mapping-from-cardinality-mismatch",
     ]);
@@ -474,8 +474,8 @@ describe("mappingDocument for target several forms fill", () => {
   };
 
   it.each([
-    ["A", { who: { $field: "person.name" } }],
-    ["B", { who: { $field: "heading" } }],
+    ["A", { who: { $get: "person.name" } }],
+    ["B", { who: { $get: "heading" } }],
   ])("reads route only in form it starts from (%s)", async (form, expected) => {
     const { program: p, diagnostics } = await program(`
       @Mapping.for(xml, Forms.A)
@@ -517,6 +517,6 @@ describe("mappingDocument root reading form", () => {
       @Mapping.for(xml, Forms.Example)
       model Root { @Mapping.from(F.applicant::type.name) name?: string; }
     `);
-    expect(result.document).toEqual({ name: { $field: "applicant.name" } });
+    expect(result.document).toEqual({ name: { $get: "applicant.name" } });
   });
 });

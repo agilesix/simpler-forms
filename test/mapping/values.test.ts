@@ -71,7 +71,7 @@ describe("Transform in @Mapping.from", () => {
     expect(mapped(program, "title").from).toEqual({
       $transform: {
         name: "truncate_string",
-        value: { $field: "title" },
+        value: { $get: "title" },
         params: { max_length: 60 },
       },
     });
@@ -109,7 +109,7 @@ describe("Match in @Mapping.from", () => {
     expect(diagnostics).toEqual([]);
     expect(mapped(program, "agrees").from).toEqual({
       $match: {
-        value: { $field: "agrees" },
+        value: { $get: "agrees" },
         case: { true: "Y: Yes", false: "N: No" },
         default: "N: No",
       },
@@ -130,9 +130,9 @@ describe("Match in @Mapping.from", () => {
     expect(diagnostics).toEqual([]);
     expect(mapped(program, "title").from).toEqual({
       $match: {
-        value: { $field: "title" },
+        value: { $get: "title" },
         case: { "b. the state": "b. the State" },
-        default: { $field: "title" },
+        default: { $get: "title" },
       },
     });
   });
@@ -145,7 +145,7 @@ describe("Match in @Mapping.from", () => {
       `),
     );
     expect(mapped(program, "title").from).toEqual({
-      $match: { value: { $field: "title" }, case: { a: "A" } },
+      $match: { value: { $get: "title" }, case: { a: "A" } },
     });
   });
 
@@ -158,7 +158,7 @@ describe("Match in @Mapping.from", () => {
     );
     expect(mapped(program, "title").from).toEqual({
       $match: {
-        value: { $field: "title" },
+        value: { $get: "title" },
         case: { one: 1, yes: true },
         default: 0,
       },
@@ -204,10 +204,10 @@ describe("If in @Mapping.from", () => {
     expect(diagnostics).toEqual([]);
     expect(mapped(program, "codes").from).toEqual({
       $each: {
-        items: { $field: "codes" },
-        map: {
+        items: { $get: "codes" },
+        return: {
           $if: {
-            condition: { $exists: { $field: "$$ROOT.title" } },
+            condition: { $exists: { $get: "$$INPUT.title" } },
             then: "Y",
           },
         },
@@ -228,8 +228,8 @@ describe("@Mapping.from condition", () => {
     );
     return { diagnostics, ...mapped(program, "explanation") };
   };
-  const is = (left: unknown, op: string, right: unknown) => ({
-    $is: { left, op, right },
+  const is = (left: unknown, operator: string, right: unknown) => ({
+    $is: { left, operator, right },
   });
 
   it("keeps every condition, each with its operator and value", async () => {
@@ -243,14 +243,14 @@ describe("@Mapping.from condition", () => {
       ]>
     `);
     expect(diagnostics).toEqual([]);
-    expect(from).toEqual({ $field: "explanation" });
+    expect(from).toEqual({ $get: "explanation" });
     expect(when).toEqual({
       $and: [
-        is({ $field: "kind" }, "eq", "Revision"),
-        { $not: is({ $field: "kind" }, "eq", "New") },
-        is({ $field: "kind" }, "in", ["Revision", "Continuation"]),
-        is("E", "in", { $field: "codes" }),
-        { $exists: { $field: "kind" } },
+        is({ $get: "kind" }, "eq", "Revision"),
+        { $not: is({ $get: "kind" }, "eq", "New") },
+        is({ $get: "kind" }, "in", ["Revision", "Continuation"]),
+        is("E", "in", { $get: "codes" }),
+        { $exists: { $get: "kind" } },
       ],
     });
   });
@@ -260,7 +260,7 @@ describe("@Mapping.from condition", () => {
       `Is<Mapping.Item<Forms.Example.codes, 0>, "eq", "E">`,
     );
     expect(diagnostics).toEqual([]);
-    expect(when).toEqual(is({ $field: "codes[0]" }, "eq", "E"));
+    expect(when).toEqual(is({ $get: "codes[0]" }, "eq", "E"));
   });
 
   it.each([
@@ -330,10 +330,10 @@ describe("@Mapping.from per form", () => {
   it.each([
     [
       "A",
-      { $field: "title" },
-      { $is: { left: { $field: "kind" }, op: "eq", right: "x" } },
+      { $get: "title" },
+      { $is: { left: { $get: "kind" }, operator: "eq", right: "x" } },
     ],
-    ["B", { $field: "heading" }, undefined],
+    ["B", { $get: "heading" }, undefined],
   ])("uses each form's own condition (%s)", async (form, from, when) => {
     const result = await resolve(
       `@Mapping.from(Forms.A.title, Is<Forms.A.kind, "eq", "x">)
@@ -347,8 +347,8 @@ describe("@Mapping.from per form", () => {
   });
 
   it.each([
-    ["A", { $field: "title" }],
-    ["B", { $field: "heading" }],
+    ["A", { $get: "title" }],
+    ["B", { $get: "heading" }],
   ])("uses topmost @Mapping.from that resolves (%s)", async (form, from) => {
     const result = await resolve(
       `@Mapping.from(Forms.A.title, Is<Forms.A.kind, "eq", "x">)

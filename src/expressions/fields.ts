@@ -24,7 +24,7 @@ function children(e: Expression): (Expression | undefined)[] {
     case "list":
       return e.items;
     case "each":
-      return [e.items, e.map];
+      return [e.items, e.return];
     case "filter":
       return [e.items, e.where];
     case "count":

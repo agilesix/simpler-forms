@@ -24,14 +24,14 @@ export function evaluate(
     );
   const [word, arg] = entries[0] as [string, any];
   switch (word) {
-    case "$field":
-      return (arg as string).startsWith("$$ROOT.")
-        ? read(root, (arg as string).slice("$$ROOT.".length))
+    case "$get":
+      return (arg as string).startsWith("$$INPUT.")
+        ? read(root, (arg as string).slice("$$INPUT.".length))
         : read(scope, arg);
     case "$each": {
       const items = list(run(arg.items));
-      if (items === undefined || arg.map === undefined) return items;
-      return items.map((item) => inItem(arg.map, item) ?? null);
+      if (items === undefined || arg.return === undefined) return items;
+      return items.map((item) => inItem(arg.return, item) ?? null);
     }
     case "$filter": {
       const items = list(run(arg.items));
@@ -41,7 +41,7 @@ export function evaluate(
       return list(run(arg))?.length ?? 0;
     }
     case "$is":
-      return compare(run(arg.left), arg.op, run(arg.right));
+      return compare(run(arg.left), arg.operator, run(arg.right));
     case "$exists":
       return run(arg) !== undefined;
     case "$and":
@@ -99,7 +99,7 @@ export function evaluate(
   throw new Error(`unknown word ${word}`);
 }
 
-/** The value at a `$field` path, such as `sites[0].name` or `sites[1:]`. */
+/** The value at a `$get` path, such as `sites[0].name` or `sites[1:]`. */
 function read(scope: unknown, path: string): unknown {
   let value = scope;
   for (const step of path.match(/[^.[\]]+|\[[^\]]*\]/g) ?? []) {
@@ -120,11 +120,11 @@ function read(scope: unknown, path: string): unknown {
   return value;
 }
 
-function compare(left: unknown, op: string, right: unknown): boolean {
+function compare(left: unknown, operator: string, right: unknown): boolean {
   if (left === undefined || right === undefined) return false;
   const equal = (a: unknown, b: unknown) =>
     JSON.stringify(a) === JSON.stringify(b);
-  switch (op) {
+  switch (operator) {
     case "eq":
       return equal(left, right);
     case "in":
@@ -136,11 +136,11 @@ function compare(left: unknown, op: string, right: unknown): boolean {
   )
     return false;
   const [a, b] = [left as number, right as number];
-  return op === "lt"
+  return operator === "lt"
     ? a < b
-    : op === "lte"
+    : operator === "lte"
       ? a <= b
-      : op === "gt"
+      : operator === "gt"
         ? a > b
         : a >= b;
 }

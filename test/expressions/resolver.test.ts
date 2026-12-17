@@ -67,25 +67,25 @@ async function compile(probe: string, declarations = "") {
 
 describe("expression templates", () => {
   it.each([
-    ["field", "Form.country", { $field: "country" }],
+    ["field", "Form.country", { $get: "country" }],
     [
       "route",
       "Form.applicant::type.address::type.state",
-      { $field: "applicant.address.state" },
+      { $get: "applicant.address.state" },
     ],
-    ["field below input", "Applicant.name", { $field: "applicant.name" }],
-    ["item", "Mapping.Item<Form.codes, 0>", { $field: "codes[0]" }],
-    ["item from end", "Mapping.Item<Form.codes, -1>", { $field: "codes[-1]" }],
-    ["slice", "Mapping.Slice<Form.lines, 1>", { $field: "lines[1:]" }],
+    ["field below input", "Applicant.name", { $get: "applicant.name" }],
+    ["item", "Mapping.Item<Form.codes, 0>", { $get: "codes[0]" }],
+    ["item from end", "Mapping.Item<Form.codes, -1>", { $get: "codes[-1]" }],
+    ["slice", "Mapping.Slice<Form.lines, 1>", { $get: "lines[1:]" }],
     [
       "slice with stop",
       "Mapping.Slice<Form.lines, 1, 3>",
-      { $field: "lines[1:3]" },
+      { $get: "lines[1:3]" },
     ],
     [
       "slice from start",
       "Mapping.Slice<Form.lines, 0, 2>",
-      { $field: "lines[:2]" },
+      { $get: "lines[:2]" },
     ],
     ["string literal", `"USA"`, "USA"],
     ["number literal", "5", 5],
@@ -96,36 +96,36 @@ describe("expression templates", () => {
     [
       "each with map",
       "Each<Form.lines, Line.amount>",
-      { $each: { items: { $field: "lines" }, map: { $field: "amount" } } },
+      { $each: { items: { $get: "lines" }, return: { $get: "amount" } } },
     ],
     [
       "each without map",
       "Each<Form.codes>",
-      { $each: { items: { $field: "codes" } } },
+      { $each: { items: { $get: "codes" } } },
     ],
     [
       "filter",
       "Filter<Form.lines, Exists<Line.amount>>",
       {
         $filter: {
-          items: { $field: "lines" },
-          where: { $exists: { $field: "amount" } },
+          items: { $get: "lines" },
+          where: { $exists: { $get: "amount" } },
         },
       },
     ],
-    ["count", "Count<Form.lines>", { $count: { $field: "lines" } }],
+    ["count", "Count<Form.lines>", { $count: { $get: "lines" } }],
     [
       "is",
       `Is<Form.country, "eq", "USA">`,
-      { $is: { left: { $field: "country" }, op: "eq", right: "USA" } },
+      { $is: { left: { $get: "country" }, operator: "eq", right: "USA" } },
     ],
     [
       "is with in",
       `Is<Form.country, "in", ["USA", "CAN"]>`,
       {
         $is: {
-          left: { $field: "country" },
-          op: "in",
+          left: { $get: "country" },
+          operator: "in",
           right: ["USA", "CAN"],
         },
       },
@@ -133,31 +133,31 @@ describe("expression templates", () => {
     [
       "is with in list field",
       `Is<"USA", "in", Form.codes>`,
-      { $is: { left: "USA", op: "in", right: { $field: "codes" } } },
+      { $is: { left: "USA", operator: "in", right: { $get: "codes" } } },
     ],
     [
       "is with named arguments",
-      `Is<Right = Form.country, Op = "lte", Left = Form.federal>`,
+      `Is<Right = Form.country, Operator = "lte", Left = Form.federal>`,
       {
         $is: {
-          left: { $field: "federal" },
-          op: "lte",
-          right: { $field: "country" },
+          left: { $get: "federal" },
+          operator: "lte",
+          right: { $get: "country" },
         },
       },
     ],
-    ["exists", "Exists<Form.country>", { $exists: { $field: "country" } }],
+    ["exists", "Exists<Form.country>", { $exists: { $get: "country" } }],
     [
       "answered",
       "Answered<Form.country>",
       {
         $and: [
-          { $exists: { $field: "country" } },
+          { $exists: { $get: "country" } },
           {
             $not: {
               $is: {
-                left: { $field: "country" },
-                op: "in",
+                left: { $get: "country" },
+                operator: "in",
                 right: [null, "", []],
               },
             },
@@ -170,11 +170,11 @@ describe("expression templates", () => {
       `And<[Exists<Form.country>, Is<Form.applicant::type.name, "eq", "Ada">]>`,
       {
         $and: [
-          { $exists: { $field: "country" } },
+          { $exists: { $get: "country" } },
           {
             $is: {
-              left: { $field: "applicant.name" },
-              op: "eq",
+              left: { $get: "applicant.name" },
+              operator: "eq",
               right: "Ada",
             },
           },
@@ -184,20 +184,20 @@ describe("expression templates", () => {
     [
       "or",
       "Or<[Exists<Form.country>]>",
-      { $or: [{ $exists: { $field: "country" } }] },
+      { $or: [{ $exists: { $get: "country" } }] },
     ],
     [
       "not",
       "Not<Exists<Form.country>>",
-      { $not: { $exists: { $field: "country" } } },
+      { $not: { $exists: { $get: "country" } } },
     ],
     [
       "if",
       `If<Exists<Form.country>, Form.country, "none">`,
       {
         $if: {
-          condition: { $exists: { $field: "country" } },
-          then: { $field: "country" },
+          condition: { $exists: { $get: "country" } },
+          then: { $get: "country" },
           else: "none",
         },
       },
@@ -207,8 +207,8 @@ describe("expression templates", () => {
       `If<Exists<Form.country>, Else = "none", Then = Form.country>`,
       {
         $if: {
-          condition: { $exists: { $field: "country" } },
-          then: { $field: "country" },
+          condition: { $exists: { $get: "country" } },
+          then: { $get: "country" },
           else: "none",
         },
       },
@@ -218,8 +218,8 @@ describe("expression templates", () => {
       "If<Exists<Form.country>, Form.country>",
       {
         $if: {
-          condition: { $exists: { $field: "country" } },
-          then: { $field: "country" },
+          condition: { $exists: { $get: "country" } },
+          then: { $get: "country" },
         },
       },
     ],
@@ -228,23 +228,23 @@ describe("expression templates", () => {
       `Match<Form.country, #{ USA: "United States", \`true\`: "Yes" }, Form.applicant::type.name>`,
       {
         $match: {
-          value: { $field: "country" },
+          value: { $get: "country" },
           case: { USA: "United States", true: "Yes" },
-          default: { $field: "applicant.name" },
+          default: { $get: "applicant.name" },
         },
       },
     ],
     [
       "sum of tuple",
       "Sum<[Form.federal, Form.nonFederal]>",
-      { $sum: [{ $field: "federal" }, { $field: "nonFederal" }] },
+      { $sum: [{ $get: "federal" }, { $get: "nonFederal" }] },
     ],
     [
       "sum of list",
       "Sum<Each<Form.lines, Line.amount>>",
       {
         $sum: {
-          $each: { items: { $field: "lines" }, map: { $field: "amount" } },
+          $each: { items: { $get: "lines" }, return: { $get: "amount" } },
         },
       },
     ],
@@ -253,38 +253,38 @@ describe("expression templates", () => {
       "Subtract<Form.federal, [Form.nonFederal]>",
       {
         $subtract: {
-          value: { $field: "federal" },
-          minus: [{ $field: "nonFederal" }],
+          value: { $get: "federal" },
+          minus: [{ $get: "nonFederal" }],
         },
       },
     ],
     [
       "multiply",
       "Multiply<[Form.federal, 0.01]>",
-      { $multiply: [{ $field: "federal" }, 0.01] },
+      { $multiply: [{ $get: "federal" }, 0.01] },
     ],
     [
       "divide",
       "Divide<Form.federal, Form.nonFederal>",
       {
-        $divide: { value: { $field: "federal" }, by: { $field: "nonFederal" } },
+        $divide: { value: { $get: "federal" }, by: { $get: "nonFederal" } },
       },
     ],
     [
       "round",
       "Round<Form.federal>",
-      { $round: { value: { $field: "federal" } } },
+      { $round: { value: { $get: "federal" } } },
     ],
     [
       "round to places",
       "Round<Form.federal, 2>",
-      { $round: { value: { $field: "federal" }, places: 2 } },
+      { $round: { value: { $get: "federal" }, places: 2 } },
     ],
     [
       "transform",
       "Transform<Transforms.yesNo, Form.country>",
       {
-        $transform: { name: "boolean_to_yes_no", value: { $field: "country" } },
+        $transform: { name: "boolean_to_yes_no", value: { $get: "country" } },
       },
     ],
     [
@@ -293,7 +293,7 @@ describe("expression templates", () => {
       {
         $transform: {
           name: "trim",
-          value: { $field: "country" },
+          value: { $get: "country" },
           params: { max_length: 60 },
         },
       },
@@ -316,7 +316,7 @@ describe("expression field paths", () => {
       `e: Is<Review.status, "eq", Status.yes>;`,
     );
     expect(json("e", model("Review"))).toEqual({
-      $is: { left: { $field: "status" }, op: "eq", right: "Y" },
+      $is: { left: { $get: "status" }, operator: "eq", right: "Y" },
     });
   });
 
@@ -351,9 +351,9 @@ describe("expression field paths", () => {
     );
     expect(json("e")).toEqual({
       $each: {
-        items: { $field: "lines" },
-        map: {
-          $multiply: [{ $field: "amount" }, { $field: "$$ROOT.federal" }],
+        items: { $get: "lines" },
+        return: {
+          $multiply: [{ $get: "amount" }, { $get: "$$INPUT.federal" }],
         },
       },
     });
@@ -365,12 +365,12 @@ describe("expression field paths", () => {
     );
     expect(json("e")).toEqual({
       $filter: {
-        items: { $field: "lines" },
+        items: { $get: "lines" },
         where: {
           $is: {
-            left: { $field: "amount" },
-            op: "gt",
-            right: { $field: "$$ROOT.applicant.address.state" },
+            left: { $get: "amount" },
+            operator: "gt",
+            right: { $get: "$$INPUT.applicant.address.state" },
           },
         },
       },
@@ -383,11 +383,11 @@ describe("expression field paths", () => {
     );
     expect(json("e")).toEqual({
       $each: {
-        items: { $field: "lines" },
-        map: {
+        items: { $get: "lines" },
+        return: {
           $each: {
-            items: { $field: "$$ROOT.codes" },
-            map: { $field: "$$ROOT.country" },
+            items: { $get: "$$INPUT.codes" },
+            return: { $get: "$$INPUT.country" },
           },
         },
       },
@@ -401,7 +401,7 @@ describe("expression field paths", () => {
     const { expression } = resolve("e");
     expect(
       expressionJson(expression!, { name: (p) => p.name.toUpperCase() }),
-    ).toEqual({ $field: "APPLICANT.ADDRESS.STATE" });
+    ).toEqual({ $get: "APPLICANT.ADDRESS.STATE" });
   });
 });
 
@@ -508,16 +508,18 @@ describe("expression routes through aliases", () => {
   ])("keep full route (%s)", async (_name, declarations, expr) => {
     const { diagnostics, json } = await compile(`e: ${expr};`, declarations);
     expectDiagnosticEmpty(diagnostics);
-    expect(json("e")).toEqual({ $exists: { $field: "contact.name" } });
+    expect(json("e")).toEqual({ $exists: { $get: "contact.name" } });
   });
 
   it("keep full route inside answered", async () => {
     const { json } = await compile(`e: Answered<Form.contact::type.name>;`);
-    const field = { $field: "contact.name" };
+    const field = { $get: "contact.name" };
     expect(json("e")).toEqual({
       $and: [
         { $exists: field },
-        { $not: { $is: { left: field, op: "in", right: [null, "", []] } } },
+        {
+          $not: { $is: { left: field, operator: "in", right: [null, "", []] } },
+        },
       ],
     });
   });

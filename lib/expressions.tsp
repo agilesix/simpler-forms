@@ -35,17 +35,17 @@ alias Expression =
 // such as `""`, is an error.
 
 /**
- * `$each`: the items of the list `Items`, each replaced by `Map`, or the items themselves
- * without `Map`. An item `Map` gives no value for is `null`, so items keep their positions.
- * Fields in `Map` are read from the item's model. A field the item's model doesn't contain is
- * read from the form, as `$$ROOT.<path>`.
+ * `$each`: the items of the list `Items`, each replaced by `Return`, or the items themselves
+ * without `Return`. An item `Return` gives no value for is `null`, so items keep their
+ * positions. Fields in `Return` are read from the item's model. A field the item's model
+ * doesn't contain is read from the form, as `$$INPUT.<path>`.
  *
  * ```typespec
- * // { "$each": { "items": { "$field": "lines" }, "map": { "$field": "amount" } } }
+ * // { "$each": { "items": { "$get": "lines" }, "return": { "$get": "amount" } } }
  * Each<Form.lines, Line.amount>
  * ```
  */
-model Each<Items extends Expression, Map extends Expression = never> {}
+model Each<Items extends Expression, Return extends Expression = never> {}
 
 /**
  * `$filter`: the items of the list `Items` for which `Where` holds. `Where` is any expression,
@@ -60,14 +60,14 @@ model Count<Items extends Expression> {}
 // Logic ----------------------------------------------------------------------
 
 /**
- * `$is`: whether `Left Op Right` holds. The operators are `eq`, `lt`, `lte`, `gt`, `gte`, and
- * `in`, which holds when `Left` is one of the items of the list `Right`. False when either side
- * has no value. Write "isn't" as `Not<Is<Left, "eq", Right>>`, and "contains" as `in` with the
- * list on the right: `Is<"E", "in", Form.codes>`.
+ * `$is`: whether `Left Operator Right` holds. The operators are `eq`, `lt`, `lte`, `gt`, `gte`,
+ * and `in`, which holds when `Left` is one of the items of the list `Right`. False when either
+ * side has no value. Write "isn't" as `Not<Is<Left, "eq", Right>>`, and "contains" as `in` with
+ * the list on the right: `Is<"E", "in", Form.codes>`.
  */
 model Is<
   Left extends Expression,
-  Op extends valueof "eq" | "lt" | "lte" | "gt" | "gte" | "in",
+  Operator extends valueof "eq" | "lt" | "lte" | "gt" | "gte" | "in",
   Right extends Expression
 > {}
 

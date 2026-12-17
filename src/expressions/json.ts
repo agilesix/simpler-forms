@@ -11,15 +11,15 @@ export interface ExpressionJsonOptions {
    */
   prefix?: string;
   /**
-   * A path written after `$$ROOT.` for each field inside `Each` and `Filter` that reads the
+   * A path written after `$$INPUT.` for each field inside `Each` and `Filter` that reads the
    * inputs instead of the item, such as `applicant` when the inputs are the form's `applicant`.
    */
-  rootPrefix?: string;
+  inputPrefix?: string;
 }
 
 /**
- * The `$`-JSON an expression writes: `{ "$field": "applicant.name" }`, a literal, or one word
- * such as `{ "$is": { "left": …, "op": "eq", "right": … } }`.
+ * The `$`-JSON an expression writes: `{ "$get": "applicant.name" }`, a literal, or one word
+ * such as `{ "$is": { "left": …, "operator": "eq", "right": … } }`.
  */
 export function expressionJson(
   expression: Expression,
@@ -27,7 +27,7 @@ export function expressionJson(
 ): unknown {
   const name = options.name ?? ((p: ModelProperty) => p.name);
   const prefix = options.prefix ? `${options.prefix}.` : "";
-  const rootPrefix = options.rootPrefix ? `${options.rootPrefix}.` : "";
+  const inputPrefix = options.inputPrefix ? `${options.inputPrefix}.` : "";
   let depth = 0;
   const inItem = (e: Expression) => {
     depth++;
@@ -39,8 +39,8 @@ export function expressionJson(
     switch (e.kind) {
       case "field":
         return {
-          $field: e.root
-            ? `$$ROOT.${rootPrefix}${fieldPath(e, name)}`
+          $get: e.root
+            ? `$$INPUT.${inputPrefix}${fieldPath(e, name)}`
             : `${depth ? "" : prefix}${fieldPath(e, name)}`,
         };
       case "literal":
@@ -51,7 +51,7 @@ export function expressionJson(
         return {
           $each: {
             items: json(e.items),
-            ...(e.map ? { map: inItem(e.map) } : {}),
+            ...(e.return ? { return: inItem(e.return) } : {}),
           },
         };
       case "filter":
@@ -59,7 +59,13 @@ export function expressionJson(
       case "count":
         return { $count: json(e.items) };
       case "is":
-        return { $is: { left: json(e.left), op: e.op, right: json(e.right) } };
+        return {
+          $is: {
+            left: json(e.left),
+            operator: e.operator,
+            right: json(e.right),
+          },
+        };
       case "exists":
         return { $exists: json(e.value) };
       case "and":
@@ -113,7 +119,7 @@ export function expressionJson(
 }
 
 /**
- * A field's path as `$field` writes it: `sites[0]` for `Item<…, 0>`, and `sites[:2]` for
+ * A field's path as `$get` writes it: `sites[0]` for `Item<…, 0>`, and `sites[:2]` for
  * `Slice<…, 0, 2>`, with a start of 0 left out.
  */
 function fieldPath(

@@ -40,11 +40,11 @@ import type {
  * argument's syntax node, because its type is only the last property, `Applicant.name`. Each field's path
  * starts at the first input that contains it, directly or below one of the input's object
  * properties. Inside `Each` and `Filter`, fields are read from the list's item model, or
- * from `inputs` as `$$ROOT` fields when the item model doesn't contain them. Routes passed
+ * from `inputs` as `$$INPUT` fields when the item model doesn't contain them. Routes passed
  * through an `alias` are read from the alias's syntax.
  *
  * With `options.root`, `inputs` are the item model of a list in `root`, and a field that isn't
- * in them is read from `root` as a `$$ROOT` field.
+ * in them is read from `root` as a `$$INPUT` field.
  *
  * Returns the expression, or the diagnostics that explain why it isn't one.
  */
@@ -230,8 +230,8 @@ export function resolveExpression(
         };
         if (word === "Each") {
           if (!given(1)) return { kind: "each", items };
-          const map = sub(1, inner);
-          return map && { kind: "each", items, map };
+          const value = sub(1, inner);
+          return value && { kind: "each", items, return: value };
         }
         const where = sub(1, inner);
         return where && { kind: "filter", items, where };
@@ -244,12 +244,12 @@ export function resolveExpression(
       }
       case "Is": {
         const [left, right] = [sub(0), sub(2)];
-        const op = literalOf(arg(1)) as ComparisonOperator;
-        if (op === "in" && right?.kind === "literal") {
+        const operator = literalOf(arg(1)) as ComparisonOperator;
+        if (operator === "in" && right?.kind === "literal") {
           report("expression-in-not-a-list", nodes[2], {});
           return undefined;
         }
-        return left && right && { kind: "is", left, op, right };
+        return left && right && { kind: "is", left, operator, right };
       }
       case "Exists": {
         const value = sub(0);
@@ -373,7 +373,9 @@ export function resolveExpression(
       case "filter":
         return itemModel(items.items, template, syntax);
       case "each":
-        return items.map ? undefined : itemModel(items.items, template, syntax);
+        return items.return
+          ? undefined
+          : itemModel(items.items, template, syntax);
       default:
         return undefined;
     }

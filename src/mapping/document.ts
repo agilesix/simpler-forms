@@ -36,9 +36,9 @@ export interface MappingDocumentOptions {
  * - A value target is its `@Mapping.from` expression.
  * - An object target filled from an object field is an object of its own properties, with
  *   paths that continue from the field: `applicant.name`.
- * - A list of objects filled from a list is `$each`, with an object `map` whose paths are
+ * - A list of objects filled from a list is `$each`, with an object `return` whose paths are
  *   relative to the item. A field that isn't in the item is read from the form as
- *   `$$ROOT.<path>`.
+ *   `$$INPUT.<path>`.
  * - A target whose `@Mapping.from` has a condition is an `$if` with that condition and no
  *   `else`.
  * - An object target with no `@Mapping.from` is a wrapper: its properties read the same
@@ -81,12 +81,12 @@ export function mappingDocument(
     stack: Model[],
     root?: Model,
   ): MappingDocument => {
-    // Without `root`, a `$$ROOT` field inside `Each` reads `from`, which starts at `prefix`.
+    // Without `root`, a `$$INPUT` field inside `Each` reads `from`, which starts at `prefix`.
     const json = (expression: Expression, prefix: string) =>
       expressionJson(expression, {
         name,
         prefix,
-        ...(root ? {} : { rootPrefix: prefix }),
+        ...(root ? {} : { inputPrefix: prefix }),
       });
     const out: MappingDocument = {};
     for (const prop of modelProperties(into)) {
@@ -142,12 +142,12 @@ export function mappingDocument(
         const shape = selectedShape(source);
         if (shape.array !== to.array) return undefined;
         if (!shape.object) return json(source, prefix);
-        const path = json(source, prefix) as { $field: string };
+        const path = json(source, prefix) as { $get: string };
         return to.array
           ? {
               $each: {
                 items: path,
-                map: structure(
+                return: structure(
                   object,
                   shape.object,
                   "",
@@ -159,7 +159,7 @@ export function mappingDocument(
           : structure(
               object,
               shape.object,
-              path.$field,
+              path.$get,
               [...stack, object],
               root,
             );

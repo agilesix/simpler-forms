@@ -118,7 +118,7 @@ export {
 export {
   /** An expression read from a template, with each field's path relative to an input model. */
   resolveExpression,
-  /** The `$`-JSON an expression writes, such as `{ "$field": "applicant.name" }`. */
+  /** The `$`-JSON an expression writes, such as `{ "$get": "applicant.name" }`. */
   expressionJson,
   /** Every field an expression reads. */
   expressionFields,
