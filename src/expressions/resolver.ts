@@ -11,9 +11,8 @@ import {
   type Type,
   type Value,
 } from "@typespec/compiler";
-import { behind } from "../layout.js";
 import { createDiagnostic } from "../lib.js";
-import { comparisonType } from "./comparison-types.js";
+import { comparisonType, RESULTS, valueType } from "./comparison-types.js";
 import { conditionProblem } from "./condition-types.js";
 import {
   declaredTransformSets,
@@ -298,7 +297,7 @@ export function resolveExpression(
       case "Is": {
         const [left, right] = [sub(0), sub(2)];
         const operator = literalOf(arg(1)) as ComparisonOperator;
-        if (operator === "in" && right?.kind === "literal") {
+        if (operator === "in" && right && !listLike(right)) {
           report("expression-in-not-a-list", nodes[2], {});
           return undefined;
         }
@@ -477,9 +476,9 @@ export function resolveExpression(
   ): Model | undefined | null => {
     switch (items.kind) {
       case "field": {
-        if (items.select && "index" in items.select) break;
-        if (!listed(items.property)) break;
-        return behind(withoutNull(items.property.type));
+        const type = valueType(items, false);
+        if (!type || !isList(type)) break;
+        return objectOf((withoutNull(type) as Model).indexer!.value);
       }
       case "filter":
         return itemModel(items.items, template, syntax);
@@ -487,7 +486,12 @@ export function resolveExpression(
         return items.return
           ? undefined
           : itemModel(items.items, template, syntax);
+      case "literal":
+        if (Array.isArray(items.value)) return undefined;
+        break;
       default:
+        // A word that gives a number or a boolean isn't a list.
+        if (RESULTS[items.kind]) break;
         return undefined;
     }
     report("expression-not-a-list", syntax, {
@@ -612,6 +616,25 @@ const isList = (type: Type) => {
 };
 
 const listed = (prop: ModelProperty) => isList(prop.type);
+
+/**
+ * Whether an expression can be a list: a tuple, a list field, `Each`, `Filter`, or a word
+ * whose type isn't known until it runs, such as `If`.
+ */
+function listLike(e: Expression): boolean {
+  switch (e.kind) {
+    case "literal":
+      return Array.isArray(e.value);
+    case "list":
+      return true;
+    case "field": {
+      const type = valueType(e, false);
+      return !!type && isList(type);
+    }
+    default:
+      return !RESULTS[e.kind];
+  }
+}
 
 /**
  * Whether `Lookup`'s `In` can be an object: a literal object, a field whose type is a model
@@ -832,7 +855,8 @@ const describe = (prop: ModelProperty) =>
 
 /** An expression's name in a diagnostic: a field's path, `Item<codes, 0>`, or its word. */
 function describeExpression(e: Expression): string {
-  if (e.kind !== "field") return e.kind;
+  if (e.kind === "literal") return JSON.stringify(e.value);
+  if (e.kind !== "field") return RESULTS[e.kind]?.word ?? e.kind;
   const path = e.path.map((p) => p.name).join(".");
   if (!e.select) return path;
   if ("index" in e.select) return `Item<${path}, ${e.select.index}>`;

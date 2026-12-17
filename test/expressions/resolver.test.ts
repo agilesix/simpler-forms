@@ -478,6 +478,24 @@ describe("malformed expressions", () => {
       "expression-not-a-list",
     ],
     ["sum of single value", "e: Sum<Form.federal>;", "expression-not-a-list"],
+    ["sum of literal", `e: Sum<"5">;`, "expression-not-a-list"],
+    ["count of literal", `e: Count<"abc">;`, "expression-not-a-list"],
+    ["sum of count", "e: Sum<Count<Form.lines>>;", "expression-not-a-list"],
+    [
+      "in single-value field",
+      `e: Is<"abc", "in", Form.country>;`,
+      "expression-in-not-a-list",
+    ],
+    [
+      "if on each",
+      `e: If<Each<Form.codes>, "y", "n">;`,
+      "expression-condition-not-boolean",
+    ],
+    [
+      "if on filter",
+      `e: If<Filter<Form.lines, Is<Line.amount, "gt", 0>>, "y", "n">;`,
+      "expression-condition-not-boolean",
+    ],
     [
       "multiply of single value",
       "e: Multiply<Form.federal>;",
@@ -574,6 +592,12 @@ describe("expression-not-a-list message", () => {
       "item of list",
       "e: Each<Item<Form.codes, 0>>;",
       "Each reads a list, but Item<codes, 0> isn't one.",
+    ],
+    ["literal", `e: Sum<"5">;`, `Sum reads a list, but "5" isn't one.`],
+    [
+      "word",
+      "e: Sum<Count<Form.lines>>;",
+      "Sum reads a list, but Count isn't one.",
     ],
   ])(
     "names expression that isn't a list (%s)",

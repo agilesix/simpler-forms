@@ -16,8 +16,8 @@ export interface ConditionProblem {
 /**
  * The problem with `expression` as a condition, or undefined when it's true or false, or its
  * type doesn't say. A boolean, a `boolean | null` field, or a word that gives a boolean, such
- * as `Is`, is a condition. A string, a number, `null`, a list, an object, `Count`, and `Sum`
- * aren't. `describe` names a field in a diagnostic.
+ * as `Is`, is a condition. A string, a number, `null`, a list, an object, `Each`, `Filter`,
+ * `Count`, and `Sum` aren't. `describe` names a field in a diagnostic.
  */
 export function conditionProblem(
   program: Program,
@@ -31,6 +31,15 @@ export function conditionProblem(
         : { format: { value: JSON.stringify(expression.value) } };
     case "list":
       return { format: { value: "a list" } };
+    case "each":
+    case "filter":
+      return {
+        messageId: "result",
+        format: {
+          word: expression.kind === "each" ? "Each" : "Filter",
+          value: "a list",
+        },
+      };
     case "field": {
       const type = valueType(expression, false);
       const found = type && nonBoolean(program, type, expression.property);
