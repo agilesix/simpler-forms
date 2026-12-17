@@ -308,7 +308,31 @@ export const $lib = createTypeSpecLibrary({
     "expression-field-unresolved": {
       severity: "error",
       messages: {
-        default: paramMessage`${"field"} isn't a field of ${"input"}, or of a model inside it. Start the route from ${"input"}.`,
+        default: paramMessage`${"field"} isn't a field of ${"input"}, or of a model inside it. Start the path from ${"input"}.`,
+      },
+    },
+    "expression-type-route": {
+      severity: "error",
+      messages: {
+        default: paramMessage`${"route"} uses ::type, which expressions don't read. Name each property with Path, e.g. Path<[Form.applicant, Applicant.name]>.`,
+      },
+    },
+    "expression-path-invalid": {
+      severity: "error",
+      messages: {
+        default: `Path takes a tuple of one or more properties, e.g. Path<[Form.applicant, Applicant.name]>.`,
+      },
+    },
+    "expression-path-step-unrelated": {
+      severity: "error",
+      messages: {
+        default: paramMessage`${"step"} isn't a property of ${"type"}, the type of ${"previous"}. Each step of a Path is a property of the step before it.`,
+      },
+    },
+    "expression-path-through-list": {
+      severity: "error",
+      messages: {
+        default: paramMessage`Path can't continue past ${"previous"}, which is a list. Read its items with Each, Filter, or Item.`,
       },
     },
     "expression-not-a-list": {

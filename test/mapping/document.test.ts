@@ -67,7 +67,7 @@ describe("mappingDocument", () => {
       model Root {
         @Mapping.from(Transform<Transforms.Transformation.truncate, F.title, #{ max_length: 60 }>)
         title?: string;
-        @Mapping.from(F.applicant::type.address::type.state) state?: string;
+        @Mapping.from(Path<[F.applicant, Forms.Applicant.address, Forms.Address.state]>) state?: string;
         @Mapping.from("1.0") version: string;
       }
     `);
@@ -127,7 +127,7 @@ describe("mappingDocument", () => {
     const { result } = await document(`
       model WireContact {
         @Mapping.from(Forms.Contact.name) name?: string;
-        @Mapping.from(F.applicant::type.name) organization?: string;
+        @Mapping.from(Path<[F.applicant, Forms.Applicant.name]>) organization?: string;
       }
       @Mapping.for(xml, Forms.Example)
       model Root { @Mapping.from(F.contacts) contacts?: WireContact[]; }
@@ -307,7 +307,7 @@ describe("mappingDocument", () => {
       model WireAddress { @Mapping.from(Forms.Address.state) state?: string; }
       @Mapping.for(xml, Forms.Example)
       model Root {
-        @Mapping.from(If<Is<F.sameAddress, "eq", true>, F.applicant::type.address, F.mailing>)
+        @Mapping.from(If<Is<F.sameAddress, "eq", true>, Path<[F.applicant, Forms.Applicant.address]>, F.mailing>)
         mailing?: WireAddress;
       }
     `);
@@ -372,7 +372,7 @@ describe("mappingDocument", () => {
     const { result } = await document(`
       @Mapping.for(xml, Forms.Example)
       model Root { name?: string; }
-      @@Mapping.from(Root.name, F.applicant::type.name);
+      @@Mapping.from(Root.name, Path<[F.applicant, Forms.Applicant.name]>);
     `);
     expect(result.diagnostics).toEqual([]);
     expect(result.document).toEqual({ name: { $get: "applicant.name" } });
@@ -508,7 +508,7 @@ describe("mappingDocument for target several forms fill", () => {
       @Mapping.for(xml, Forms.A)
       @Mapping.for(xml, Forms.B)
       model Common {
-        @Mapping.from(Forms.A.person::type.name)
+        @Mapping.from(Path<[Forms.A.person, Forms.Person.name]>)
         @Mapping.from(Forms.B.heading)
         who?: string;
       }
@@ -539,10 +539,27 @@ describe("mappingDocument root reading form", () => {
     });
   });
 
-  it("reads route from form's own field", async () => {
+  it.each([
+    [
+      "step outside previous model",
+      "Path<[F.applicant, Forms.Contact.name]>",
+      "expression-path-step-unrelated",
+    ],
+    ["type route", "F.applicant::type.name", "expression-type-route"],
+  ])(
+    "reports path that doesn't name nested field (%s)",
+    async (_, from, code) => {
+      const [, diagnostics] = await compile(
+        `model Root { @Mapping.from(${from}) name?: string; }`,
+      );
+      expectDiagnostics(diagnostics, { code: `simpler-forms/${code}` });
+    },
+  );
+
+  it("reads path from form's own field", async () => {
     const { result } = await document(`
       @Mapping.for(xml, Forms.Example)
-      model Root { @Mapping.from(F.applicant::type.name) name?: string; }
+      model Root { @Mapping.from(Path<[F.applicant, Forms.Applicant.name]>) name?: string; }
     `);
     expect(result.document).toEqual({ name: { $get: "applicant.name" } });
   });

@@ -33,12 +33,12 @@ extern dec transforms(target: Namespace, transforms: Enum);
 /**
  * This model is the root of `form`'s mapping in `mapping`. Its properties' `@Mapping.from`
  * expressions read `form`'s answers, and a model-typed property's own properties read the
- * field it's filled from. A root's `@Mapping.from` names a field of `form` or a route from one,
- * such as `Form.applicant::type.name`. A model the root uses maps the same way under every
- * root that uses it.
+ * field it's filled from. A root's `@Mapping.from` names a field of `form` or a path from one,
+ * such as `Path<[Form.applicant, Applicant.name]>`. A model the root uses maps the same way
+ * under every root that uses it.
  *
- * Repeatable, once per form, for a target that several forms fill. Each property's route
- * says which form it reads. A form has one root per mapping.
+ * Repeatable, once per form, for a target that several forms fill. Each property's field says
+ * which form it reads. A form has one root per mapping.
  *
  * ```typespec
  * @Mapping.for(Mappings.Target.xml, Forms.ResearchCover)
@@ -48,12 +48,11 @@ extern dec transforms(target: Namespace, transforms: Enum);
 extern dec for(target: Model, mapping: EnumMember, form: Model);
 
 /**
- * Fill this target property from `expression`: a field, a route such as
- * `Form.applicant::type.name`, or an expression template. With `condition`, write the property
- * only while the condition holds: for an answer the form keeps while it no longer applies,
- * such as an explanation for an option the applicant has since changed. Combine conditions
- * with `And<[…]>`.
- *
+ * Fill this target property from `expression`: a field, a path such as
+ * `Path<[Form.applicant, Applicant.name]>`, or an expression template. With `condition`, write
+ * the property only while the condition holds: for an answer the form keeps while it no longer
+ * applies, such as an explanation for an option the applicant has since changed. Combine
+ * conditions with `And<[…]>`. *
  * A field is read relative to the field the property's parent is filled from, or the form at
  * the root. Repeatable, once per form, for a target several forms fill: the first
  * `@Mapping.from` whose expression and condition have all their fields in the form is used,

@@ -175,13 +175,13 @@ describe("resolveMappingFrom", () => {
     );
   });
 
-  it("reads routes into nested fields", async () => {
+  it("reads paths into nested fields", async () => {
     const [{ program }, diagnostics] = await Tester.compileAndDiagnose(
       spec(
         `
         @Mapping.for(Mappings.Target.xml, Forms.ContactsForm)
         model Root {
-          @Mapping.from(Forms.ContactsForm.lead::type.name::type.firstName) leadFirst: string;
+          @Mapping.from(Path<[Forms.ContactsForm.lead, Forms.Lead.name, Forms.PersonName.firstName]>) leadFirst: string;
         }
       `,
         `${FORM} model Lead { name: PersonName; }`.replace(

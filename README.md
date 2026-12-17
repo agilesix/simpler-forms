@@ -217,7 +217,7 @@ representation uses.
 Declare the mapping on the target. `@Mapping.for` on the target's root names the mapping and
 the form, and each property's `@Mapping.from` names what it's filled from: a field, read
 relative to the field its parent is filled from, or an expression. A root reads the form
-itself, so its `@Mapping.from` names a field of the form or a route from one. A target type
+itself, so its `@Mapping.from` names a field of the form or a path from one. A target type
 shared by many forms or mappings is annotated once, against the questions that fill it, and
 maps the same way wherever it's used:
 
@@ -236,11 +236,12 @@ model Name {
 model Root {
   @Mapping.from(Forms.PointOfContact.name) contactName: Name;
   @Mapping.from(Forms.PointOfContact.notes) notes?: string;
-  @Mapping.from(Forms.PointOfContact.address::type.state) state?: string;
+  @Mapping.from(Path<[Forms.PointOfContact.address, Questions.Address.state]>) state?: string;
 }
 ```
 
-A route such as `Forms.PointOfContact.address::type.state` reads a field inside a nested one.
+`Path<[…]>` reads a field inside a nested one. Each step is a property of the model of the step
+before it, and no step but the last is a list.
 A target that several forms fill repeats `@Mapping.for` once per form, and each property
 repeats `@Mapping.from` once per form: the one whose fields are in the form is used.
 

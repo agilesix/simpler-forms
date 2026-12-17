@@ -20,11 +20,10 @@ import {
 } from "../model.js";
 import {
   argumentSyntax,
-  declaredType,
   expand,
-  routeOf,
   type Syntax,
   tupleSyntax,
+  typeRouteOf,
 } from "./syntax.js";
 import type {
   ComparisonOperator,
@@ -36,12 +35,11 @@ import type {
 
 /**
  * Read `argument`, one of a decorator application's `args`, as an expression whose fields are
- * relative to `inputs`. Routes such as `Form.applicant::type.name` are read from the
- * argument's syntax node, because its type is only the last property, `Applicant.name`. Each field's path
- * starts at the first input that contains it, directly or below one of the input's object
- * properties. Inside `Each` and `Filter`, fields are read from the list's item model, or
- * from `inputs` as `$$INPUT` fields when the item model doesn't contain them. Routes passed
- * through an `alias` are read from the alias's syntax.
+ * relative to `inputs`. Each field's path starts at the first input that contains it, directly
+ * or below one of the input's object properties, and `Path<[Form.applicant, Applicant.name]>`
+ * names each step from there. Inside `Each` and `Filter`, fields are read from the list's
+ * item model, or from `inputs` as `$$INPUT` fields when the item model doesn't contain them.
+ * A `::type` route, such as `Form.applicant::type.name`, is an error.
  *
  * With `options.root`, `inputs` are the item model of a list in `root`, and a field that isn't
  * in them is read from `root` as a `$$INPUT` field.
@@ -120,19 +118,18 @@ export function resolveExpression(
     syntax: Syntax | undefined,
     scope: Scope,
     select?: MappingSelection,
+    route?: PathRoute,
   ): FieldExpression | undefined => {
-    const route = syntax && routeOf(program, syntax);
-    const routed = route && route.steps.at(-1) === property.name;
-    const steps = routed ? route.steps : [property.name];
-    // The type of a route is only its last property, so check its first step separately:
-    // `A.person::type.name` doesn't read `B.person.name`.
-    const head =
-      routed && steps.length > 1
-        ? declaredType(program, route.head)
-        : undefined;
+    const typeRoute = !route && syntax && typeRouteOf(program, syntax);
+    if (typeRoute) {
+      report("expression-type-route", syntax, { route: typeRoute });
+      return undefined;
+    }
+    const steps = route ? route.steps.map((p) => p.name) : [property.name];
+    // Check the path's first step as well as its last: `Path<[A.person, Person.name]>`
+    // doesn't read `B.person.name`.
     const startsAtHead = (path: ModelProperty[]) =>
-      head?.kind !== "ModelProperty" ||
-      sameProperty(path[path.length - steps.length], head);
+      !route || sameProperty(path[path.length - steps.length], route.steps[0]);
     const found = (models: Model[], direct: boolean, root?: true) => {
       for (const input of models) {
         const path = locate(input, steps, property, startsAtHead, !direct);
@@ -154,10 +151,76 @@ export function resolveExpression(
       (scope.item ? found(outer, direct, true) : undefined);
     if (!result)
       report("expression-field-unresolved", syntax, {
-        field: route?.text ?? describe(property),
+        field: route ? describePath(route.steps) : describe(property),
         input: scope.name,
       });
     return result;
+  };
+
+  /**
+   * A `Path<[…]>` as a field: each step after the first must be a property of the previous
+   * step's model, unwrapping `| null`, and no step but the last can be a list.
+   */
+  const path = (
+    model: Model,
+    syntax: Syntax | undefined,
+    scope: Scope,
+    select?: MappingSelection,
+  ): FieldExpression | undefined => {
+    const tuple = unwrap(model.templateMapper?.args[0]);
+    const values =
+      tuple?.entityKind === "Type" && tuple.kind === "Tuple"
+        ? tuple.values
+        : [];
+    const nodes = tupleSyntax(
+      program,
+      argumentSyntax(program, model, syntax)[0],
+      values.length,
+    );
+    if (!values.length || values.some((v) => v.kind !== "ModelProperty")) {
+      report("expression-path-invalid", syntax, {});
+      return undefined;
+    }
+    const steps = values as ModelProperty[];
+    for (let i = 1; i < steps.length; i++) {
+      const [previous, step] = [steps[i - 1], steps[i]];
+      const at = nodes[i] ?? syntax;
+      if (isList(previous.type)) {
+        report("expression-path-through-list", at, {
+          previous: describe(previous),
+        });
+        return undefined;
+      }
+      const inner = objectOf(previous.type);
+      if (
+        !inner ||
+        !modelProperties(inner).some((p) => sameProperty(p, step))
+      ) {
+        report("expression-path-step-unrelated", at, {
+          step: describe(step),
+          previous: describe(previous),
+          type: inner?.name || getTypeName(previous.type),
+        });
+        return undefined;
+      }
+    }
+    return field(steps[steps.length - 1], syntax, scope, select, { steps });
+  };
+
+  /** A `ModelProperty` or `Path<[…]>` read as a field, or undefined for any other type. */
+  const source = (
+    type: Type | Value | undefined,
+    syntax: Syntax | undefined,
+    scope: Scope,
+    select?: MappingSelection,
+  ): FieldExpression | undefined => {
+    if (type?.entityKind !== "Type") return undefined;
+    if (type.kind === "ModelProperty")
+      return field(type, syntax, scope, select);
+    if (type.kind === "Model" && isPath(type))
+      return path(type, syntax, scope, select);
+    report("expression-invalid", syntax, { type: getTypeName(type) });
+    return undefined;
   };
 
   const template = (
@@ -188,14 +251,10 @@ export function resolveExpression(
     };
 
     switch (word) {
+      case "Path":
+        return path(model, syntax, scope);
       case "Item":
       case "Slice": {
-        const property = arg(0);
-        if (
-          property?.entityKind !== "Type" ||
-          property.kind !== "ModelProperty"
-        )
-          return undefined;
         const [first, second] = [arg(1), arg(2)].map(numberOf);
         const negative = [first, second].find((n) => n !== undefined && n < 0);
         if (word === "Slice" && negative !== undefined) {
@@ -210,7 +269,7 @@ export function resolveExpression(
             : second === undefined
               ? { start: first ?? 0 }
               : { start: first ?? 0, stop: second };
-        const found = field(property, nodes[0], scope, select);
+        const found = source(arg(0), nodes[0], scope, select);
         if (found && !listed(found.property)) {
           report("expression-not-a-list", nodes[0], {
             template: word,
@@ -371,7 +430,7 @@ export function resolveExpression(
       case "field": {
         if (items.select && "index" in items.select) break;
         if (!listed(items.property)) break;
-        return behind(items.property.type);
+        return behind(withoutNull(items.property.type));
       }
       case "filter":
         return itemModel(items.items, template, syntax);
@@ -408,7 +467,7 @@ export interface ResolveExpressionOptions {
   /** The model that contains the list of `inputs` items, such as the form. */
   root?: Model;
   /**
-   * Read a field only as a property of `inputs` (or of `root`), or a route from one, and never
+   * Read a field only as a property of `inputs` (or of `root`), or a path from one, and never
    * from a model inside them. Inside `Each` and `Filter`, a field can be any field in the item's
    * model.
    */
@@ -426,6 +485,7 @@ interface Scope {
 }
 
 const WORDS = new Set([
+  "Path",
   "Item",
   "Slice",
   "Each",
@@ -499,12 +559,46 @@ function walk(model: Model, steps: string[]): ModelProperty[] | undefined {
   return path;
 }
 
-/** A property's model type, or undefined for a list or a non-model type. */
-const objectOf = (type: Type): Model | undefined =>
-  type.kind === "Model" && !type.indexer ? type : undefined;
+/**
+ * A property's model type, or undefined for a list or a non-model type. A union of one model
+ * and `null`, such as `Applicant | null`, is that model.
+ */
+const objectOf = (type: Type): Model | undefined => {
+  const inner = withoutNull(type);
+  return inner.kind === "Model" && !inner.indexer ? inner : undefined;
+};
 
-const listed = (prop: ModelProperty) =>
-  prop.type.kind === "Model" && !!prop.type.indexer;
+/** A type without `| null`: `Applicant` for `Applicant | null`. */
+function withoutNull(type: Type): Type {
+  if (type.kind !== "Union") return type;
+  const variants = [...type.variants.values()]
+    .map((v) => v.type)
+    .filter((t) => !(t.kind === "Intrinsic" && t.name === "null"));
+  return variants.length === 1 ? variants[0] : type;
+}
+
+const isList = (type: Type) => {
+  const inner = withoutNull(type);
+  return inner.kind === "Model" && !!inner.indexer;
+};
+
+const listed = (prop: ModelProperty) => isList(prop.type);
+
+/** Whether a model is an instance of `Path<…>`. */
+const isPath = (model: Model) =>
+  model.name === "Path" &&
+  !!model.templateMapper &&
+  !!model.namespace &&
+  getNamespaceFullName(model.namespace) === "SimplerForms";
+
+/** The properties of a `Path<[…]>`, in order. */
+interface PathRoute {
+  steps: ModelProperty[];
+}
+
+/** A path's steps as written: `Path<[Form.applicant, Applicant.name]>`. */
+const describePath = (steps: ModelProperty[]) =>
+  `Path<[${steps.map(describe).join(", ")}]>`;
 
 /** The same property, or one copied from the other by a spread, `is`, or `OmitProperties`. */
 function sameProperty(found: ModelProperty, wanted: ModelProperty): boolean {

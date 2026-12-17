@@ -22,7 +22,7 @@ const FORM = `
 
   enum Status { yes: "Y", no: "N" }
   model Address { state?: string; }
-  model Applicant { name?: string; address?: Address; }
+  model Applicant { name?: string; address?: Address; phones?: string[]; }
   model Line { amount?: numeric; quantity?: numeric; }
   model Review { status?: Status; date?: string; }
   model Details { title?: string; }
@@ -32,6 +32,7 @@ const FORM = `
     lines?: Line[];
     applicant?: Applicant;
     contact?: Applicant;
+    sponsor?: Applicant | null;
     review?: Review;
     details?: Details;
     federal?: numeric;
@@ -80,10 +81,21 @@ describe("expression templates", () => {
     ["field", "Form.country", { $get: "country" }],
     [
       "route",
-      "Form.applicant::type.address::type.state",
+      "Path<[Form.applicant, Applicant.address, Address.state]>",
       { $get: "applicant.address.state" },
     ],
     ["field below input", "Applicant.name", { $get: "applicant.name" }],
+    [
+      "path through null union",
+      "Path<[Form.sponsor, Applicant.name]>",
+      { $get: "sponsor.name" },
+    ],
+    ["path of one step", "Path<[Form.country]>", { $get: "country" }],
+    [
+      "item of path",
+      "Item<Path<[Form.applicant, Applicant.phones]>, 0>",
+      { $get: "applicant.phones[0]" },
+    ],
     ["item", "Item<Form.codes, 0>", { $get: "codes[0]" }],
     ["item from end", "Item<Form.codes, -1>", { $get: "codes[-1]" }],
     [
@@ -181,7 +193,7 @@ describe("expression templates", () => {
     ],
     [
       "and",
-      `And<[Exists<Form.country>, Is<Form.applicant::type.name, "eq", "Ada">]>`,
+      `And<[Exists<Form.country>, Is<Path<[Form.applicant, Applicant.name]>, "eq", "Ada">]>`,
       {
         $and: [
           { $exists: { $get: "country" } },
@@ -239,7 +251,7 @@ describe("expression templates", () => {
     ],
     [
       "match",
-      `Match<Form.country, #{ USA: "United States", \`true\`: "Yes" }, Form.applicant::type.name>`,
+      `Match<Form.country, #{ USA: "United States", \`true\`: "Yes" }, Path<[Form.applicant, Applicant.name]>>`,
       {
         $match: {
           value: { $get: "country" },
@@ -375,7 +387,7 @@ describe("expression field paths", () => {
 
   it("read form fields inside filter as root fields", async () => {
     const { json } = await compile(
-      `e: Filter<Form.lines, Is<Line.amount, "gt", Form.applicant::type.address::type.state>>;`,
+      `e: Filter<Form.lines, Is<Line.amount, "gt", Path<[Form.applicant, Applicant.address, Address.state]>>>;`,
     );
     expect(json("e")).toEqual({
       $filter: {
@@ -410,7 +422,7 @@ describe("expression field paths", () => {
 
   it("use name option for each step", async () => {
     const { resolve } = await compile(
-      `e: Form.applicant::type.address::type.state;`,
+      `e: Path<[Form.applicant, Applicant.address, Address.state]>;`,
     );
     const { expression } = resolve("e");
     expect(
@@ -449,6 +461,28 @@ describe("malformed expressions", () => {
       "count of item",
       "e: Count<Item<Form.codes, 0>>;",
       "expression-not-a-list",
+    ],
+    ["type route", "e: Form.applicant::type.name;", "expression-type-route"],
+    [
+      "type route in template",
+      "e: Exists<Form.applicant::type.name>;",
+      "expression-type-route",
+    ],
+    ["empty path", "e: Path<[]>;", "expression-path-invalid"],
+    [
+      "path step outside previous model",
+      "e: Path<[Form.applicant, Line.amount]>;",
+      "expression-path-step-unrelated",
+    ],
+    [
+      "path step after scalar",
+      "e: Path<[Form.country, Applicant.name]>;",
+      "expression-path-step-unrelated",
+    ],
+    [
+      "path through list",
+      "e: Path<[Form.lines, Line.amount]>;",
+      "expression-path-through-list",
     ],
     [
       "slice with negative start",
@@ -502,41 +536,70 @@ describe("expression-not-a-list message", () => {
   );
 });
 
-describe("expression routes through aliases", () => {
+describe("expression-path-step-unrelated message", () => {
+  it("names step and previous step's type", async () => {
+    const { resolve } = await compile(
+      "e: Path<[Form.applicant, Address.state]>;",
+    );
+    expectDiagnostics(resolve("e").diagnostics, {
+      code: "simpler-forms/expression-path-step-unrelated",
+      message:
+        "Address.state isn't a property of Applicant, the type of Form.applicant. Each step of a Path is a property of the step before it.",
+    });
+  });
+});
+
+describe("expression type routes", () => {
+  it("report route through alias", async () => {
+    const { resolve } = await compile(
+      "e: Exists<contactName>;",
+      "alias contactName = Form.contact::type.name;",
+    );
+    expectDiagnostics(resolve("e").diagnostics, {
+      code: "simpler-forms/expression-type-route",
+      message:
+        "Form.contact::type.name uses ::type, which expressions don't read. Name each property with Path, e.g. Path<[Form.applicant, Applicant.name]>.",
+    });
+  });
+});
+
+describe("expression paths through aliases", () => {
   it.each([
     [
-      "alias of route",
-      "alias contactName = Form.contact::type.name;",
+      "alias of path",
+      "alias contactName = Path<[Form.contact, Applicant.name]>;",
       "Exists<contactName>",
     ],
     [
-      "alias of route start",
+      "alias of path start",
       "alias contact = Form.contact;",
-      "Exists<contact::type.name>",
+      "Exists<Path<[contact, Applicant.name]>>",
     ],
     [
       "alias of alias",
-      "alias contact = Form.contact; alias contactName = contact::type.name;",
+      "alias contact = Form.contact; alias contactName = Path<[contact, Applicant.name]>;",
       "Exists<contactName>",
     ],
     [
       "alias template",
       "alias Has<Value extends Expression> = Exists<Value>;",
-      "Has<Form.contact::type.name>",
+      "Has<Path<[Form.contact, Applicant.name]>>",
     ],
     [
       "alias template with alias argument",
-      "alias contact = Form.contact; alias Has<Value extends Expression> = Exists<Value>;",
-      "Has<contact::type.name>",
+      "alias contactName = Path<[Form.contact, Applicant.name]>; alias Has<Value extends Expression> = Exists<Value>;",
+      "Has<contactName>",
     ],
-  ])("keep full route (%s)", async (_name, declarations, expr) => {
+  ])("keep full path (%s)", async (_name, declarations, expr) => {
     const { diagnostics, json } = await compile(`e: ${expr};`, declarations);
     expectDiagnosticEmpty(diagnostics);
     expect(json("e")).toEqual({ $exists: { $get: "contact.name" } });
   });
 
-  it("keep full route inside answered", async () => {
-    const { json } = await compile(`e: Answered<Form.contact::type.name>;`);
+  it("keep full path inside answered", async () => {
+    const { json } = await compile(
+      `e: Answered<Path<[Form.contact, Applicant.name]>>;`,
+    );
     const field = { $get: "contact.name" };
     expect(json("e")).toEqual({
       $and: [

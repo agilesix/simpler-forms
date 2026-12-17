@@ -4,9 +4,9 @@ using TypeSpec.Reflection;
  * Templates that write a value from a form's answers, as `$`-JSON. Each template writes one
  * word: `Is<Form.country, "eq", "USA">` writes `{ "$is": { … } }`.
  *
- * Outside a template, an expression is a field (`Form.country`), a route into nested fields
- * (`Form.applicant::type.name`), or a literal (`"USA"`, `5`, `true`, `null`, an enum member,
- * or a tuple of literals).
+ * Outside a template, an expression is a field (`Form.country`), a path into nested fields
+ * (`Path<[Form.applicant, Applicant.name]>`), or a literal (`"USA"`, `5`, `true`, `null`, an
+ * enum member, or a tuple of literals).
  *
  * An absent field has no value, and so does a word that reads one, except for the logic,
  * list, and math words, which say what they do with one. `null`, `""`, and `[]` are values.
@@ -28,6 +28,20 @@ alias Expression =
   | null
   | unknown[];
 
+// Fields ---------------------------------------------------------------------
+
+/**
+ * `$get` with a dotted path: the field the last of `Steps` names, read through the fields
+ * before it. Each step is a property of the previous step's model, optional or `| null`
+ * included, and no step but the last is a list.
+ *
+ * ```typespec
+ * // { "$get": "applicant.address.state" }
+ * Path<[Form.applicant, Applicant.address, Address.state]>
+ * ```
+ */
+model Path<Steps extends ModelProperty[]> {}
+
 // Lists ----------------------------------------------------------------------
 //
 // A list word reads an absent or `null` list as no list. Any other value that isn't a list,
@@ -44,7 +58,10 @@ alias Expression =
  * applicantTypeCode1: string;
  * ```
  */
-model Item<Source extends ModelProperty, Index extends valueof int32> {}
+model Item<
+  Source extends ModelProperty | Path<ModelProperty[]>,
+  Index extends valueof int32
+> {}
 
 /**
  * `$filter` on `$$INDEX`: the items of the list field `Source` from `Start`, included, to
@@ -59,7 +76,7 @@ model Item<Source extends ModelProperty, Index extends valueof int32> {}
  * ```
  */
 model Slice<
-  Source extends ModelProperty,
+  Source extends ModelProperty | Path<ModelProperty[]>,
   Start extends valueof int32,
   Stop extends valueof int32 | null = null
 > {}

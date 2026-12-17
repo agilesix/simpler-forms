@@ -1,4 +1,4 @@
-import type { Model, Program, Type } from "@typespec/compiler";
+import type { Model, Program } from "@typespec/compiler";
 import {
   type AliasStatementNode,
   type Node,
@@ -7,8 +7,7 @@ import {
 
 /**
  * An expression's syntax: a node, and the arguments bound to the template parameters of the
- * alias it's read from. Routes such as `Form.applicant::type.name` are read from the syntax,
- * because the type is only the last property, `Applicant.name`.
+ * alias it's read from. Diagnostics point at it.
  */
 export interface Syntax {
   node: Node;
@@ -17,16 +16,6 @@ export interface Syntax {
 
 /** The syntax of each template argument of an alias, by parameter name. */
 type Bindings = ReadonlyMap<string, Syntax>;
-
-/**
- * The property steps of a route such as `Form.applicant::type.name`, its text, and the node
- * of its first step, `Form.applicant`.
- */
-export interface Route {
-  steps: string[];
-  text: string;
-  head: Node;
-}
 
 /**
  * The syntax `syntax` stands for: the syntax of the argument a template parameter is bound to,
@@ -107,29 +96,19 @@ export function tupleSyntax(
 }
 
 /**
- * The property steps of a route: `applicant` and `name` in `Form.applicant::type.name`.
- * Aliases and template parameters in the route are replaced by what they stand for, so
- * `alias org = Form.applicant;` makes `org::type.name` the same route. `::type` navigates to
- * a property's type and isn't a step of its own. Undefined when the syntax isn't a route.
+ * The text of a `::type` route such as `Form.applicant::type.name`, which expressions report
+ * as an error, or undefined when the syntax isn't one. Aliases and template parameters in the
+ * route are replaced by what they stand for, so `alias org = Form.applicant;` makes
+ * `org::type.name` a route.
  */
-export function routeOf(program: Program, syntax: Syntax): Route | undefined {
+export function typeRouteOf(
+  program: Program,
+  syntax: Syntax,
+): string | undefined {
   const segs = segments(program, syntax, 0);
-  if (!segs) return undefined;
-  const first = segs.findIndex(
-    (s, i) =>
-      i > 0 &&
-      s.selector === "." &&
-      (segs[i + 1]?.selector === "::" || i === segs.length - 1),
-  );
-  if (first < 0) return undefined;
-  return {
-    head: segs[first].node,
-    steps: segs
-      .slice(first)
-      .filter((s) => s.selector === ".")
-      .map((s) => s.name),
-    text: segs.map((s) => s.selector + s.name).join(""),
-  };
+  return segs?.some((s) => s.selector === "::")
+    ? segs.map((s) => s.selector + s.name).join("")
+    : undefined;
 }
 
 interface Segment {
@@ -179,17 +158,6 @@ function segments(
 }
 
 /**
- * The type a reference names, read from its declaration: the `ModelProperty` for `Form.applicant`.
- * Undefined when the compiler doesn't expose its resolver.
- */
-export function declaredType(program: Program, node: Node): Type | undefined {
-  const resolver = (program as ProgramWithResolver).resolver;
-  const symbol = resolver?.getNodeLinks(node)?.resolvedSymbol;
-  const declaration = symbol?.node ?? symbol?.declarations?.[0];
-  return declaration && program.checker.getTypeForNode(declaration);
-}
-
-/**
  * The alias a reference names, read from the compiler's name resolution, or undefined when it
  * names something else or the compiler doesn't expose its resolver.
  */
@@ -206,7 +174,7 @@ function aliasOf(program: Program, node: Node): AliasStatementNode | undefined {
 interface ProgramWithResolver extends Program {
   resolver?: {
     getNodeLinks(node: Node): {
-      resolvedSymbol?: { node?: Node; declarations?: readonly Node[] };
+      resolvedSymbol?: { declarations?: readonly Node[] };
     };
   };
 }
