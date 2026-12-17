@@ -128,7 +128,13 @@ export function resolvePopulation(
           }),
         );
       }
-      return { ...field, input: form, path: at };
+      // A value that runs once per item writes a form field as `$$INPUT.<path>`.
+      return {
+        ...field,
+        input: form,
+        path: at,
+        ...(list ? { root: true } : {}),
+      };
     };
     const expression = mapFields(resolved.expression, reroot);
     if (problem) return;

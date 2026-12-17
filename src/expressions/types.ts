@@ -46,8 +46,9 @@ export type Expression =
 /**
  * A field the expression reads: `path` is the properties from `input` down to `property`,
  * `property` last. `select` picks one item or a slice of a list field, from `Item`
- * or `Slice`. `root` is true for a field inside `Each` or `Filter` that reads the
- * form instead of the item, which `$get` writes as `$$INPUT.<path>`.
+ * or `Slice`. `root` is true for a field that reads the form while the expression
+ * runs on a list item, inside `Each` or `Filter` or in a value populated once per item.
+ * `$get` writes it as `$$INPUT.<path>`.
  */
 export interface FieldExpression {
   kind: "field";

@@ -345,6 +345,24 @@ describe("resolvePopulation", () => {
     expect(date.json).toEqual({ $get: "submission.date" });
   });
 
+  it("reads field outside list from form in list item value", async () => {
+    const p = await compile(`
+      ${formMeta("outer")}
+      model Outer { rate?: int32; lines?: Line[]; }
+      model Line {
+        amount?: Money;
+        @Populate.value(Multiply<[Line.amount, Outer.rate, 0.01]>) share?: Money;
+      }
+    `);
+    const share = populations(p, "Outer")["lines.share"];
+    expect(expressionFields(share.expression).map((f) => f.input.name)).toEqual(
+      ["Line", "Outer"],
+    );
+    expect(share.json).toEqual({
+      $multiply: [{ $get: "amount" }, { $get: "$$INPUT.rate" }, 0.01],
+    });
+  });
+
   it("reports a path that starts at a model this place isn't inside", async () => {
     expectDiagnostics(
       await diagnose(`
