@@ -216,6 +216,19 @@ describe("stage inference", () => {
       expect(await stage(expr)).toEqual({ stage: expected, sources });
     },
   );
+
+  it("reads source path, not form's field with same name", async () => {
+    const p = await compile(`
+      model Applicant {
+        submission?: Submission;
+        @Populate.value(Path<[Sources.submission, Submission.date]>) value?: string;
+      }
+    `);
+    const value = propPopulation(p, resolve(p, "Applicant.value"))!;
+    expect(value.stage.name).toBe("post");
+    expect(value.sources.map((s) => s.name)).toEqual(["submission"]);
+    expect(reads(p, "Applicant.value")).toEqual(["Sources:submission.date"]);
+  });
 });
 
 describe("resolvePopulation", () => {
