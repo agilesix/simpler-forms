@@ -307,8 +307,8 @@ describe("emitBlockUi", () => {
     });
   });
 
-  describe("condition with subject", () => {
-    it("emits rule on subject inside group", async () => {
+  describe("condition with nested field", () => {
+    it("emits rule on nested field inside group", async () => {
       const ui = await formUi(
         spec(`
           ${formMeta("targeted")}
@@ -623,7 +623,7 @@ describe("visibility and enablement conditions on one field", () => {
     });
   });
 
-  it("writes visibility on VerticalLayout around subject's control", async () => {
+  it("writes visibility on VerticalLayout around nested field's control", async () => {
     const ui = await publishedUi(
       spec(`
         ${formMeta("targeted")}

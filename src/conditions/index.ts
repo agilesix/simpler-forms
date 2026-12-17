@@ -1,6 +1,6 @@
 /**
  * Conditions: the rules `@UI.visible`, `@UI.enabled`, `@UI.readOnly`, `@Validation.required`,
- * and `@Validation.constraints` declare, each with an optional subject and condition.
+ * and `@Validation.constraints` declare, each with an optional nested field and condition.
  *
  * An emitter resolves a declaration with `resolveCondition`, then writes it as a JSON Forms
  * rule condition with `jsonFormsCondition` or a JSON Schema `if` with `schemaCondition`.
@@ -22,8 +22,8 @@ export {
   propReadOnlyRules,
   propRequiredRules,
   propVisibleRules,
-  subjectModel,
-  subjectPath,
+  nestedFieldModel,
+  nestedFieldPath,
 } from "./declarations.js";
 export type {
   ConditionDeclaration,
@@ -35,6 +35,6 @@ export {
   ConditionProblem,
   jsonFormsCondition,
   requirePath,
-  requireSubject,
+  requireNestedField,
   schemaCondition,
 } from "./schemas.js";

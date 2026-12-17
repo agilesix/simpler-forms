@@ -39,17 +39,17 @@ export {
 } from "./model.js";
 
 // --- conditions -----------------------------------------------------------
-// Each condition decorator stores its arguments: an optional subject and an optional
+// Each condition decorator stores its arguments: an optional nested field and an optional
 // condition. An emitter resolves them against the decorated property's type and model, then
 // writes the condition as a rule or an `if`.
 export {
-  /** A rule's condition and subject, read from the property's type, then `outer`. */
+  /** A rule's condition and nested field, read from the property's type, then `outer`. */
   resolveCondition,
   /** The JSON Forms rule condition an expression writes. */
   jsonFormsCondition,
   /** The JSON Schema `if` an expression writes. */
   schemaCondition,
-  /** Each condition decorator's rules on a property or model, with subject and condition. */
+  /** Each condition decorator's rules on a property or model, with nested field and condition. */
   propVisibleRules,
   propEnabledRules,
   propReadOnlyRules,

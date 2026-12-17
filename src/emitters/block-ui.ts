@@ -162,11 +162,11 @@ export interface UiOptions {
    * Add the rules that properties and models set on fields inside them. A layout turns this
    * off and adds them wherever it places each field. Defaults to true.
    */
-  subjectRules?: boolean;
+  nestedFieldRules?: boolean;
 }
 
 /** A rule on a field inside a property's type or a model, and that field's scope. */
-export interface SubjectRule {
+export interface NestedFieldRule {
   scope: string;
   rule: Rule;
 }
@@ -179,9 +179,9 @@ export interface SubjectRule {
 export function propRules(
   program: Program,
   owner: ModelProperty | Model,
-): { own: Rule[]; subjects: SubjectRule[]; readOnly: string[] } {
+): { own: Rule[]; nestedFields: NestedFieldRule[]; readOnly: string[] } {
   const own: Rule[] = [];
-  const subjects: SubjectRule[] = [];
+  const nestedFields: NestedFieldRule[] = [];
   const readOnly: string[] = [];
   const prefix = owner.kind === "ModelProperty" ? [owner.name] : [];
   for (const [effect, decorator] of EFFECTS)
@@ -194,8 +194,8 @@ export function propRules(
       if (!condition) continue;
       if (!declaration.condition) {
         // `@UI.readOnly` without a condition is the field's read-only status, not a rule.
-        if (effect === "DISABLE" && condition.subject)
-          readOnly.push(scopeOf([...prefix, ...condition.subject]));
+        if (effect === "DISABLE" && condition.nestedField)
+          readOnly.push(scopeOf([...prefix, ...condition.nestedField]));
         continue;
       }
       let rule: Rule;
@@ -208,22 +208,25 @@ export function propRules(
         if (error instanceof ConditionProblem) continue;
         throw error;
       }
-      if (condition.subject)
-        subjects.push({
-          scope: scopeOf([...prefix, ...condition.subject]),
+      if (condition.nestedField)
+        nestedFields.push({
+          scope: scopeOf([...prefix, ...condition.nestedField]),
           rule,
         });
       else own.push(rule);
     }
-  return { own, subjects, readOnly };
+  return { own, nestedFields, readOnly };
 }
 
 /** Add each rule to the element bound to its scope, and mark each read-only scope. */
-export function applySubjectRules(
+export function applyNestedFieldRules(
   node: UiNode,
-  { subjects, readOnly }: { subjects: SubjectRule[]; readOnly: string[] },
+  {
+    nestedFields,
+    readOnly,
+  }: { nestedFields: NestedFieldRule[]; readOnly: string[] },
 ): UiNode {
-  const ruled = subjects.reduce(
+  const ruled = nestedFields.reduce(
     (out, { scope, rule }) => addRule(out, scope, rule),
     node,
   );
@@ -283,9 +286,9 @@ export function propertyUi(
     // that declares the property.
     const rules = propRules(program, prop);
     const ruled = rules.own.reduce(addElementRule, group);
-    return options.subjectRules === false
+    return options.nestedFieldRules === false
       ? ruled
-      : applySubjectRules(ruled, rules);
+      : applyNestedFieldRules(ruled, rules);
   }
 
   const node: UiNode = {
@@ -332,7 +335,7 @@ export function emitBlockUi(
   let group: UiNode = { type: "Group", elements };
   if (block.label) group.label = block.label;
   else if (block.doc) group.label = block.doc;
-  if (block.model.kind === "Model" && options.subjectRules !== false)
-    group = applySubjectRules(group, propRules(program, block.model));
+  if (block.model.kind === "Model" && options.nestedFieldRules !== false)
+    group = applyNestedFieldRules(group, propRules(program, block.model));
   return group;
 }

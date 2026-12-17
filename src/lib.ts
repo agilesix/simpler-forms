@@ -223,15 +223,15 @@ export const $lib = createTypeSpecLibrary({
     "condition-stacked": {
       severity: "error",
       messages: {
-        default: paramMessage`${"decorator"} is applied to ${"name"} more than once for the same subject. Combine the conditions in one expression with And<[…]> or Or<[…]>.`,
+        default: paramMessage`${"decorator"} is applied to ${"name"} more than once for the same nested field. Combine the conditions in one expression with And<[…]> or Or<[…]>.`,
       },
     },
-    "condition-subject-invalid": {
+    "condition-field-not-nested": {
       severity: "error",
       messages: {
-        default: paramMessage`${"decorator"} on ${"name"} names ${"subject"}, which isn't a field inside ${"type"}.`,
-        missing: paramMessage`${"decorator"} on model ${"name"} needs a subject: the field of ${"name"} it applies to.`,
-        scalar: paramMessage`${"decorator"} on ${"name"} has a subject, but ${"name"} has no fields inside it.`,
+        default: paramMessage`${"decorator"} on ${"name"} names ${"field"}, which isn't a field inside ${"type"}.`,
+        missing: paramMessage`${"decorator"} on model ${"name"} needs a nested field: the field of ${"name"} it applies to.`,
+        scalar: paramMessage`${"decorator"} on ${"name"} names a nested field, but ${"name"} has no fields inside it.`,
       },
     },
     "condition-unsupported": {

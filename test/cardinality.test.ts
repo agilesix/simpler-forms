@@ -32,7 +32,7 @@ const errorsFor = (schema: object, data: unknown) => {
   );
 };
 
-describe("@Validation.required with subject", () => {
+describe("@Validation.required with nested field", () => {
   const contacts = `
     model Contact { name: string; email?: string; }
 

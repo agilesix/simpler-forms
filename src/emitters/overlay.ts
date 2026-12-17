@@ -5,7 +5,7 @@ import {
   disjuncts,
   ownCondition,
   pathInInput,
-  requireSubject,
+  requireNestedField,
   schemaCondition,
   propReadOnlyRules,
   propRequiredRules,
@@ -171,11 +171,11 @@ function cardinalityAnnotations(
   if (seen.has(model)) return undefined;
   seen.add(model);
 
-  let own = subjectAnnotations(program, model);
+  let own = nestedFieldAnnotations(program, model);
 
   const properties: Record<string, unknown> = {};
   for (const property of model.properties.values()) {
-    let patch = subjectAnnotations(program, property);
+    let patch = nestedFieldAnnotations(program, property);
     const child = childModel(property.type);
     // The paths of a list's own decorators name fields of its items, so its patch
     // constrains each item, as its nested patch below does.
@@ -205,12 +205,12 @@ function cardinalityAnnotations(
 }
 
 /**
- * What the rules with a subject say inside the decorated property's type or model: the
- * subjects `@Validation.required` always requires, the constraints and read-only status that
+ * What the rules with a nested field say inside the decorated property's type or model: the
+ * nested fields `@Validation.required` always requires, the constraints and read-only status that
  * always apply, then an `if` for each condition that reads only fields inside it. A condition
  * that reads fields outside the type is written on the model that declares the property.
  */
-function subjectAnnotations(
+function nestedFieldAnnotations(
   program: Program,
   owner: Model | ModelProperty,
 ): Record<string, unknown> {
@@ -220,25 +220,25 @@ function subjectAnnotations(
     condition.insideInner || owner.kind === "Model";
   for (const declaration of propRequiredRules(program, owner)) {
     const { condition } = ownCondition(program, owner, declaration);
-    const subject = condition?.subject;
-    if (!subject) continue;
+    const nestedField = condition?.nestedField;
+    if (!nestedField) continue;
     if (isAlways(condition.expression))
-      always = merge(always, requireSubject(subject));
+      always = merge(always, requireNestedField(nestedField));
     else if (inside(condition))
       conditionals.push(
         ...guarded(() =>
           disjuncts(condition.expression).map((expression) => ({
             if: schemaCondition(expression, pathInInput),
-            then: requireSubject(subject),
+            then: requireNestedField(nestedField),
           })),
         ),
       );
   }
   for (const declaration of propConstraintsRules(program, owner)) {
     const { condition } = ownCondition(program, owner, declaration);
-    const subject = condition?.subject;
-    if (!subject) continue;
-    const patch = nestUnder(subject, declaration.patch ?? {});
+    const nestedField = condition?.nestedField;
+    if (!nestedField) continue;
+    const patch = nestUnder(nestedField, declaration.patch ?? {});
     if (!declaration.condition) always = merge(always, patch);
     else if (owner.kind === "Model")
       conditionals.push(
@@ -253,8 +253,11 @@ function subjectAnnotations(
   for (const declaration of propReadOnlyRules(program, owner)) {
     if (declaration.condition) continue;
     const { condition } = ownCondition(program, owner, declaration);
-    if (condition?.subject)
-      always = merge(always, nestUnder(condition.subject, { readOnly: true }));
+    if (condition?.nestedField)
+      always = merge(
+        always,
+        nestUnder(condition.nestedField, { readOnly: true }),
+      );
   }
   return conditionals.length ? merge(always, { allOf: conditionals }) : always;
 }
@@ -397,9 +400,12 @@ function conditionalValidation(
       if (!declaration.condition) continue;
       const { condition, pathOf } = ownCondition(program, prop, declaration);
       if (!condition || isAlways(condition.expression)) continue;
-      // A subject whose condition reads only its own type is written inside the property.
-      if (condition.subject && condition.insideInner) continue;
-      const then = requireSubject([prop.name, ...(condition.subject ?? [])]);
+      // A nested field whose condition reads only its own type is written inside the property.
+      if (condition.nestedField && condition.insideInner) continue;
+      const then = requireNestedField([
+        prop.name,
+        ...(condition.nestedField ?? []),
+      ]);
       conditionals.push(
         ...guarded(() =>
           disjuncts(condition.expression).map((expression) => ({
@@ -414,7 +420,7 @@ function conditionalValidation(
       const { condition, pathOf } = ownCondition(program, prop, declaration);
       if (!condition) continue;
       const patch = nestUnder(
-        [prop.name, ...(condition.subject ?? [])],
+        [prop.name, ...(condition.nestedField ?? [])],
         declaration.patch ?? {},
       );
       conditionals.push(

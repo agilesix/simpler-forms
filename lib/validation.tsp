@@ -13,20 +13,20 @@ namespace SimplerForms.Validation;
  * identity, such as `#{ minLength: 9 }`. With a condition, apply them only while it holds.
  *
  * On a property: `@Validation.constraints(patch, condition?)` for the property itself, or
- * `@Validation.constraints(subject, patch, condition?)` for a field inside its type. On a
- * model: `@Validation.constraints(subject, patch, condition?)`, where the subject is a field
+ * `@Validation.constraints(field, patch, condition?)` for a field inside its type. On a
+ * model: `@Validation.constraints(field, patch, condition?)`, where the nested field is a field
  * of the model or a path from one. Conditions work as they do on `@Validation.required`.
  *
- * @param subjectOrPatch The field to limit, such as `Contact.email`, or the patch, such as
+ * @param fieldOrPatch The field to limit, such as `Contact.email`, or the patch, such as
  *   `#{ minLength: 9 }`.
- * @param patchOrCondition The patch, when the first argument is the subject, or the
+ * @param patchOrCondition The patch, when the first argument is the nested field, or the
  *   condition, such as `Answered<Form.kind>`.
  * @param condition The condition, such as `Answered<Form.kind>`, when the first two arguments
- *   are the subject and the patch.
+ *   are the nested field and the patch.
  */
 extern dec constraints(
   target: Model | ModelProperty,
-  subjectOrPatch:
+  fieldOrPatch:
     | ModelProperty
     | Path<ModelProperty[]>
     | (valueof ValidationConstraints),
@@ -51,24 +51,24 @@ extern dec atLeastOneOf(target: Model, ...properties: ModelProperty[]);
  * while it's `true`.
  *
  * On a property: `@Validation.required(condition)` for the property itself, or
- * `@Validation.required(subject, condition?)` for a field inside its type, such as
- * `Contact.email`. One argument is the subject when it's a field inside the property's type,
- * and the condition otherwise. On a model: `@Validation.required(subject, condition?)`, where
- * the subject is a field of the model or a path from one, such as
+ * `@Validation.required(field, condition?)` for a field inside its type, such as
+ * `Contact.email`. One argument is the nested field when it's a field inside the property's type,
+ * and the condition otherwise. On a model: `@Validation.required(field, condition?)`, where
+ * the nested field is a field of the model or a path from one, such as
  * `Path<[Form.contact, Contact.email]>`.
  *
- * A subject is required only while the object that contains it is present: requiring
+ * A nested field is required only while the object that contains it is present: requiring
  * `Contact.email` on `contact` doesn't require `contact`.
  *
- * @param subjectOrCondition The field to require, such as `Contact.email`, or the
- *   condition, such as `Answered<Form.kind>`. One argument is the subject when it's a field
+ * @param fieldOrCondition The field to require, such as `Contact.email`, or the
+ *   condition, such as `Answered<Form.kind>`. One argument is the nested field when it's a field
  *   inside the property's type, and the condition otherwise.
  * @param condition The condition, such as `Answered<Form.kind>`, when the first argument is
- *   the subject.
+ *   the nested field.
  */
 extern dec required(
   target: Model | ModelProperty,
-  subjectOrCondition?: unknown,
+  fieldOrCondition?: unknown,
   condition?: unknown
 );
 

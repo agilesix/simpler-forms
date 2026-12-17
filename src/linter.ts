@@ -214,7 +214,7 @@ const conditionsKey = (
       const { condition } = ownCondition(program, prop, declaration);
       return [
         condition && expressionJson(condition.expression),
-        condition?.subject,
+        condition?.nestedField,
         declaration.patch,
       ];
     }),

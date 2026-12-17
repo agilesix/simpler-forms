@@ -703,7 +703,7 @@ describe("@UI.layout", () => {
       );
     });
 
-    it("emits rule on subject inside placed field", async () => {
+    it("emits rule on nested field inside placed field", async () => {
       const layout = await ui(`
         @UI.layout(Contacts)
         model ContactsLayout {

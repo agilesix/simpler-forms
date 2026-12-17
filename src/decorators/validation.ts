@@ -6,25 +6,20 @@ import { type Ctx, literal, plain, push, set } from "./shared.js";
 
 /**
  * Store only `@Validation.constraints(patch)` on a property. `propConstraintsRules` reads the
- * forms with a subject or a condition from the decorator's application.
+ * forms with a nested field or a condition from the decorator's application.
  */
 export const $validationConstraints = (
   ctx: Ctx,
   target: Model | ModelProperty,
-  subjectOrPatch: unknown,
+  fieldOrPatch: unknown,
   patchOrCondition?: unknown,
 ) => {
   if (
     target.kind === "ModelProperty" &&
     patchOrCondition === undefined &&
-    !isType(subjectOrPatch)
+    !isType(fieldOrPatch)
   )
-    set(
-      ctx,
-      stateKeys.validationConstraints,
-      target,
-      plain(ctx, subjectOrPatch),
-    );
+    set(ctx, stateKeys.validationConstraints, target, plain(ctx, fieldOrPatch));
 };
 
 const isType = (value: unknown) =>
@@ -47,7 +42,7 @@ export const $exclusiveValues = (
 export const $required = (
   _ctx: Ctx,
   _owner: Model | ModelProperty,
-  _subjectOrCondition?: Type,
+  _fieldOrCondition?: Type,
   _condition?: Type,
 ) => {};
 

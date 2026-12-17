@@ -319,16 +319,16 @@ function resolve(
           });
           continue;
         }
-        if (condition.subject && target)
+        if (condition.nestedField && target)
           targets.push({
             effect: kind.effect,
             condition: json,
-            scope: `#/${[...target.path, ...condition.subject]
+            scope: `#/${[...target.path, ...condition.nestedField]
               .slice(ctx.scopeBase.length)
               .map((step) => `properties/${step}`)
               .join("/")}`,
           });
-        else if (!condition.subject)
+        else if (!condition.nestedField)
           own.push({
             kind,
             expression: condition.expression,
@@ -452,7 +452,7 @@ function resolve(
       const { conditions, targets } = conditionOf(entry, ctx);
       if (targets.length)
         report(
-          "condition-subject-invalid",
+          "condition-field-not-nested",
           entry,
           {
             decorator: "A display condition",
@@ -685,8 +685,9 @@ const ruleKind = (effect: LayoutCondition["effect"]) =>
 
 /** The kinds of the conditions a field declares about itself. */
 const ownConditionKinds = (program: Program, prop: ModelProperty) => {
-  const own = (declarations: { condition?: unknown; subject?: unknown }[]) =>
-    declarations.some((d) => d.condition && !d.subject);
+  const own = (
+    declarations: { condition?: unknown; nestedField?: unknown }[],
+  ) => declarations.some((d) => d.condition && !d.nestedField);
   const kinds = new Set<ReturnType<typeof ruleKind>>();
   if (own(propVisibleRules(program, prop))) kinds.add("visibility");
   if (
@@ -698,16 +699,21 @@ const ownConditionKinds = (program: Program, prop: ModelProperty) => {
 };
 
 /**
- * The declarations after the first for each subject: a subject given a rule more than once.
+ * The declarations after the first for each nested field, which give one field a rule twice.
  * A rule without a condition and one with a condition don't stack.
  */
 export function stacked<
-  T extends { subject?: { node?: Node; value: unknown }; condition?: unknown },
+  T extends {
+    nestedField?: { node?: Node; value: unknown };
+    condition?: unknown;
+  },
 >(declarations: T[]): T[] {
   const seen = new Set<string>();
   return declarations.filter((declaration) => {
-    const subject = declaration.subject;
-    const name = subject ? getTypeName(subjectType(subject.value as Type)) : "";
+    const nestedField = declaration.nestedField;
+    const name = nestedField
+      ? getTypeName(nestedFieldType(nestedField.value as Type))
+      : "";
     const id = `${name}${declaration.condition ? "" : " always"}`;
     if (seen.has(id)) return true;
     seen.add(id);
@@ -715,8 +721,8 @@ export function stacked<
   });
 }
 
-/** A subject's type, reading a one-step `Path<[X.y]>` as `X.y`. */
-function subjectType(type: Type): Type {
+/** A nested field's type, reading a one-step `Path<[X.y]>` as `X.y`. */
+function nestedFieldType(type: Type): Type {
   if (type.kind !== "Model" || !isPath(type)) return type;
   const arg = type.templateMapper?.args[0];
   const tuple = arg?.entityKind === "Indeterminate" ? arg.type : arg;
@@ -735,7 +741,7 @@ function requiredness(
 ): "always" | { source: string; value: unknown }[] {
   if (!prop.optional) return "always";
   return propRequiredRules(program, prop).flatMap((declaration) => {
-    if (declaration.subject || !declaration.condition) return [];
+    if (declaration.nestedField || !declaration.condition) return [];
     const { condition, pathOf } = ownCondition(program, prop, declaration);
     if (!condition) return [];
     return disjuncts(condition.expression).flatMap((expression) =>

@@ -486,8 +486,8 @@ describe("$onValidate", () => {
     });
   });
 
-  describe("condition-subject-invalid", () => {
-    it("rejects subject outside property's type", async () => {
+  describe("condition-field-not-nested", () => {
+    it("rejects nested field outside property's type", async () => {
       const diagnostics = await Tester.diagnose(
         form(`
           model SharedDetails { name?: string; }
@@ -501,13 +501,13 @@ describe("$onValidate", () => {
         `),
       );
       expectDiagnostics(diagnostics, {
-        code: "simpler-forms/condition-subject-invalid",
+        code: "simpler-forms/condition-field-not-nested",
         message:
           /OtherDetails.missing, which isn't a field inside SharedDetails/,
       });
     });
 
-    it("rejects subject on property with no fields", async () => {
+    it("rejects nested field on property with no fields", async () => {
       const diagnostics = await Tester.diagnose(
         form(`
           model SharedDetails { name?: string; }
@@ -520,12 +520,12 @@ describe("$onValidate", () => {
         `),
       );
       expectDiagnostics(diagnostics, {
-        code: "simpler-forms/condition-subject-invalid",
+        code: "simpler-forms/condition-field-not-nested",
         message: /note has no fields inside it/,
       });
     });
 
-    it("rejects rule on model without subject", async () => {
+    it("rejects rule on model without nested field", async () => {
       const diagnostics = await Tester.diagnose(
         bank(`
           /** A name. */
@@ -536,35 +536,35 @@ describe("$onValidate", () => {
         `),
       );
       expectDiagnostics(diagnostics, {
-        code: "simpler-forms/condition-subject-invalid",
-        message: /needs a subject/,
+        code: "simpler-forms/condition-field-not-nested",
+        message: /needs a nested field/,
       });
     });
   });
 
-  describe("condition subject paths", () => {
+  describe("nested field paths", () => {
     it.each([
       [
         "property",
         "",
-        "@Validation.required(Path<[Subjects.details, Details.address, Address.state]>)",
+        "@Validation.required(Path<[Nested.details, Details.address, Address.state]>)",
       ],
       [
         "model",
-        "@Validation.required(Path<[Subjects.details, Details.address, Address.state]>)",
+        "@Validation.required(Path<[Nested.details, Details.address, Address.state]>)",
         "",
       ],
     ])(
-      "accepts multi-step path subject on %s",
+      "accepts multi-step path as nested field on %s",
       async (_, onModel, onProperty) => {
         expectDiagnosticEmpty(
           await Tester.diagnose(
             form(`
             model Address { state?: string; }
             model Details { address?: Address; }
-            ${formMeta("subjects")}
+            ${formMeta("nested")}
             ${onModel}
-            model Subjects {
+            model Nested {
               ${onProperty}
               details?: Details;
             }
@@ -577,27 +577,27 @@ describe("$onValidate", () => {
     it.each([
       [
         "type route",
-        "Subjects.details::type.name",
+        "Nested.details::type.name",
         "simpler-forms/expression-type-route",
       ],
       [
         "step outside previous step's model",
-        "Path<[Subjects.details, Other.name]>",
+        "Path<[Nested.details, Other.name]>",
         "simpler-forms/expression-path-step-unrelated",
       ],
       [
         "step past list",
-        "Path<[Subjects.list, Details.name]>",
+        "Path<[Nested.list, Details.name]>",
         "simpler-forms/expression-path-through-list",
       ],
-    ])("rejects subject written as %s", async (_, subject, code) => {
+    ])("rejects nested field written as %s", async (_, field, code) => {
       const diagnostics = await Tester.diagnose(
         form(`
           model Details { name?: string; }
           model Other { name?: string; }
-          ${formMeta("subjects")}
-          @Validation.required(${subject}, Subjects.flag)
-          model Subjects {
+          ${formMeta("nested")}
+          @Validation.required(${field}, Nested.flag)
+          model Nested {
             flag?: boolean;
             details?: Details;
             list?: Details[];
@@ -615,8 +615,8 @@ describe("$onValidate", () => {
       ["@Validation.required", "Details.name, "],
       ["@Validation.required", "Path<[Stacked.details, Details.name]>, "],
     ])(
-      "rejects same decorator twice on one subject (%s, %s)",
-      async (decorator, subject) => {
+      "rejects same decorator twice on one nested field (%s, %s)",
+      async (decorator, field) => {
         const diagnostics = await Tester.diagnose(
           form(`
             model Details { name?: string; }
@@ -624,8 +624,8 @@ describe("$onValidate", () => {
             model Stacked {
               flag?: boolean;
               other?: boolean;
-              ${decorator}(${subject}Is<Stacked.flag, "eq", true>)
-              ${decorator}(${subject}Is<Stacked.other, "eq", true>)
+              ${decorator}(${field}Is<Stacked.flag, "eq", true>)
+              ${decorator}(${field}Is<Stacked.other, "eq", true>)
               details?: Details;
             }
           `),
@@ -633,7 +633,7 @@ describe("$onValidate", () => {
         expectDiagnostics(diagnostics, {
           code: "simpler-forms/condition-stacked",
           message: new RegExp(
-            `${decorator} is applied to details more than once for the same subject`,
+            `${decorator} is applied to details more than once for the same nested field`,
           ),
         });
       },
@@ -658,13 +658,13 @@ describe("$onValidate", () => {
         expectDiagnostics(diagnostics, {
           code: "simpler-forms/condition-stacked",
           message: new RegExp(
-            `${decorator} is applied to details more than once for the same subject`,
+            `${decorator} is applied to details more than once for the same nested field`,
           ),
         });
       },
     );
 
-    it("accepts same decorator on different subjects", async () => {
+    it("accepts same decorator on different nested fields", async () => {
       expectDiagnosticEmpty(
         await Tester.diagnose(
           form(`
@@ -736,7 +736,7 @@ describe("$onValidate", () => {
         "",
       ],
     ])(
-      "rejects a required subject that is only sometimes visible (%s)",
+      "rejects a required nested field that is only sometimes visible (%s)",
       async (_, onModel, onProperty) => {
         const diagnostics = await Tester.diagnose(
           form(`

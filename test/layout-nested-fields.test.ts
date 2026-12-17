@@ -70,17 +70,20 @@ describe("rule on field inside placed property", () => {
     ],
     ["flattened property", "a: { flag: F.flag; @UI.flatten sub: F.sub; };"],
     [
-      "subject placed in another section",
+      "nested field placed in another section",
       `a: { flag: F.flag; @UI.field(F.sub) sub: { s: Sub.s; }; };
        b: { t: F.sub::type.t; };`,
     ],
-  ])("applies to subject wherever layout places it (%s)", async (_, layout) => {
-    expect(rules(await layoutUi(layout))).toEqual({
-      [`${P}/sub/properties/t`]: shown,
-    });
-  });
+  ])(
+    "applies to nested field wherever layout places it (%s)",
+    async (_, layout) => {
+      expect(rules(await layoutUi(layout))).toEqual({
+        [`${P}/sub/properties/t`]: shown,
+      });
+    },
+  );
 
-  it("combines with condition on entry that places subject", async () => {
+  it("combines with condition on entry that places nested field", async () => {
     const ui = await layoutUi(`
       a: { flag: F.flag; ready: F.ready; @UI.field(F.sub) sub: { s: Sub.s; }; };
       b: { @UI.visible(F.ready) t: F.sub::type.t; };
@@ -109,7 +112,7 @@ describe("rule on field inside placed property", () => {
   });
 });
 
-describe("visibility and enablement rules on one subject", () => {
+describe("visibility and enablement rules on one nested field", () => {
   /** Form `F` with `rules` on `sub`, laid out by `layout`. */
   const ruledUi = async (rules: string, layout: string): Promise<Json> => {
     const [result, diagnostics] = await EmitTester.emit("simpler-forms")
@@ -167,7 +170,7 @@ describe("visibility and enablement rules on one subject", () => {
       { effect: "DISABLE", condition: ready },
     ],
     [
-      "visibility on entry that places subject",
+      "visibility on entry that places nested field",
       "@UI.enabled(Sub.t, F.ready)",
       `a: { flag: F.flag; ready: F.ready; @UI.field(F.sub) sub: { s: Sub.s; }; };
        b: { @UI.visible(F.flag) t: F.sub::type.t; };`,

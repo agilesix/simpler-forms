@@ -227,7 +227,7 @@ describe("rewrites of removed condition decorators", () => {
     });
   });
 
-  describe("rules with a subject", () => {
+  describe("rules with a nested field", () => {
     const models = `
       model Review { status?: AppType; date?: string; }
       model Contact { name?: string; title?: string; email?: string; }
@@ -422,7 +422,7 @@ describe("rewrites of removed condition decorators", () => {
         required: ["applicationType"],
       };
 
-      it("requires nested subject only, not its parent", async () => {
+      it("requires nested field only, not its parent", async () => {
         const { schema } = await emit(
           application(
             `@Validation.required(Revision.type, ${isRevisionApplication})`,
@@ -455,7 +455,7 @@ describe("rewrites of removed condition decorators", () => {
   });
 });
 
-describe("@Validation.required with subject and outer condition", () => {
+describe("@Validation.required with nested field and outer condition", () => {
   const sub = (decorator: string) => `
     model Inner { t?: string; }
     model Sub { s?: string; t?: string; inner?: Inner; }
@@ -470,7 +470,7 @@ describe("@Validation.required with subject and outer condition", () => {
     not: { properties: { flag: { const: true } }, required: ["flag"] },
   };
 
-  it("requires subject only while its parent exists", async () => {
+  it("requires nested field only while its parent exists", async () => {
     const { schema } = await emit(
       sub(`@Validation.required(Sub.t, Not<Is<F.flag, "eq", true>>)`),
     );
@@ -485,7 +485,7 @@ describe("@Validation.required with subject and outer condition", () => {
   it.each([
     ["parent missing", {}, true],
     ["parent empty", { sub: {} }, false],
-    ["subject answered", { sub: { t: "a" } }, true],
+    ["nested field answered", { sub: { t: "a" } }, true],
     ["condition fails", { flag: true, sub: {} }, true],
   ])("validates data with outer condition (%s)", async (_, data, valid) => {
     const { schema } = await emit(
@@ -503,7 +503,7 @@ describe("@Validation.required with subject and outer condition", () => {
     expect(validate({ sub: {} })).toBe(false);
   });
 
-  it("requires deeper subject without requiring objects above it", async () => {
+  it("requires deeper nested field without requiring objects above it", async () => {
     const { schema } = await emit(sub(`@Validation.required(Inner.t, F.flag)`));
     expect(schema.allOf).toEqual([
       {
@@ -517,7 +517,7 @@ describe("@Validation.required with subject and outer condition", () => {
     ]);
   });
 
-  it("writes same if/then for subject given as path", async () => {
+  it("writes same if/then for nested field given as path", async () => {
     const route = await emit(
       sub(
         `@Validation.required(Path<[F.sub, Sub.t]>, Not<Is<F.flag, "eq", true>>)`,
@@ -529,7 +529,7 @@ describe("@Validation.required with subject and outer condition", () => {
     expect(route.schema.allOf).toEqual(short.schema.allOf);
   });
 
-  it("writes same if/then for rule on model with path subject", async () => {
+  it("writes same if/then for rule on model with nested field given as path", async () => {
     const onModel = await emit(`
       model Sub { s?: string; t?: string; }
       @Meta.form(#{ id: "f", formName: "F" })
@@ -549,7 +549,7 @@ describe("@Validation.required with subject and outer condition", () => {
 });
 
 describe("one argument on a property", () => {
-  it("reads field inside property's type as subject", async () => {
+  it("reads field inside property's type as nested field", async () => {
     const { schema } = await emit(`
       model Name { first?: string; suffix?: string; }
       @Meta.form(#{ id: "f", formName: "F" })
@@ -794,7 +794,7 @@ describe("JSON Schema if conditions", () => {
     expect(ifHolds({ sub: { s: "x" } })).toBe(true);
   });
 
-  it("applies constraints to subject inside property's type", async () => {
+  it("applies constraints to nested field inside property's type", async () => {
     const { schema } = await emit(`
       model Review { status?: AppType; date?: string; }
       @Meta.form(#{ id: "f", formName: "F" })
@@ -825,7 +825,7 @@ describe("JSON Schema if conditions", () => {
       },
     ]);
   });
-  it("applies constraints to path subject on model", async () => {
+  it("applies constraints to nested field given as path on model", async () => {
     const onModel = await emit(`
       model Review { status?: AppType; date?: string; }
       @Meta.form(#{ id: "f", formName: "F" })

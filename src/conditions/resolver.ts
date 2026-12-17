@@ -12,14 +12,17 @@ import {
   resolveExpression,
 } from "../expressions/index.js";
 import { createDiagnostic } from "../lib.js";
-import { type ConditionDeclaration, resolveSubject } from "./declarations.js";
+import {
+  type ConditionDeclaration,
+  resolveNestedField,
+} from "./declarations.js";
 
 /** A condition resolved for one place: a property and its model, or a layout entry. */
 export interface ResolvedCondition {
   /** The condition, or the literal `true` for a rule without one. */
   expression: Expression;
-  /** The subject's path inside `inner`. */
-  subject?: string[];
+  /** The nested field's path inside `inner`. */
+  nestedField?: string[];
   /** True when every field the condition reads is inside `inner`. */
   insideInner: boolean;
 }
@@ -36,7 +39,7 @@ export const isListType = (type: Type) =>
 
 /**
  * Resolve a declaration's condition against `inner`, the decorated property's type or model,
- * and then `outer`, and its subject against `inner` alone. A bare field in a condition holds
+ * and then `outer`, and its nested field against `inner` alone. A bare field in a condition holds
  * while it's `true`.
  */
 export function resolveCondition(
@@ -52,21 +55,25 @@ export function resolveCondition(
         condition: `${declaration.decorator}'s condition`,
       })
     : { expression: ALWAYS, diagnostics: [] as Diagnostic[] };
-  let subject: string[] | undefined;
-  if (declaration.subject) {
-    const resolved = resolveSubject(program, declaration.subject, owner);
-    subject = resolved.path;
+  let nestedField: string[] | undefined;
+  if (declaration.nestedField) {
+    const resolved = resolveNestedField(
+      program,
+      declaration.nestedField,
+      owner,
+    );
+    nestedField = resolved.path;
     if (resolved.diagnostics.length) diagnostics.push(...resolved.diagnostics);
-    else if (!subject)
+    else if (!nestedField)
       diagnostics.push(
         createDiagnostic({
-          code: "condition-subject-invalid",
-          target: declaration.subject.node ?? declaration.subject.value,
+          code: "condition-field-not-nested",
+          target: declaration.nestedField.node ?? declaration.nestedField.value,
           messageId: inner ? "default" : "scalar",
           format: {
             decorator: declaration.decorator,
             name: owner.name || "an anonymous model",
-            subject: describeType(declaration.subject.value as Type),
+            field: describeType(declaration.nestedField.value as Type),
             type: inner?.name || "the property's type",
           },
         }),
@@ -77,7 +84,7 @@ export function resolveCondition(
   return {
     condition: {
       expression: condition,
-      ...(subject ? { subject } : {}),
+      ...(nestedField ? { nestedField } : {}),
       insideInner:
         !!inner && fieldsOf(condition).every((field) => field.input === inner),
     },

@@ -66,20 +66,20 @@ extern dec omit(target: ModelProperty);
  * `Is<Form.status, "eq", Status.Final>`.
  *
  * On a property: `@UI.readOnly(condition?)` for the property itself, or
- * `@UI.readOnly(subject, condition?)` for a field inside its type, such as `Contact.email`.
- * One argument is the subject when it's a field inside the property's type, and the condition
- * otherwise. On a model: `@UI.readOnly(subject, condition?)`, where the subject is a field of
+ * `@UI.readOnly(field, condition?)` for a field inside its type, such as `Contact.email`.
+ * One argument is the nested field when it's a field inside the property's type, and the condition
+ * otherwise. On a model: `@UI.readOnly(field, condition?)`, where the nested field is a field of
  * the model or a path from one, such as `Path<[Form.contact, Contact.email]>`.
  *
- * @param subjectOrCondition The field to make read-only, such as `Contact.email`, or the
- *   condition, such as `Answered<Form.kind>`. One argument is the subject when it's a field
+ * @param fieldOrCondition The field to make read-only, such as `Contact.email`, or the
+ *   condition, such as `Answered<Form.kind>`. One argument is the nested field when it's a field
  *   inside the property's type, and the condition otherwise.
  * @param condition The condition, such as `Answered<Form.kind>`, when the first argument is
- *   the subject.
+ *   the nested field.
  */
 extern dec readOnly(
   target: Model | ModelProperty,
-  subjectOrCondition?: unknown,
+  fieldOrCondition?: unknown,
   condition?: unknown
 );
 
@@ -89,15 +89,15 @@ extern dec readOnly(
  * while it's `true`. The arguments work as they do on `@UI.readOnly`, except that a
  * condition is required.
  *
- * @param subjectOrCondition The field to show, such as `Contact.email`, or the
- *   condition, such as `Answered<Form.kind>`. One argument is the subject when it's a field
+ * @param fieldOrCondition The field to show, such as `Contact.email`, or the
+ *   condition, such as `Answered<Form.kind>`. One argument is the nested field when it's a field
  *   inside the property's type, and the condition otherwise.
  * @param condition The condition, such as `Answered<Form.kind>`, when the first argument is
- *   the subject.
+ *   the nested field.
  */
 extern dec visible(
   target: Model | ModelProperty,
-  subjectOrCondition?: unknown,
+  fieldOrCondition?: unknown,
   condition?: unknown
 );
 
@@ -105,14 +105,14 @@ extern dec visible(
  * Keep the property, or a field inside it, visible, but enable it only while the condition
  * holds. The arguments work as they do on `@UI.visible`.
  *
- * @param subjectOrCondition The field to enable, such as `Contact.email`, or the
- *   condition, such as `Answered<Form.kind>`. One argument is the subject when it's a field
+ * @param fieldOrCondition The field to enable, such as `Contact.email`, or the
+ *   condition, such as `Answered<Form.kind>`. One argument is the nested field when it's a field
  *   inside the property's type, and the condition otherwise.
  * @param condition The condition, such as `Answered<Form.kind>`, when the first argument is
- *   the subject.
+ *   the nested field.
  */
 extern dec enabled(
   target: Model | ModelProperty,
-  subjectOrCondition?: unknown,
+  fieldOrCondition?: unknown,
   condition?: unknown
 );

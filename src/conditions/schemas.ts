@@ -318,10 +318,10 @@ export function requirePath(
 }
 
 /**
- * Require the last step of `path`, and nothing above it: a subject is required only while the
+ * Require the last step of `path`, and nothing above it: a nested field is required only while the
  * objects that contain it are present.
  */
-export function requireSubject(path: string[]): Json {
+export function requireNestedField(path: string[]): Json {
   let nested: Json = { required: [path[path.length - 1]] };
   for (const step of path.slice(0, -1).reverse())
     nested = { properties: { [step]: nested } };

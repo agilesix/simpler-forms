@@ -25,11 +25,11 @@ import {
   readBlock,
 } from "../model.js";
 import {
-  type SubjectRule,
+  type NestedFieldRule,
   type UiNode,
   type UiOptions,
   addRule,
-  applySubjectRules,
+  applyNestedFieldRules,
   emitBlockUi,
   layoutSource,
   propRules,
@@ -67,15 +67,15 @@ function build(
   const excludedUnder = (path: string[]) =>
     excluded.filter((k) => k.startsWith(`${key(path)}.`));
 
-  const placedRules = subjectRules(program, layout.presented);
+  const placedRules = nestedFieldRules(program, layout.presented);
   /**
    * Outside a list, a layout adds the rules properties and models set on fields inside them
    * itself, wherever it places each field. Inside a list, the item's own layout adds them.
    */
-  const placesSubjects = (node: FieldNode) =>
+  const placesNestedFields = (node: FieldNode) =>
     !node.scopeBase.length && !isList(node.prop.type);
   const uiOptions = (node: FieldNode): UiOptions =>
-    placesSubjects(node) ? { subjectRules: false } : {};
+    placesNestedFields(node) ? { nestedFieldRules: false } : {};
   /** The rules on fields in `node`'s subtree, except the subtrees of entries it lists. */
   const rulesFor = (node: FieldNode) => {
     const listed = fieldPaths(node.listed ?? []);
@@ -83,7 +83,9 @@ function build(
       startsWith(path, node.path) &&
       !listed.some((child) => startsWith(path, child));
     return {
-      subjects: placedRules.subjects.filter((r) => inside(dataPath(r.scope))),
+      nestedFields: placedRules.nestedFields.filter((r) =>
+        inside(dataPath(r.scope)),
+      ),
       readOnly: placedRules.readOnly.filter((scope) => inside(dataPath(scope))),
     };
   };
@@ -169,7 +171,8 @@ function build(
     }
     if (!ui) return [];
     ui = present(ui, node);
-    if (placesSubjects(node)) ui = applySubjectRules(ui, rulesFor(node));
+    if (placesNestedFields(node))
+      ui = applyNestedFieldRules(ui, rulesFor(node));
     for (const { scope, effect, condition } of node.targets ?? [])
       ui = addRule(ui, scope, { effect, condition });
     if (node.flatten && ui.type === "Group" && !isList(node.prop.type)) {
@@ -242,18 +245,18 @@ function build(
  * each rule with its field's scope, and the scopes of fields made read-only without a
  * condition. Stops at lists, whose items lay out their own.
  */
-function subjectRules(
+function nestedFieldRules(
   program: Program,
   form: Model,
-): { subjects: SubjectRule[]; readOnly: string[] } {
-  const subjects: SubjectRule[] = [];
+): { nestedFields: NestedFieldRule[]; readOnly: string[] } {
+  const nestedFields: NestedFieldRule[] = [];
   const readOnly: string[] = [];
   const add = (rules: ReturnType<typeof propRules>, path: string[]) => {
-    for (const { scope, rule } of rules.subjects) {
+    for (const { scope, rule } of rules.nestedFields) {
       const node = rescopeAll({ type: "Control", scope, rule }, path);
-      subjects.push({
+      nestedFields.push({
         scope: node.scope!,
-        rule: node.rule as SubjectRule["rule"],
+        rule: node.rule as NestedFieldRule["rule"],
       });
     }
     for (const scope of rules.readOnly)
@@ -270,7 +273,7 @@ function subjectRules(
     }
   };
   visit(form, [], new Set());
-  return { subjects, readOnly };
+  return { nestedFields, readOnly };
 }
 
 /** The paths of the fields `nodes` place, looking through groups but not into fields. */

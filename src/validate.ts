@@ -44,8 +44,8 @@ import {
   ownCondition,
   pathInInput,
   schemaCondition,
-  subjectModel,
-  subjectPath,
+  nestedFieldModel,
+  nestedFieldPath,
   propVisibleRules,
   propRequiredRules,
 } from "./conditions/index.js";
@@ -435,7 +435,7 @@ const CONDITION_KINDS = [
 
 /**
  * Check every rule declared in the program, except a layout's, which `resolveLayout` checks:
- * that it resolves, that it fits the artifact it's written to, that its subject is inside the
+ * that it resolves, that it fits the artifact it's written to, that its nested field is inside the
  * property's type or the model, that it isn't stacked, and that it compares an enumerated
  * field with one of its members.
  */
@@ -448,9 +448,9 @@ function checkConditions(program: Program): void {
         const declarations = conditionDeclarations(program, model, decorator);
         checkStacked(program, model, declarations);
         for (const declaration of declarations) {
-          if (!declaration.subject)
+          if (!declaration.nestedField)
             reportDiagnostic(program, {
-              code: "condition-subject-invalid",
+              code: "condition-field-not-nested",
               messageId: "missing",
               target: model,
               format: {
@@ -516,7 +516,7 @@ function checkCondition(
     declaration.decorator === "@UI.readOnly" ||
     declaration.decorator === "@Validation.constraints";
   if (!declaration.condition) {
-    if (required && !condition.subject)
+    if (required && !condition.nestedField)
       unsupported("without a condition, make the property required");
     else if (!required && !unconditional) unsupported("it needs a condition");
     return;
@@ -526,11 +526,11 @@ function checkCondition(
   const list = owner.kind === "ModelProperty" && isListType(owner.type);
   const nested =
     required &&
-    !!condition.subject &&
+    !!condition.nestedField &&
     (condition.insideInner || owner.kind === "Model");
-  if (condition.subject && list && !nested)
+  if (condition.nestedField && list && !nested)
     return unsupported(
-      "a subject inside a list item takes a condition on that item's fields",
+      "a nested field inside a list item takes a condition on that item's fields",
     );
   try {
     if (artifact === "a JSON Forms rule")
@@ -611,7 +611,7 @@ function enumOf(type: Type): Enum | undefined {
  * cannot submit and cannot see why. This is the check that is impossible in the shipping
  * architecture, where requiredness lives in the JSON Schema and visibility in the UI
  * schema, in different languages. Checks the property's own `@UI.visible`, and each one with
- * a subject on the property or model.
+ * a nested field on the property or model.
  */
 function checkRequiredButHidden(
   program: Program,
@@ -621,14 +621,14 @@ function checkRequiredButHidden(
     if (!declaration.condition) continue;
     let field: ModelProperty | undefined;
     let fieldName: string;
-    if (!declaration.subject) {
+    if (!declaration.nestedField) {
       if (owner.kind !== "ModelProperty") continue;
       field = owner;
       fieldName = owner.name;
     } else {
-      const path = subjectPath(program, declaration.subject, owner);
+      const path = nestedFieldPath(program, declaration.nestedField, owner);
       const start =
-        owner.kind === "Model" ? owner : subjectModel(program, owner);
+        owner.kind === "Model" ? owner : nestedFieldModel(program, owner);
       field = path && start && walkPath(program, start, path);
       fieldName = path ? path.join(".") : "";
     }

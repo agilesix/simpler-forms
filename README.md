@@ -148,23 +148,24 @@ model Application {
 ```
 
 - On a property, a decorator takes `(condition?)` for the property itself, or
-  `(subject, condition?)` for a field inside the property's type. On a model it takes
-  `(subject, condition?)`, where the subject is a field of the model or a path such as
+  `(field, condition?)` for a field inside the property's type. On a model it takes
+  `(field, condition?)`, where the field is a field of the model or a path such as
   `Path<[Form.applicant, Applicant.name]>`. With one argument on a property, a field inside the
-  property's type is the subject, and anything else is the condition.
-- A rule on a subject applies to that field here only, and leaves its shared model unchanged.
-- A subject can't be a field inside a list's items: `Path<[F.contacts, Contact.email]>` is
+  property's type is the nested field, and anything else is the condition.
+- A rule on a nested field applies to that field here only, and leaves its shared model unchanged.
+- A nested field can't be a field inside a list's items: `Path<[F.contacts, Contact.email]>` is
   `expression-path-through-list`. Put `@Validation.required` on the list property instead
   (`@Validation.required(Contact.email, …) contacts?: Contact[]`), and a UI rule on the item
   model. Either way, the condition reads only the item's fields.
 - A condition reads fields from the decorated property's type first, then from the model that
   declares the property.
-- Without a condition, `@Validation.required` requires its subject, `@UI.readOnly` makes the
+- Without a condition, `@Validation.required` requires its nested field, `@UI.readOnly` makes the
   field read-only, and `@Validation.constraints` applies its constraints. `@UI.visible` and
   `@UI.enabled` need a condition.
-- A required subject is required only while the object that contains it is present:
+- A required nested field is required only while the object that contains it is present:
   `@Validation.required(Sub.t, …)` requires `sub.t`, and leaves `sub` optional.
-- One rule per decorator and subject. Combine several conditions with `And<[…]>` or `Or<[…]>`.
+- One rule per decorator and nested field. Combine several conditions with `And<[…]>` or
+  `Or<[…]>`.
 - A field can have a `@UI.visible` rule and an enablement rule. It's hidden while the first
   fails, and shown but disabled while only the second fails. `@UI.enabled` and `@UI.readOnly`
   rules on one field combine with AND.

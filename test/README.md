@@ -16,7 +16,7 @@ own `cases/expressions`.
 | `property-casing.test.ts`              |   258 | The `property-casing` emitter option, end to end                                          |
 | `forms.test.ts`                        |   173 | `@Meta.form`, what it publishes, `$defs`, and `DecimalString` schemas                     |
 | `layout.test.ts`                       |  1418 | `@UI.layout` entries, references, conditions and diagnostics                              |
-| `layout-subjects.test.ts`              |   182 | Rules on fields inside a property or model, wherever a layout places them                 |
+| `layout-nested-fields.test.ts`         |   182 | Rules on fields inside a property or model, wherever a layout places them                 |
 | `block-ui.test.ts`                     |   731 | A form's own presentation in `ui.json`                                                    |
 | `rules.test.ts`                        |   306 | Combining JSON Forms rules on one element                                                 |
 | `conditions/schemas.test.ts`           |   923 | Conditions as JSON Forms rules and `if`/`then`, and each removed decorator's rewrite      |

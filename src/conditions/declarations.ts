@@ -25,7 +25,7 @@ export interface ConditionDeclaration {
   /** The decorator, e.g. `@UI.enabled`. */
   decorator: ConditionDecorator;
   /** The field the rule is about, inside the decorated property's type or model. */
-  subject?: DecoratorArgument;
+  nestedField?: DecoratorArgument;
   /** The condition. Without one, the rule always applies. */
   condition?: DecoratorArgument;
   /** `@Validation.constraints`'s constraints. */
@@ -34,9 +34,9 @@ export interface ConditionDeclaration {
 
 /**
  * Each application of `decorator` on `owner`, bottom to top as TypeSpec lists them, with its
- * arguments sorted into a subject and a condition. On a property, one argument is the subject
+ * arguments sorted into a nested field and a condition. On a property, one argument is the nested field
  * when it's a field inside the property's type, and the condition otherwise. On a model, the
- * first argument is always the subject.
+ * first argument is always the nested field.
  */
 export function conditionDeclarations(
   program: Program,
@@ -65,52 +65,53 @@ function split(
   }
   const [first, second] = rest;
   const named = (
-    subject?: DecoratorArgument,
+    nestedField?: DecoratorArgument,
     condition?: DecoratorArgument,
   ) => ({
     decorator,
-    ...(subject ? { subject } : {}),
+    ...(nestedField ? { nestedField } : {}),
     ...(condition ? { condition } : {}),
     ...(patch ? { patch } : {}),
   });
-  // On a model, one argument that isn't a field is a condition with no subject, which
+  // On a model, one argument that isn't a field is a condition with no nested field, which
   // validation reports.
   if (owner.kind === "Model" && !second && first && !isField(first))
     return named(undefined, first);
   if (second || owner.kind === "Model") return named(first, second);
   if (!first) return named();
-  return subjectPath(program, first, owner)
+  return nestedFieldPath(program, first, owner)
     ? named(first)
     : named(undefined, first);
 }
 
 /**
- * The path of a subject inside the model `owner` decorates, or inside a property's type. A
- * subject is a field (`Contact.email`) or a `Path<[…]>` to one, from the decorated model, the
+ * The path of a nested field inside the model `owner` decorates, or inside a property's type. A
+ * nested field is a field (`Contact.email`) or a `Path<[…]>` to one, from the decorated model, the
  * property's type, or the property (`Path<[Form.contact, Contact.email]>` on `contact`).
  * Returns undefined when the argument isn't one.
  */
-export function subjectPath(
+export function nestedFieldPath(
   program: Program,
   argument: DecoratorArgument,
   owner: Model | ModelProperty,
 ): string[] | undefined {
-  return resolveSubject(program, argument, owner).path;
+  return resolveNestedField(program, argument, owner).path;
 }
 
 /**
- * A subject's path, as `subjectPath` reads it. Without a path, `diagnostics` contains the
+ * A nested field's path, as `nestedFieldPath` reads it. Without a path, `diagnostics` contains the
  * errors of a malformed `Path<[…]>` or a `::type` route, such as
  * `expression-path-step-unrelated`, and is empty for a field outside the property's type or
  * the model.
  */
-export function resolveSubject(
+export function resolveNestedField(
   program: Program,
   argument: DecoratorArgument,
   owner: Model | ModelProperty,
 ): { path?: string[]; diagnostics: Diagnostic[] } {
   if (!isField(argument)) return { diagnostics: [] };
-  const inner = owner.kind === "Model" ? owner : subjectModel(program, owner);
+  const inner =
+    owner.kind === "Model" ? owner : nestedFieldModel(program, owner);
   let problems: Diagnostic[] = [];
   const names = (model: Model, direct = false) => {
     const { expression, diagnostics } = resolveExpression(
@@ -143,10 +144,10 @@ export function resolveSubject(
 }
 
 /**
- * The model a property's subjects are inside: its type, its list's item model, or for a
+ * The model a property's nested fields are inside: its type, its list's item model, or for a
  * layout entry, the type of the field it places.
  */
-export function subjectModel(
+export function nestedFieldModel(
   program: Program,
   prop: ModelProperty,
 ): Model | undefined {
@@ -170,7 +171,7 @@ function placedField(program: Program, ref: Type): ModelProperty | undefined {
 
 const isValue = (entity: Type | Value) => entity.entityKind === "Value";
 
-/** Whether an argument is a property or a `Path<[…]>`, as a subject is. */
+/** Whether an argument is a property or a `Path<[…]>`, as a nested field is. */
 const isField = (argument: DecoratorArgument) => {
   const value = argument.value as Type | Value;
   return (
@@ -189,7 +190,7 @@ function jsonOf(program: Program, value: Value): Record<string, unknown> {
 
 /**
  * The rules each condition decorator declares on a property or model, bottom to top. A rule
- * without a subject is about the property itself; one without a condition always applies.
+ * without a nested field is about the property itself; one without a condition always applies.
  */
 export const propVisibleRules = (
   p: Program,
