@@ -454,6 +454,30 @@ describe("malformed expressions", () => {
   });
 });
 
+describe("expression-not-a-list message", () => {
+  it.each([
+    [
+      "field",
+      "e: Each<Form.country>;",
+      "Each reads a list, but country isn't one.",
+    ],
+    [
+      "item of list",
+      "e: Each<Mapping.Item<Form.codes, 0>>;",
+      "Each reads a list, but Item<codes, 0> isn't one.",
+    ],
+  ])(
+    "names expression that isn't a list (%s)",
+    async (_name, probe, message) => {
+      const { resolve } = await compile(probe);
+      expectDiagnostics(resolve("e").diagnostics, {
+        code: "simpler-forms/expression-not-a-list",
+        message,
+      });
+    },
+  );
+});
+
 describe("expression routes through aliases", () => {
   it.each([
     [

@@ -564,5 +564,12 @@ function plain(value: Value | Type | undefined): LiteralValue {
 const describe = (prop: ModelProperty) =>
   prop.model?.name ? `${prop.model.name}.${prop.name}` : prop.name;
 
-const describeExpression = (e: Expression) =>
-  e.kind === "field" ? e.path.map((p) => p.name).join(".") : e.kind;
+/** An expression's name in a diagnostic: a field's path, `Item<codes, 0>`, or its word. */
+function describeExpression(e: Expression): string {
+  if (e.kind !== "field") return e.kind;
+  const path = e.path.map((p) => p.name).join(".");
+  if (!e.select) return path;
+  if ("index" in e.select) return `Item<${path}, ${e.select.index}>`;
+  const stop = e.select.stop === undefined ? "" : `, ${e.select.stop}`;
+  return `Slice<${path}, ${e.select.start}${stop}>`;
+}
