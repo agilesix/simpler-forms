@@ -227,7 +227,7 @@ describe("mappingDocument", () => {
     const { result } = await document(`
       model WireContact { @Mapping.from(Forms.Contact.name) name?: string; }
       @Mapping.for(xml, Forms.Example)
-      model Root { @Mapping.from(Mapping.Item<F.contacts, 0>) lead?: WireContact; }
+      model Root { @Mapping.from(Item<F.contacts, 0>) lead?: WireContact; }
     `);
     expect(result.document).toEqual({
       lead: { name: { $get: "contacts[0].name" } },

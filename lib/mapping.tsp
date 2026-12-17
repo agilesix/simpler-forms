@@ -79,32 +79,3 @@ extern dec from(
   expression: unknown,
   condition?: unknown
 );
-
-/**
- * One item of the list field `Source`: for a target that numbers its elements
- * (`ApplicantTypeCode1` to `3`) instead of repeating one. `Index` counts from 0, and a negative
- * one counts back from the end: `-1` is the last item.
- *
- * ```typespec
- * @Mapping.from(Mapping.Item<Form.applicantTypes, 0>)
- * applicantTypeCode1: string;
- * ```
- */
-model Item<Source extends ModelProperty, Index extends valueof int32> {}
-
-/**
- * The items of the list field `Source` from `Start`, included, to `Stop`, excluded, or to the
- * end without one. A negative bound counts back from the end. The target is a list, filled
- * with those items: e.g. the items after the first, when `Item<…, 0>` fills an element of its
- * own.
- *
- * ```typespec
- * @Mapping.from(Mapping.Item<Form.sites, 0>) primarySite: Site;
- * @Mapping.from(Mapping.Slice<Form.sites, 1>) otherSites?: Site[];
- * ```
- */
-model Slice<
-  Source extends ModelProperty,
-  Start extends valueof int32,
-  Stop extends valueof int32 | null = null
-> {}

@@ -5,9 +5,8 @@ using TypeSpec.Reflection;
  * word: `Is<Form.country, "eq", "USA">` writes `{ "$is": { … } }`.
  *
  * Outside a template, an expression is a field (`Form.country`), a route into nested fields
- * (`Form.applicant::type.name`), one item or a slice of a list field (`Mapping.Item`,
- * `Mapping.Slice`), or a literal (`"USA"`, `5`, `true`, `null`, an enum member, or a tuple
- * of literals).
+ * (`Form.applicant::type.name`), or a literal (`"USA"`, `5`, `true`, `null`, an enum member,
+ * or a tuple of literals).
  *
  * An absent field has no value, and so does a word that reads one, except for the logic,
  * list, and math words, which say what they do with one. `null`, `""`, and `[]` are values.
@@ -33,6 +32,35 @@ alias Expression =
 //
 // A list word reads an absent or `null` list as no list. Any other value that isn't a list,
 // such as `""`, is an error.
+
+/**
+ * One item of the list field `Source`: for a target that numbers its elements
+ * (`ApplicantTypeCode1` to `3`) instead of repeating one. `Index` counts from 0, and a negative
+ * one counts back from the end: `-1` is the last item.
+ *
+ * ```typespec
+ * @Mapping.from(Item<Form.applicantTypes, 0>)
+ * applicantTypeCode1: string;
+ * ```
+ */
+model Item<Source extends ModelProperty, Index extends valueof int32> {}
+
+/**
+ * The items of the list field `Source` from `Start`, included, to `Stop`, excluded, or to the
+ * end without one. A negative bound counts back from the end. The target is a list, filled
+ * with those items: e.g. the items after the first, when `Item<…, 0>` fills an element of its
+ * own.
+ *
+ * ```typespec
+ * @Mapping.from(Item<Form.sites, 0>) primarySite: Site;
+ * @Mapping.from(Slice<Form.sites, 1>) otherSites?: Site[];
+ * ```
+ */
+model Slice<
+  Source extends ModelProperty,
+  Start extends valueof int32,
+  Stop extends valueof int32 | null = null
+> {}
 
 /**
  * `$each`: the items of the list `Items`, each replaced by `Return`, or the items themselves

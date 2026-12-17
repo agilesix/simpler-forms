@@ -298,11 +298,11 @@ describe("Item and Slice in @Mapping.from", () => {
 
   it("fills targets from one item, or a slice, of a list field", async () => {
     const { diagnostics, from } = await resolve(`
-      @Mapping.from(Mapping.Item<Forms.ContactsForm.types, 0>) code1?: string;
-      @Mapping.from(Mapping.Item<Forms.ContactsForm.types, -1>) last?: string;
-      @Mapping.from(Mapping.Slice<Forms.ContactsForm.types, 0, 2>) firstTwo?: string[];
-      @Mapping.from(Mapping.Item<Forms.ContactsForm.sites, 0>) primary?: WireSite;
-      @Mapping.from(Mapping.Slice<Forms.ContactsForm.sites, 1>) others?: WireSite[];
+      @Mapping.from(Item<Forms.ContactsForm.types, 0>) code1?: string;
+      @Mapping.from(Item<Forms.ContactsForm.types, -1>) last?: string;
+      @Mapping.from(Slice<Forms.ContactsForm.types, 0, 2>) firstTwo?: string[];
+      @Mapping.from(Item<Forms.ContactsForm.sites, 0>) primary?: WireSite;
+      @Mapping.from(Slice<Forms.ContactsForm.sites, 1>) others?: WireSite[];
     `);
     expect(diagnostics).toEqual([]);
     expect(from.problems).toEqual([]);
@@ -326,7 +326,7 @@ describe("Item and Slice in @Mapping.from", () => {
 
   it("resolves each property's field and selection", async () => {
     const { program } = await resolve(`
-      @Mapping.from(Mapping.Item<Forms.ContactsForm.types, 1>) code2?: string;
+      @Mapping.from(Item<Forms.ContactsForm.types, 1>) code2?: string;
     `);
     const [code2] = program.resolveTypeReference("Wire.Root.code2");
     const { form, xml } = members(program);
@@ -344,17 +344,17 @@ describe("Item and Slice in @Mapping.from", () => {
   it.each([
     [
       "an item of a field that isn't a list",
-      "@Mapping.from(Mapping.Item<Forms.ContactsForm.applicant, 0>) code?: string;",
+      "@Mapping.from(Item<Forms.ContactsForm.applicant, 0>) code?: string;",
       "simpler-forms/expression-not-a-list",
     ],
     [
       "a slice filling a single element",
-      "@Mapping.from(Mapping.Slice<Forms.ContactsForm.types, 1>) code?: string;",
+      "@Mapping.from(Slice<Forms.ContactsForm.types, 1>) code?: string;",
       "simpler-forms/mapping-from-cardinality-mismatch",
     ],
     [
       "an item filling a list",
-      "@Mapping.from(Mapping.Item<Forms.ContactsForm.types, 0>) codes?: string[];",
+      "@Mapping.from(Item<Forms.ContactsForm.types, 0>) codes?: string[];",
       "simpler-forms/mapping-from-cardinality-mismatch",
     ],
   ])("reports %s", async (_, elements, code) => {
@@ -365,7 +365,7 @@ describe("Item and Slice in @Mapping.from", () => {
   it("rejects @Mapping.from on a target model", async () => {
     const [, diagnostics] = await Tester.compileAndDiagnose(
       spec(
-        `@Mapping.from(Mapping.Item<Forms.ContactsForm.types, 0>)
+        `@Mapping.from(Item<Forms.ContactsForm.types, 0>)
          model Root {}`,
         LIST_FORM,
       ),
@@ -375,7 +375,7 @@ describe("Item and Slice in @Mapping.from", () => {
 
   it("rejects an index that isn't a whole number", async () => {
     const { diagnostics } = await resolve(`
-      @Mapping.from(Mapping.Item<Forms.ContactsForm.types, "first">) code?: string;
+      @Mapping.from(Item<Forms.ContactsForm.types, "first">) code?: string;
     `);
     expectDiagnostics(diagnostics, { code: "invalid-argument" });
   });
@@ -449,7 +449,7 @@ describe("If with else in @Mapping.from", () => {
       @Mapping.from(${ifElse(
         "ContactsForm",
         "Forms.ContactsForm.applicant",
-        "Mapping.Item<Forms.ContactsForm.names, 0>",
+        "Item<Forms.ContactsForm.names, 0>",
       )})
       target?: string;
     `);
@@ -499,7 +499,7 @@ describe("If with else in @Mapping.from", () => {
   it.each([
     {
       source: "an item of a field that isn't a list",
-      otherwise: "Mapping.Item<Forms.ContactsForm.nickname, 0>",
+      otherwise: "Item<Forms.ContactsForm.nickname, 0>",
       code: "simpler-forms/expression-not-a-list",
     },
     {

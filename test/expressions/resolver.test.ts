@@ -74,19 +74,11 @@ describe("expression templates", () => {
       { $get: "applicant.address.state" },
     ],
     ["field below input", "Applicant.name", { $get: "applicant.name" }],
-    ["item", "Mapping.Item<Form.codes, 0>", { $get: "codes[0]" }],
-    ["item from end", "Mapping.Item<Form.codes, -1>", { $get: "codes[-1]" }],
-    ["slice", "Mapping.Slice<Form.lines, 1>", { $get: "lines[1:]" }],
-    [
-      "slice with stop",
-      "Mapping.Slice<Form.lines, 1, 3>",
-      { $get: "lines[1:3]" },
-    ],
-    [
-      "slice from start",
-      "Mapping.Slice<Form.lines, 0, 2>",
-      { $get: "lines[:2]" },
-    ],
+    ["item", "Item<Form.codes, 0>", { $get: "codes[0]" }],
+    ["item from end", "Item<Form.codes, -1>", { $get: "codes[-1]" }],
+    ["slice", "Slice<Form.lines, 1>", { $get: "lines[1:]" }],
+    ["slice with stop", "Slice<Form.lines, 1, 3>", { $get: "lines[1:3]" }],
+    ["slice from start", "Slice<Form.lines, 0, 2>", { $get: "lines[:2]" }],
     ["string literal", `"USA"`, "USA"],
     ["number literal", "5", 5],
     ["boolean literal", "true", true],
@@ -417,7 +409,7 @@ describe("malformed expressions", () => {
     ],
     [
       "item of single value",
-      "e: Mapping.Item<Form.country, 0>;",
+      "e: Item<Form.country, 0>;",
       "expression-not-a-list",
     ],
     [
@@ -433,7 +425,7 @@ describe("malformed expressions", () => {
     ],
     [
       "count of item",
-      "e: Count<Mapping.Item<Form.codes, 0>>;",
+      "e: Count<Item<Form.codes, 0>>;",
       "expression-not-a-list",
     ],
     [
@@ -463,7 +455,7 @@ describe("expression-not-a-list message", () => {
     ],
     [
       "item of list",
-      "e: Each<Mapping.Item<Form.codes, 0>>;",
+      "e: Each<Item<Form.codes, 0>>;",
       "Each reads a list, but Item<codes, 0> isn't one.",
     ],
   ])(

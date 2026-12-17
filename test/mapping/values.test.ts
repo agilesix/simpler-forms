@@ -257,7 +257,7 @@ describe("@Mapping.from condition", () => {
 
   it("takes one item of a list field as its source", async () => {
     const { diagnostics, when } = await condition(
-      `Is<Mapping.Item<Forms.Example.codes, 0>, "eq", "E">`,
+      `Is<Item<Forms.Example.codes, 0>, "eq", "E">`,
     );
     expect(diagnostics).toEqual([]);
     expect(when).toEqual(is({ $get: "codes[0]" }, "eq", "E"));

@@ -244,16 +244,16 @@ A route such as `Forms.PointOfContact.address::type.state` reads a field inside 
 A target that several forms fill repeats `@Mapping.for` once per form, and each property
 repeats `@Mapping.from` once per form: the one whose fields are in the form is used.
 
-A target can be filled from some of a list field's items. Name the field with `Mapping.Item`
-for one item, counting from 0 (`-1` is the last), or `Mapping.Slice` for a range, its end
-excluded. That fits a target that numbers its elements instead of repeating one:
+A target can be filled from some of a list field's items. Name the field with `Item` for one
+item, counting from 0 (`-1` is the last), or `Slice` for a range, its end excluded. That fits
+a target that numbers its elements instead of repeating one:
 
 ```tsp
 model Root {
-  @Mapping.from(Mapping.Item<Forms.Application.types, 0>) typeCode1: string;
-  @Mapping.from(Mapping.Item<Forms.Application.types, 1>) typeCode2?: string;
-  @Mapping.from(Mapping.Item<Forms.Application.sites, 0>) primarySite: Site;
-  @Mapping.from(Mapping.Slice<Forms.Application.sites, 1>) otherSites?: Site[];
+  @Mapping.from(Item<Forms.Application.types, 0>) typeCode1: string;
+  @Mapping.from(Item<Forms.Application.types, 1>) typeCode2?: string;
+  @Mapping.from(Item<Forms.Application.sites, 0>) primarySite: Site;
+  @Mapping.from(Slice<Forms.Application.sites, 1>) otherSites?: Site[];
 }
 ```
 

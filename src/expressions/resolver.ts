@@ -170,11 +170,7 @@ export function resolveExpression(
     const word =
       args && namespace === "SimplerForms" && WORDS.has(model.name)
         ? model.name
-        : args &&
-            namespace === "SimplerForms.Mapping" &&
-            (model.name === "Item" || model.name === "Slice")
-          ? model.name
-          : undefined;
+        : undefined;
     if (!word || !args) {
       report("expression-invalid", syntax, { type: getTypeName(model) });
       return undefined;
@@ -423,6 +419,8 @@ interface Scope {
 }
 
 const WORDS = new Set([
+  "Item",
+  "Slice",
   "Each",
   "Filter",
   "Count",

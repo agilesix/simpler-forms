@@ -329,7 +329,7 @@ export interface MappingRoot {
 }
 
 /**
- * Which items of a list field `Mapping.Item` or `Mapping.Slice` reads: one by `index`, or
+ * Which items of a list field `Item` or `Slice` reads: one by `index`, or
  * those from `start` to `stop`, excluded. A negative number counts back from the end.
  */
 export type MappingSelection =
