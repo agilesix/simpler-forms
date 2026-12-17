@@ -118,11 +118,7 @@ function valueOf(
     case "$round": {
       const input = run(arg.value);
       if (input == null) return input;
-      const value = amount(input);
-      const scale = 10 ** (arg.places ?? 0);
-      return (
-        (Math.sign(value) * Math.floor(Math.abs(value) * scale + 0.5)) / scale
-      );
+      return roundExactly(amount(input), arg.places ?? 0);
     }
   }
   throw new Error(`unknown word ${word}`);
@@ -175,6 +171,18 @@ function compare(left: unknown, operator: string, right: unknown): boolean {
 }
 
 /** An arithmetic input as a number: a number, or a decimal string. Throws for anything else. */
+/**
+ * `value` rounded to `places`, with halves away from zero. Rounds the shortest decimal form,
+ * so 2.675 gives 2.68 instead of the 2.67 its binary value gives.
+ */
+function roundExactly(value: number, places: number): number {
+  const [whole, fraction = ""] = Math.abs(value).toString().split(".");
+  if (fraction.length <= places) return value;
+  const digits = BigInt(whole + fraction.slice(0, places));
+  const rounded = Number(fraction[places]) >= 5 ? digits + 1n : digits;
+  return (Math.sign(value) * Number(rounded)) / 10 ** places;
+}
+
 function amount(value: unknown): number {
   if (typeof value === "number") return value;
   if (typeof value === "string" && /^-?\d+(\.\d+)?$/.test(value.trim()))
