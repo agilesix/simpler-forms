@@ -256,6 +256,22 @@ describe("@Mapping.for", () => {
     });
   });
 
+  it("accepts roots of two forms that share a name", async () => {
+    const diagnostics = await Tester.diagnose(
+      spec(
+        `${WIRE}
+        @Mapping.for(Mappings.Target.xml, Forms.Other.ContactsForm)
+        model OtherRoot { @Mapping.from(Forms.Other.ContactsForm.title) title: string; }`,
+        `${FORM}
+        namespace Other {
+          ${formMeta("other")}
+          model ContactsForm { title: string; }
+        }`,
+      ),
+    );
+    expectDiagnosticEmpty(diagnostics);
+  });
+
   it("accepts nested model used by two roots of one mapping", async () => {
     const diagnostics = await Tester.diagnose(
       spec(

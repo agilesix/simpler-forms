@@ -1,5 +1,6 @@
 import type {
   Enum,
+  EnumMember,
   Model,
   ModelProperty,
   Namespace,
@@ -366,12 +367,15 @@ function checkCatalogue(program: Program): void {
 function checkMappings(program: Program): void {
   const declared = declaredMappingSets(program);
   const roots = allMappingRoots(program);
-  const reported = new Set<string>();
-  const first = new Map<string, Model>();
+  // Key by the problem's target and message, and roots by mapping and form, so models that
+  // share a name in different namespaces stay apart.
+  const reported = new Map<unknown, Set<string>>();
+  const first = new Map<EnumMember, Map<Model, Model>>();
 
   for (const { root, mapping, form } of roots) {
-    const key = JSON.stringify([mapping.enum.name, mapping.name, form.name]);
-    const earlier = first.get(key);
+    const byForm = first.get(mapping) ?? new Map<Model, Model>();
+    first.set(mapping, byForm);
+    const earlier = byForm.get(form);
     if (earlier && earlier !== root) {
       reportDiagnostic(program, {
         code: "mapping-root-duplicate",
@@ -385,7 +389,7 @@ function checkMappings(program: Program): void {
       });
       continue;
     }
-    first.set(key, root);
+    byForm.set(form, root);
     if (!declared.has(mapping.enum))
       reportDiagnostic(program, {
         code: "mapping-target-undeclared",
@@ -401,9 +405,9 @@ function checkMappings(program: Program): void {
       // A wrapper element is a limit of what an emitter writes, not a broken link: the
       // emitter whose output can't hold one reports it.
       if (problem.code === "simpler-forms/mapping-from-wrapper") continue;
-      const key = JSON.stringify([problem.code, problem.message]);
-      if (reported.has(key)) continue;
-      reported.add(key);
+      const messages = reported.get(problem.target) ?? new Set<string>();
+      if (messages.has(problem.message)) continue;
+      reported.set(problem.target, messages.add(problem.message));
       program.reportDiagnostic(problem);
     }
   }
