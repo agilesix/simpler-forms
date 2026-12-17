@@ -51,7 +51,6 @@ export function resolveMappingProperty(
   const diagnostics: Diagnostic[] = [];
   const links = propMappingFrom(program, prop);
   let chosen: { from: Expression; when?: Expression } | undefined;
-  let failed: Diagnostic[] | undefined;
   for (const link of links) {
     const value = resolveExpression(program, link.value, scope, options);
     const when =
@@ -67,7 +66,8 @@ export function resolveMappingProperty(
       const unresolved = problems.every(
         (d) => d.code === "simpler-forms/expression-field-unresolved",
       );
-      if (!unresolved) failed ??= problems;
+      // Report a link for this form even when a later link resolves.
+      if (!unresolved) diagnostics.push(...problems);
       continue;
     }
     const expression = value.expression!;
@@ -86,8 +86,7 @@ export function resolveMappingProperty(
       ...(condition?.expression ? { when: condition.expression } : {}),
     };
   }
-  if (!chosen && failed) diagnostics.push(...failed);
-  else if (!chosen && links.length && !diagnostics.length)
+  if (!chosen && links.length && !diagnostics.length)
     diagnostics.push(
       createDiagnostic({
         code: "mapping-from-unresolved",

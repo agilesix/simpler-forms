@@ -468,6 +468,22 @@ describe("mappingDocument", () => {
       "simpler-forms/mapping-from-cardinality-mismatch",
     ]);
   });
+
+  it("reports error in @Mapping.from before one that resolves", async () => {
+    const [, diagnostics] = await Tester.compileAndDiagnose(
+      spec(`
+        @Mapping.for(xml, Forms.Example)
+        model Root {
+          @Mapping.from(F.title, When<F.title>)
+          @Mapping.from(F.title)
+          title?: string;
+        }
+      `),
+    );
+    expectDiagnostics(diagnostics, {
+      code: "simpler-forms/expression-condition-not-boolean",
+    });
+  });
 });
 
 describe("mappingDocument for target several forms fill", () => {
