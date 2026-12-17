@@ -69,7 +69,15 @@ export function comparisonType<Node>(
         },
       ],
     };
-  const as = given.type ?? (money ? "decimal" : undefined);
+  // Compare a DecimalString with null, "", or [] as JSON, so Answered<> works on money.
+  const blankTest =
+    (operator === "eq" || operator === "in") &&
+    checked.every(
+      ({ expression: e }) =>
+        isBlank(e) ||
+        (e.kind === "field" && isDecimalString(valueType(e, items(e)))),
+    );
+  const as = given.type ?? (money && !blankTest ? "decimal" : undefined);
   if (!as) return { problems: [] };
   const problems: ComparisonProblem<Node>[] = [];
   for (const { expression: e, node } of checked) {
@@ -304,3 +312,12 @@ export function withoutNull(type: Type): Type {
     .filter((t) => !isNull(t));
   return variants.length === 1 ? variants[0] : type;
 }
+
+/** Whether an expression is the literal `null`, `""`, or `[]`. */
+const isBlank = (e: Expression): boolean =>
+  e.kind === "list"
+    ? e.items.length === 0
+    : e.kind === "literal" &&
+      (e.value === null ||
+        e.value === "" ||
+        (Array.isArray(e.value) && e.value.length === 0));

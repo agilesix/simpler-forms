@@ -360,7 +360,8 @@ Is<Forms.Budget.requested, "lte", Forms.Budget.ceiling, As.decimal>
 
 A money scalar that extends `DecimalString` makes this the default. `Is` compares a field of
 that type `As.decimal` without being told, and any other `As` is reported as
-`expression-as-conflict`. `DecimalString` has no `@pattern` or description, so a scalar that
+`expression-as-conflict`. A test against `null`, `""`, or `[]`, such as `Answered<>`, compares
+the answer as JSON instead. `DecimalString` has no `@pattern` or description, so a scalar that
 extends it emits the same JSON Schema as one that extends `string`:
 
 ```tsp

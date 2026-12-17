@@ -126,7 +126,8 @@ model Count<Items extends Expression> {}
  * error, and a missing item of `Right` matches nothing. A literal that can't be read as `As`,
  * or a field whose type allows one, such as a `boolean` read `As.decimal`, is a compile error.
  * A `string` field isn't: its answers are checked when they're compared. A `DecimalString`
- * side makes `As` `decimal` when it isn't given, and any other `As` an error.
+ * side makes `As` `decimal` when it isn't given, and any other `As` an error. Compared with
+ * only `null`, `""`, or `[]`, as in `Answered<>`, it's compared as JSON.
  *
  * ```typespec
  * // { "$is": { "left": …, "operator": "lt", "right": …, "as": "decimal" } }

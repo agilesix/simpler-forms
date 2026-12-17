@@ -6,6 +6,7 @@ import {
   resolveExpression,
 } from "../../src/expressions/index.js";
 import { Tester, form } from "../tester.js";
+import { evaluate } from "./runtime.js";
 
 /** A form with a field of each kind of type `Is` can compare with `As`. */
 const FORM = `
@@ -286,9 +287,38 @@ describe("Is with DecimalString field", () => {
   );
 
   it.each([
+    ["null", `Is<Budget.amount, "eq", null>`],
+    ["empty string", `Is<Budget.amount, "eq", "">`],
+    ["blank values", `Is<Budget.amount, "in", [null, "", []]>`],
+  ])("omits as for blank test (%s)", async (_label, e) => {
+    const { json } = await compileBudget(`e: ${e};`);
+    expect(json().$is.as).toBeUndefined();
+  });
+
+  it("reports null literal under explicit As.decimal", async () => {
+    const { diagnostics } = await compileBudget(
+      `e: Is<Budget.amount, "eq", null, As.decimal>;`,
+    );
+    expectDiagnostics(diagnostics, { code: UNREADABLE });
+  });
+
+  it.each([
+    ["5.00", true],
+    ["", false],
+    [null, false],
+    [undefined, false],
+  ])(
+    "evaluates Answered on DecimalString field (%s)",
+    async (amount, answered) => {
+      const { json } = await compileBudget(`e: Answered<Budget.amount>;`);
+      const answers = amount === undefined ? {} : { amount };
+      expect(evaluate(json(), answers)).toBe(answered);
+    },
+  );
+
+  it.each([
     ["text literal", `Is<Budget.amount, "gt", "abc">`],
     ["exponent literal", `Is<Budget.amount, "gt", "1e3">`],
-    ["null literal", `Is<Budget.amount, "eq", null>`],
     ["boolean field", `Is<Budget.amount, "eq", Budget.flag>`],
   ])("reports unreadable side under inferred decimal (%s)", async (_l, e) => {
     const { diagnostics } = await compileBudget(`e: ${e};`);
