@@ -14,6 +14,7 @@ export type Expression =
       left: Expression;
       operator: ComparisonOperator;
       right: Expression;
+      as?: ComparisonType;
     }
   | { kind: "exists"; value: Expression }
   | { kind: "and" | "or"; conditions: Expression[] }
@@ -71,6 +72,10 @@ export interface ListExpression {
 
 /** The operators `Is` takes. */
 export type ComparisonOperator = "eq" | "lt" | "lte" | "gt" | "gte" | "in";
+
+/** The types `Is` can read both sides as, from the `As` enum. */
+export type ComparisonType =
+  "string" | "numeric" | "decimal" | "date" | "datetime";
 
 /** A literal JSON value in an expression. */
 export type LiteralValue =

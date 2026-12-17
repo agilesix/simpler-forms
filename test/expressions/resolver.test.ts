@@ -611,3 +611,43 @@ describe("expression paths through aliases", () => {
     });
   });
 });
+
+describe("Is with As", () => {
+  it.each(["string", "numeric", "decimal", "date", "datetime"])(
+    "writes as for each As member (%s)",
+    async (type) => {
+      const { json } = await compile(
+        `e: Is<Form.federal, "lt", Form.nonFederal, As.${type}>;`,
+      );
+      expect(json("e")).toEqual({
+        $is: {
+          left: { $get: "federal" },
+          operator: "lt",
+          right: { $get: "nonFederal" },
+          as: type,
+        },
+      });
+    },
+  );
+
+  it("reads As as named argument", async () => {
+    const { json } = await compile(
+      `e: Is<Form.country, "in", ["USA", "CAN"], As = As.string>;`,
+    );
+    expect(json("e")).toEqual({
+      $is: {
+        left: { $get: "country" },
+        operator: "in",
+        right: ["USA", "CAN"],
+        as: "string",
+      },
+    });
+  });
+
+  it("rejects As argument that isn't As member", async () => {
+    const { diagnostics } = await compile(
+      `e: Is<Form.federal, "lt", Form.nonFederal, "decimal">;`,
+    );
+    expectDiagnostics(diagnostics, { code: "invalid-argument" });
+  });
+});

@@ -66,6 +66,7 @@ export function expressionJson(
             left: json(e.left),
             operator: e.operator,
             right: json(e.right),
+            ...(e.as ? { as: e.as } : {}),
           },
         };
       case "exists":

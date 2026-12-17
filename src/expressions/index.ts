@@ -12,6 +12,7 @@ export type { ExpressionJsonOptions } from "./json.js";
 export { expressionFields } from "./fields.js";
 export type {
   ComparisonOperator,
+  ComparisonType,
   Expression,
   FieldExpression,
   ListExpression,

@@ -130,6 +130,7 @@ export {
   type ListExpression,
   type LiteralValue,
   type ComparisonOperator,
+  type ComparisonType,
 } from "./expressions/index.js";
 export type { MappingSelection } from "./model.js";
 

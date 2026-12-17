@@ -27,6 +27,7 @@ import {
 } from "./syntax.js";
 import type {
   ComparisonOperator,
+  ComparisonType,
   Expression,
   FieldExpression,
   ListExpression,
@@ -277,7 +278,21 @@ export function resolveExpression(
           report("expression-in-not-a-list", nodes[2], {});
           return undefined;
         }
-        return left && right && { kind: "is", left, operator, right };
+        const as = given(3) ? arg(3) : undefined;
+        const type =
+          as?.entityKind === "Type" && as.kind === "EnumMember"
+            ? (as.name as ComparisonType)
+            : undefined;
+        return (
+          left &&
+          right && {
+            kind: "is",
+            left,
+            operator,
+            right,
+            ...(type ? { as: type } : {}),
+          }
+        );
       }
       case "Exists": {
         const value = sub(0);

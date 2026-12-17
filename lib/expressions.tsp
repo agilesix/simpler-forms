@@ -118,12 +118,47 @@ model Count<Items extends Expression> {}
  * and `in`, which holds when `Left` is one of the items of the list `Right`. False when either
  * side has no value. Write "isn't" as `Not<Is<Left, "eq", Right>>`, and "contains" as `in` with
  * the list on the right: `Is<"E", "in", Form.codes>`.
+ *
+ * Without `As`, values of different JSON types are never equal or in order: `"5"` isn't `5`.
+ * With `As`, both sides are read as that type before they're compared, and with `in`, `Left`
+ * and each item of `Right` are. A value that can't be read as `As`, `null` included, is an
+ * error, and a missing item of `Right` matches nothing.
+ *
+ * ```typespec
+ * // { "$is": { "left": …, "operator": "lt", "right": …, "as": "decimal" } }
+ * Is<Form.amount, "lt", Form.limit, As.decimal>
+ * ```
  */
 model Is<
   Left extends Expression,
   Operator extends valueof "eq" | "lt" | "lte" | "gt" | "gte" | "in",
-  Right extends Expression
+  Right extends Expression,
+  As extends SimplerForms.As = never
 > {}
+
+/** The types `Is` can read both sides as before it compares them. */
+enum As {
+  /** A string, compared as text. A number isn't read as a string. */
+  string,
+
+  /** A JSON number or a numeric string such as `"12.5"`, read as a binary64 number. */
+  numeric,
+
+  /**
+   * A JSON number or a decimal string, compared exactly: `"100.0"` equals `"100.00"`. Use it
+   * for money.
+   */
+  decimal,
+
+  /** A `YYYY-MM-DD` date. */
+  date,
+
+  /**
+   * A date and time with an offset, such as `2026-12-17T09:30:00-05:00`, compared as an
+   * instant. One without an offset is an error.
+   */
+  datetime,
+}
 
 /** `$exists`: whether `Value` has a value. `null`, `""`, and `[]` do. */
 model Exists<Value extends Expression> {}

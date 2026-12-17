@@ -338,6 +338,15 @@ model Root {
 }
 ```
 
+`Is` compares values of the same JSON type, so `"100.00"` isn't `100`. Pass `As` to read both
+sides as one type first: `string`, `numeric`, `decimal`, `date`, or `datetime`. Compare money,
+which is a decimal string, with `As.decimal`, so `"100.0"` equals `"100.00"` and `"100.00"`
+isn't less than `"50.00"`. A value that can't be read as that type is an error:
+
+```tsp
+Is<Forms.Budget.requested, "lte", Forms.Budget.ceiling, As.decimal>
+```
+
 simpler-forms emits no mapping artifact itself: an emitter for the target format reads each
 root and its properties' expressions (see [Writing a target emitter](#writing-a-target-emitter)).
 
