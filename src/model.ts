@@ -181,7 +181,8 @@ export const allLayouts = (p: Program) =>
 
 /** A `@UI.field` on a layout entry: the field it lays out, and the reference's syntax. */
 export interface LayoutFieldRef {
-  field: ModelProperty;
+  /** The field `@UI.field` names: a property, or a `Path<[…]>`. */
+  field: ModelProperty | Model;
   node: Node;
 }
 

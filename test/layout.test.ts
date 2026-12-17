@@ -1062,3 +1062,128 @@ describe("conditions that can hide a required field", () => {
     );
   });
 });
+
+describe("Path references in layouts", () => {
+  /** The emitted layout and every diagnostic for one layout written two ways. */
+  const both = async (route: string, path: string) => {
+    const [a, b] = await Promise.all(
+      [route, path].map(async (layouts) => {
+        const { diagnostics, json } = await emit(layouts);
+        return { diagnostics, ui: json("forms/contacts/ui.json") };
+      }),
+    );
+    return { route: a, path: b };
+  };
+
+  it.each([
+    [
+      "entry",
+      `names: { payee: Contacts.payee::type.name; };`,
+      `names: { payee: Path<[Contacts.payee, Person.name]>; };`,
+    ],
+    [
+      "entry three steps deep",
+      `where: { county: Contacts.payee::type.address::type.county; };`,
+      `where: { county: Path<[Contacts.payee, Person.address, Address.county]>; };`,
+    ],
+    [
+      "@UI.field argument",
+      `where: { @UI.field(Contacts.payee::type.address) payee: { county: Address.county; }; };`,
+      `where: { @UI.field(Path<[Contacts.payee, Person.address]>) payee: { county: Address.county; }; };`,
+    ],
+    [
+      "flattened entry",
+      `extra: { @UI.flatten payee: Contacts.payee::type.address; };`,
+      `extra: { @UI.flatten payee: Path<[Contacts.payee, Person.address]>; };`,
+    ],
+    [
+      "condition source",
+      `extra: { @UI.hiddenWhen(Contacts.payee::type.title, "none") name: Contacts.manager::type.name; };`,
+      `extra: { @UI.hiddenWhen(Path<[Contacts.payee, Person.title]>, "none") name: Contacts.manager::type.name; };`,
+    ],
+    [
+      "enabledWhenAny source",
+      `extra: { @UI.enabledWhenAny(Contacts.payee::type.title, "a", "b") name: Contacts.manager::type.name; };`,
+      `extra: { @UI.enabledWhenAny(Path<[Contacts.payee, Person.title]>, "a", "b") name: Contacts.manager::type.name; };`,
+    ],
+  ])(
+    "emits the same layout for ::type and Path (%s)",
+    async (_, route, path) => {
+      const layout = (sections: string) => `
+      @UI.layout(Contacts)
+      model ContactsLayout {
+        ${sections}
+        ${everything}
+      }
+    `;
+      const result = await both(layout(route), layout(path));
+      expectDiagnosticEmpty(result.route.diagnostics);
+      expectDiagnosticEmpty(result.path.diagnostics);
+      expect(result.path.ui).toEqual(result.route.ui);
+    },
+  );
+
+  it("emits the same layout for ::type and Path relative to @UI.field", async () => {
+    const layout = (county: string) => `
+      model PersonWithoutCounty { @UI.omit county: ${county}; }
+      @UI.layout(Contacts)
+      model ContactsLayout {
+        @UI.field(Contacts.payee) payee: PersonWithoutCounty;
+        @UI.field(Contacts.manager) manager: PersonWithoutCounty;
+        contacts: { contacts: Contacts.contacts; };
+      }
+    `;
+    const result = await both(
+      layout("Person.address::type.county"),
+      layout("Path<[Person.address, Address.county]>"),
+    );
+    expectDiagnosticEmpty(result.route.diagnostics);
+    expectDiagnosticEmpty(result.path.diagnostics);
+    expect(result.path.ui).toEqual(result.route.ui);
+  });
+
+  it("reports a Path step that isn't a property of the previous step", async () => {
+    expectDiagnostics(
+      await diagnose(`
+        @UI.layout(Contacts)
+        model ContactsLayout {
+          ${everything}
+          names: { payee: Path<[Contacts.payee, Contact.name]>; };
+        }
+      `),
+      {
+        code: "simpler-forms/expression-path-step-unrelated",
+        message: /Contact.name isn't a property of Person/,
+      },
+    );
+  });
+
+  it("reports a Path that continues past a list", async () => {
+    expectDiagnostics(
+      await diagnose(`
+        @UI.layout(Contacts)
+        model ContactsLayout {
+          ${everything}
+          names: { name: Path<[Contacts.contacts, Contact.name]>; };
+        }
+      `),
+      { code: "simpler-forms/expression-path-through-list" },
+    );
+  });
+
+  it("reports a Path that starts outside the model laid out here", async () => {
+    expectDiagnostics(
+      await diagnose(`
+        @UI.layout(Contacts)
+        model ContactsLayout {
+          ${everything}
+          where: { county: Path<[Person.address, Address.county]>; };
+        }
+      `),
+      {
+        code: "simpler-forms/layout-ref-root",
+        message: /Path<\[Person.address, Address.county\]> starts from Person/,
+      },
+    );
+  });
+});

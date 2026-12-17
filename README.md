@@ -175,7 +175,9 @@ model PointOfContactLayout {
 ```
 
 - Its top-level properties are sections, in order, and a doc comment is a section's description.
-- A field reference places that field as its own model lays it out.
+- A field reference places that field as its own model lays it out. A reference to a nested
+  field names each step with `Path<[PointOfContact.address, Address.city]>`, or with
+  `PointOfContact.address::type.city`; both place the same field.
 - An entry typed as a model with `@UI.field(ref)` lays out that field's contents, listing only
   what changes and keeping the rest in their declared order. References inside it are relative
   to the field, so one entry model can serve several fields.

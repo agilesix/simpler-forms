@@ -157,53 +157,19 @@ export function resolveExpression(
     return result;
   };
 
-  /**
-   * A `Path<[…]>` as a field: each step after the first must be a property of the previous
-   * step's model, unwrapping `| null`, and no step but the last can be a list.
-   */
+  /** A `Path<[…]>` as a field. */
   const path = (
     model: Model,
     syntax: Syntax | undefined,
     scope: Scope,
     select?: MappingSelection,
   ): FieldExpression | undefined => {
-    const tuple = unwrap(model.templateMapper?.args[0]);
-    const values =
-      tuple?.entityKind === "Type" && tuple.kind === "Tuple"
-        ? tuple.values
-        : [];
-    const nodes = tupleSyntax(
-      program,
-      argumentSyntax(program, model, syntax)[0],
-      values.length,
-    );
-    if (!values.length || values.some((v) => v.kind !== "ModelProperty")) {
-      report("expression-path-invalid", syntax, {});
+    const result = pathSteps(program, model, syntax);
+    if ("code" in result) {
+      report(result.code, result.syntax, result.format);
       return undefined;
     }
-    const steps = values as ModelProperty[];
-    for (let i = 1; i < steps.length; i++) {
-      const [previous, step] = [steps[i - 1], steps[i]];
-      const at = nodes[i] ?? syntax;
-      if (isList(previous.type)) {
-        report("expression-path-through-list", at, {
-          previous: describe(previous),
-        });
-        return undefined;
-      }
-      const inner = objectOf(previous.type);
-      if (
-        !inner ||
-        !modelProperties(inner).some((p) => sameProperty(p, step))
-      ) {
-        report("expression-path-step-unrelated", at, {
-          step: describe(step),
-          previous: describe(previous),
-          type: inner?.name || getTypeName(previous.type),
-        });
-        return undefined;
-      }
-    }
+    const { steps } = result;
     return field(steps[steps.length - 1], syntax, scope, select, { steps });
   };
 
@@ -585,7 +551,7 @@ const isList = (type: Type) => {
 const listed = (prop: ModelProperty) => isList(prop.type);
 
 /** Whether a model is an instance of `Path<…>`. */
-const isPath = (model: Model) =>
+export const isPath = (model: Model) =>
   model.name === "Path" &&
   !!model.templateMapper &&
   !!model.namespace &&
@@ -597,8 +563,62 @@ interface PathRoute {
 }
 
 /** A path's steps as written: `Path<[Form.applicant, Applicant.name]>`. */
-const describePath = (steps: ModelProperty[]) =>
+export const describePath = (steps: ModelProperty[]) =>
   `Path<[${steps.map(describe).join(", ")}]>`;
+
+/**
+ * The steps of a `Path<[…]>`, or the diagnostic that explains why they aren't a path. Each
+ * step after the first must be a property of the previous step's model, unwrapping `| null`,
+ * and no step but the last can be a list.
+ */
+export function pathSteps(
+  program: Program,
+  model: Model,
+  syntax: Syntax | undefined,
+):
+  | { steps: ModelProperty[] }
+  | {
+      code:
+        | "expression-path-invalid"
+        | "expression-path-through-list"
+        | "expression-path-step-unrelated";
+      syntax: Syntax | undefined;
+      format: Record<string, string>;
+    } {
+  const tuple = unwrap(model.templateMapper?.args[0]);
+  const values =
+    tuple?.entityKind === "Type" && tuple.kind === "Tuple" ? tuple.values : [];
+  const nodes = tupleSyntax(
+    program,
+    argumentSyntax(program, model, syntax)[0],
+    values.length,
+  );
+  if (!values.length || values.some((v) => v.kind !== "ModelProperty"))
+    return { code: "expression-path-invalid", syntax, format: {} };
+  const steps = values as ModelProperty[];
+  for (let i = 1; i < steps.length; i++) {
+    const [previous, step] = [steps[i - 1], steps[i]];
+    const at = nodes[i] ?? syntax;
+    if (isList(previous.type))
+      return {
+        code: "expression-path-through-list",
+        syntax: at,
+        format: { previous: describe(previous) },
+      };
+    const inner = objectOf(previous.type);
+    if (!inner || !modelProperties(inner).some((p) => sameProperty(p, step)))
+      return {
+        code: "expression-path-step-unrelated",
+        syntax: at,
+        format: {
+          step: describe(step),
+          previous: describe(previous),
+          type: inner?.name || getTypeName(previous.type),
+        },
+      };
+  }
+  return { steps };
+}
 
 /** The same property, or one copied from the other by a spread, `is`, or `OmitProperties`. */
 function sameProperty(found: ModelProperty, wanted: ModelProperty): boolean {

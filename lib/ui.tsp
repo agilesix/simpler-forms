@@ -3,6 +3,7 @@
 // file, not an entry point, and an unimplemented `extern dec` is an error.
 import "../dist/src/index.js";
 import "./types.tsp";
+import "./expressions.tsp";
 
 using TypeSpec.Reflection;
 
@@ -12,7 +13,9 @@ namespace SimplerForms.UI;
  * This model is a presentation of `form`. Its properties are sections, in order.
  *
  * A property inside a section is one of three things. A field reference
- * (`payee: Form.payee;`) places that field as its model lays it out. A model with
+ * (`payee: Form.payee;`) places that field as its model lays it out. A nested field's
+ * reference names each step, `Path<[Form.payee, Person.name]>`, or uses
+ * `Form.payee::type.name`. A model with
  * `@UI.field` places that field with the changes it lists. A model without `@UI.field` is a
  * new group of only what it lists.
  */
@@ -22,7 +25,10 @@ extern dec layout(target: Model, form: Model);
  * Lay out one field's contents here. Entries inside are relative to the field's type, or
  * its item type for a list. The field's unlisted children follow in their declared order.
  */
-extern dec field(target: ModelProperty, field: ModelProperty);
+extern dec field(
+  target: ModelProperty,
+  field: ModelProperty | SimplerForms.Path<ModelProperty[]>
+);
 
 /** Place the referenced field's children here instead of as a group of their own. */
 extern dec flatten(target: ModelProperty);
@@ -58,7 +64,7 @@ extern dec readOnly(target: ModelProperty);
 
 extern dec visibleWhen(
   target: ModelProperty,
-  source: ModelProperty,
+  source: ModelProperty | SimplerForms.Path<ModelProperty[]>,
   equals: valueof unknown
 );
 /**
@@ -71,7 +77,7 @@ extern dec visibleWhen(
  */
 extern dec hiddenWhen(
   target: ModelProperty,
-  source: ModelProperty,
+  source: ModelProperty | SimplerForms.Path<ModelProperty[]>,
   equals: valueof unknown
 );
 /**
@@ -83,7 +89,7 @@ extern dec hiddenWhen(
  */
 extern dec enabledWhen(
   target: ModelProperty,
-  source: ModelProperty,
+  source: ModelProperty | SimplerForms.Path<ModelProperty[]>,
   equals: valueof unknown,
   options?: valueof SimplerForms.ConditionOptions
 );
@@ -97,13 +103,13 @@ extern dec enabledWhen(
  */
 extern dec disabledWhen(
   target: ModelProperty,
-  source: ModelProperty,
+  source: ModelProperty | SimplerForms.Path<ModelProperty[]>,
   equals: valueof unknown
 );
 /** Enable the field when the source equals any one of the supplied values. */
 extern dec enabledWhenAny(
   target: ModelProperty,
-  source: ModelProperty,
+  source: ModelProperty | SimplerForms.Path<ModelProperty[]>,
   ...equals: valueof unknown[]
 );
 /** Enable the field once a sibling list reaches the declared entry count. */
@@ -123,6 +129,6 @@ extern dec enabledWhenCountOrPresent(
 );
 extern dec readOnlyWhen(
   target: ModelProperty,
-  source: ModelProperty,
+  source: ModelProperty | SimplerForms.Path<ModelProperty[]>,
   equals: valueof unknown
 );

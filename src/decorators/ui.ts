@@ -27,9 +27,14 @@ export const $layout = (ctx: Ctx, target: Model, form: Model) =>
 /**
  * Records the argument's syntax as well as the property it resolves to. A reference to a
  * nested occurrence (`Form.payee::type.address`) resolves to the declaration, so the
- * syntax is the only place the occurrence's path survives.
+ * syntax is the only place the occurrence's path survives. A `Path<[…]>` names every step
+ * itself.
  */
-export const $field = (ctx: Ctx, target: ModelProperty, field: ModelProperty) =>
+export const $field = (
+  ctx: Ctx,
+  target: ModelProperty,
+  field: ModelProperty | Model,
+) =>
   set(ctx, stateKeys.layoutField, target, {
     field,
     node: ctx.getArgumentTarget(0),
@@ -110,7 +115,7 @@ export const $readOnly = (ctx: Ctx, target: ModelProperty) =>
 export const $visibleWhen = (
   ctx: Ctx,
   target: ModelProperty,
-  source: ModelProperty,
+  source: ModelProperty | Model,
   equals: unknown,
 ) => push(ctx, stateKeys.visibleWhen, target, condition(source, equals));
 
@@ -126,7 +131,7 @@ export const $visibleWhen = (
 export const $hiddenWhen = (
   ctx: Ctx,
   target: ModelProperty,
-  source: ModelProperty,
+  source: ModelProperty | Model,
   equals: unknown,
 ) =>
   push(
@@ -143,7 +148,7 @@ export const $hiddenWhen = (
 export const $enabledWhen = (
   ctx: Ctx,
   target: ModelProperty,
-  source: ModelProperty,
+  source: ModelProperty | Model,
   equals: unknown,
   options?: { whileUnanswered?: boolean },
 ) =>
@@ -155,14 +160,14 @@ export const $enabledWhen = (
 export const $disabledWhen = (
   ctx: Ctx,
   target: ModelProperty,
-  source: ModelProperty,
+  source: ModelProperty | Model,
   equals: unknown,
 ) => push(ctx, stateKeys.enabledWhen, target, negatedCondition(source, equals));
 
 export const $enabledWhenAny = (
   ctx: Ctx,
   target: ModelProperty,
-  source: ModelProperty,
+  source: ModelProperty | Model,
   ...equals: unknown[]
 ) => {
   const base = condition(source, null);
@@ -210,6 +215,6 @@ export const $enabledWhenCountOrPresent = (
 export const $readOnlyWhen = (
   ctx: Ctx,
   target: ModelProperty,
-  source: ModelProperty,
+  source: ModelProperty | Model,
   equals: unknown,
 ) => push(ctx, stateKeys.readOnlyWhen, target, condition(source, equals));
