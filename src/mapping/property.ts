@@ -56,7 +56,10 @@ export function resolveMappingProperty(
     const value = resolveExpression(program, link.value, scope, options);
     const condition =
       link.condition &&
-      resolveExpression(program, link.condition, scope, options);
+      resolveExpression(program, link.condition, scope, {
+        ...options,
+        condition: "@Mapping.from's condition",
+      });
     const problems = [...value.diagnostics, ...(condition?.diagnostics ?? [])];
     if (problems.length) {
       const unresolved = problems.every(

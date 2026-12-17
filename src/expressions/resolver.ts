@@ -14,6 +14,7 @@ import {
 import { behind } from "../layout.js";
 import { createDiagnostic } from "../lib.js";
 import { comparisonType } from "./comparison-types.js";
+import { conditionProblem } from "./condition-types.js";
 import {
   declaredTransformSets,
   type MappingSelection,
@@ -74,6 +75,24 @@ export function resolveExpression(
         ...(messageId ? { messageId } : {}),
       } as Parameters<typeof createDiagnostic>[0]),
     );
+
+  /** `expression`, or undefined with a diagnostic when it can't be true or false. */
+  const condition = (
+    expression: Expression | undefined,
+    syntax: Syntax | undefined,
+    name: string,
+  ): Expression | undefined => {
+    const problem =
+      expression && conditionProblem(program, expression, describeExpression);
+    if (!problem) return expression;
+    report(
+      "expression-condition-not-boolean",
+      syntax,
+      { condition: name, ...problem.format },
+      problem.messageId,
+    );
+    return undefined;
+  };
 
   const read = (
     entity: Type | Value | undefined,
@@ -265,7 +284,7 @@ export function resolveExpression(
           const value = sub(1, inner);
           return value && { kind: "each", items, return: value };
         }
-        const where = sub(1, inner);
+        const where = condition(sub(1, inner), nodes[1], "Filter's Where");
         return where && { kind: "filter", items, where };
       }
       case "Count": {
@@ -320,26 +339,35 @@ export function resolveExpression(
         return value && { kind: "exists", value };
       }
       case "Not": {
-        const condition = sub(0);
-        return condition && { kind: "not", condition };
+        const negated = condition(sub(0), nodes[0], "Not's condition");
+        return negated && { kind: "not", condition: negated };
       }
       case "And":
       case "Or": {
-        const conditions = entries(0);
-        return (
-          conditions && {
-            kind: word === "And" ? "and" : "or",
-            conditions,
-          }
+        const tuple = arg(0);
+        const items =
+          tuple?.entityKind === "Type" && tuple.kind === "Tuple"
+            ? tupleSyntax(program, nodes[0], tuple.values.length)
+            : [];
+        const conditions = entries(0)?.map((e, i) =>
+          condition(e, items[i] ?? nodes[0], `Each condition of ${word}`),
         );
+        if (!conditions?.every((c) => c)) return undefined;
+        return {
+          kind: word === "And" ? "and" : "or",
+          conditions: conditions as Expression[],
+        };
       }
       case "If": {
-        const [condition, then] = [sub(0), sub(1)];
+        const [test, then] = [
+          condition(sub(0), nodes[0], "If's condition"),
+          sub(1),
+        ];
         const otherwise = given(2) ? sub(2) : undefined;
-        if (!condition || !then || (given(2) && !otherwise)) return undefined;
+        if (!test || !then || (given(2) && !otherwise)) return undefined;
         return {
           kind: "if",
-          condition,
+          condition: test,
           then,
           ...(otherwise ? { else: otherwise } : {}),
         };
@@ -454,11 +482,15 @@ export function resolveExpression(
     node: argument.node,
     bindings: new Map<string, Syntax>(),
   };
-  const expression = read(argument.value, top && expand(program, top), {
+  const syntax = top && expand(program, top);
+  const value = read(argument.value, syntax, {
     models: roots,
     name: roots.map((r) => r.name || "an anonymous model").join(" or "),
     ...(options.root ? { item: true as const } : {}),
   });
+  const expression = options.condition
+    ? condition(value, syntax, options.condition)
+    : value;
   return diagnostics.length || !expression
     ? { diagnostics }
     : { expression, diagnostics };
@@ -474,6 +506,11 @@ export interface ResolveExpressionOptions {
    * model.
    */
   direct?: boolean;
+  /**
+   * Read the expression as a condition, which must be true or false. The string names the
+   * condition in a diagnostic, e.g. `@Mapping.from's condition`.
+   */
+  condition?: string;
 }
 
 /**

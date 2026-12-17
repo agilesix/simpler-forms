@@ -361,6 +361,15 @@ export const $lib = createTypeSpecLibrary({
         default: paramMessage`${"field"} is a DecimalString, which Is compares as decimal, but it's given As.${"as"}. Remove As, or use As.decimal.`,
       },
     },
+    "expression-condition-not-boolean": {
+      severity: "error",
+      messages: {
+        default: paramMessage`${"condition"} must be true or false, but it's ${"value"}.`,
+        field: paramMessage`${"condition"} must be true or false, but ${"field"} is ${"value"}.`,
+        fieldCan: paramMessage`${"condition"} must be true or false, but ${"field"} can be ${"value"}.`,
+        result: paramMessage`${"condition"} must be true or false, but ${"word"} gives ${"value"}.`,
+      },
+    },
     "expression-slice-negative": {
       severity: "error",
       messages: {

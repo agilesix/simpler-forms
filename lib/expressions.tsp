@@ -111,7 +111,8 @@ model Count<Items extends Expression> {}
 // Logic ----------------------------------------------------------------------
 //
 // A condition is `true` or `false`, and one with no value is `false`, so a rule doesn't fire
-// on an unanswered question. Any other value, `null` included, is an error.
+// on an unanswered question. Any other value, `null` included, is an error. A condition whose
+// type can't be a boolean, such as a `string` field or `Count`, is a compile error.
 
 /**
  * `$is`: whether `Left Operator Right` holds. The operators are `eq`, `lt`, `lte`, `gt`, `gte`,

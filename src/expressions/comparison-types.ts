@@ -111,7 +111,7 @@ export function comparisonType<Node>(
 }
 
 /** The value kind of each word that gives a number or a boolean, and its template's name. */
-const RESULTS: Partial<
+export const RESULTS: Partial<
   Record<Expression["kind"], { word: string; kind: "number" | "boolean" }>
 > = {
   count: { word: "Count", kind: "number" },
@@ -131,7 +131,10 @@ const RESULTS: Partial<
  * The type of a field's value: the item type for `Item<…>`, or with `items`, the type of each
  * item of the list field. Undefined when `items` is set and the field isn't a list.
  */
-function valueType(field: FieldExpression, items: boolean): Type | undefined {
+export function valueType(
+  field: FieldExpression,
+  items: boolean,
+): Type | undefined {
   let type = withoutNull(field.property.type);
   if (field.select && "index" in field.select) type = itemOf(type) ?? type;
   return items ? itemOf(type) : type;
@@ -269,7 +272,7 @@ export function isDecimalString(type: Type | undefined): boolean {
  * The kind of a scalar's values in JSON, read through `@encode` on the property or the scalar:
  * `unixTimestamp` gives a number, and `rfc7231` a string that isn't RFC 3339.
  */
-function valueKind(
+export function valueKind(
   program: Program,
   scalar: Scalar,
   property?: ModelProperty,
@@ -294,7 +297,7 @@ const isNull = (type: Type) =>
   type.kind === "Intrinsic" && type.name === "null";
 
 /** A type without `| null`: `Applicant` for `Applicant | null`. */
-function withoutNull(type: Type): Type {
+export function withoutNull(type: Type): Type {
   if (type.kind !== "Union") return type;
   const variants = [...type.variants.values()]
     .map((v) => v.type)

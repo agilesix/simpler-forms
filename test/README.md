@@ -21,6 +21,7 @@ own `cases/expressions`.
 | `catalogue.test.ts`                    |   127 | `@Meta.tags` and `@Meta.entities`, and the catalogue entry                                |
 | `expressions/resolver.test.ts`         |   653 | `resolveExpression` and `expressionJson`: every template, paths, aliases, and diagnostics |
 | `expressions/comparison-types.test.ts` |   297 | `Is` with `As`: compile-time reading checks and `DecimalString` inference                 |
+| `expressions/condition-types.test.ts`  |   204 | Compile-time checks that a condition is true or false                                     |
 | `expressions/cases.test.ts`            |    44 | `cases/expressions`: each case's shape and expected output                                |
 | `expressions/runtime.ts`               |   303 | Reference evaluator for `cases/expressions`                                               |
 | `tester.ts`                            |    58 | Shared harness — `Tester`, `form()`, `bank()`, `formMeta()`                               |
