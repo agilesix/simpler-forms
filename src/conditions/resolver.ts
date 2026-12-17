@@ -48,7 +48,9 @@ export function resolveCondition(
 ): { condition?: ResolvedCondition; diagnostics: Diagnostic[] } {
   const inputs = [...(inner ? [inner] : []), ...outer];
   const { expression, diagnostics } = declaration.condition
-    ? resolveExpression(program, declaration.condition, inputs)
+    ? resolveExpression(program, declaration.condition, inputs, {
+        condition: `${declaration.decorator}'s condition`,
+      })
     : { expression: ALWAYS, diagnostics: [] as Diagnostic[] };
   let subject: string[] | undefined;
   if (declaration.subject) {

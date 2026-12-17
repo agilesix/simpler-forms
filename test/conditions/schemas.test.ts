@@ -895,3 +895,29 @@ describe("condition named with alias", () => {
     expectDiagnostics(diagnostics, { code: "circular-alias-type" });
   });
 });
+
+describe("condition decorator with condition that can't be true or false", () => {
+  it.each([
+    [
+      "@UI.visible",
+      "@UI.visible(F.items)",
+      "@UI.visible's condition must be true or false, but items is a list.",
+    ],
+    [
+      "@Validation.required",
+      "@Validation.required(F.kind)",
+      `@Validation.required's condition must be true or false, but kind can be "New".`,
+    ],
+    [
+      "And entry",
+      "@UI.enabled(And<[F.flag, F.kind]>)",
+      `Each condition of And must be true or false, but kind can be "New".`,
+    ],
+  ])("reports compile error (%s)", async (_, decorator, message) => {
+    const [, diagnostics] = await compile(form(decorator));
+    expectDiagnostics(diagnostics, {
+      code: "simpler-forms/expression-condition-not-boolean",
+      message,
+    });
+  });
+});
