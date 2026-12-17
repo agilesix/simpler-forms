@@ -122,7 +122,9 @@ model Count<Items extends Expression> {}
  * Without `As`, values of different JSON types are never equal or in order: `"5"` isn't `5`.
  * With `As`, both sides are read as that type before they're compared, and with `in`, `Left`
  * and each item of `Right` are. A value that can't be read as `As`, `null` included, is an
- * error, and a missing item of `Right` matches nothing.
+ * error, and a missing item of `Right` matches nothing. A literal that can't be read as `As`,
+ * or a field whose type allows one, such as a `boolean` read `As.decimal`, is a compile error.
+ * A `string` field isn't: its answers are checked when they're compared.
  *
  * ```typespec
  * // { "$is": { "left": …, "operator": "lt", "right": …, "as": "decimal" } }

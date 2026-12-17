@@ -341,7 +341,9 @@ model Root {
 `Is` compares values of the same JSON type, so `"100.00"` isn't `100`. Pass `As` to read both
 sides as one type first: `string`, `numeric`, `decimal`, `date`, or `datetime`. Compare money,
 which is a decimal string, with `As.decimal`, so `"100.0"` equals `"100.00"` and `"100.00"`
-isn't less than `"50.00"`. A value that can't be read as that type is an error:
+isn't less than `"50.00"`. A value that can't be read as that type is an error. When that's
+known at compile time, such as a literal `"abc"` or a `boolean` field read `As.decimal`, it's
+reported as `expression-unreadable-as`:
 
 ```tsp
 Is<Forms.Budget.requested, "lte", Forms.Budget.ceiling, As.decimal>

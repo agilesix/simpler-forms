@@ -347,6 +347,20 @@ export const $lib = createTypeSpecLibrary({
         default: `Is with "in" holds when the left side is one of a list's items, so its right side is a tuple, e.g. ["A", "B"], or a list field.`,
       },
     },
+    "expression-unreadable-as": {
+      severity: "error",
+      messages: {
+        default: paramMessage`Is reads both sides as ${"as"}, but ${"value"} can't be read as ${"as"}.`,
+        field: paramMessage`Is reads both sides as ${"as"}, but ${"field"} can be ${"value"}, which can't be read as ${"as"}.`,
+        result: paramMessage`Is reads both sides as ${"as"}, but ${"word"} gives a ${"value"}, which can't be read as ${"as"}.`,
+      },
+    },
+    "expression-as-conflict": {
+      severity: "error",
+      messages: {
+        default: paramMessage`${"field"} is a DecimalString, which Is compares as decimal, but it's given As.${"as"}. Remove As, or use As.decimal.`,
+      },
+    },
     "expression-slice-negative": {
       severity: "error",
       messages: {

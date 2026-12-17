@@ -13,6 +13,7 @@ import {
 } from "@typespec/compiler";
 import { behind } from "../layout.js";
 import { createDiagnostic } from "../lib.js";
+import { comparisonType } from "./comparison-types.js";
 import {
   declaredTransformSets,
   type MappingSelection,
@@ -63,12 +64,14 @@ export function resolveExpression(
     code: Parameters<typeof createDiagnostic>[0]["code"],
     syntax: Syntax | undefined,
     format: Record<string, string>,
+    messageId?: string,
   ) =>
     diagnostics.push(
       createDiagnostic({
         code,
         target: syntax?.node ?? fallback,
         format,
+        ...(messageId ? { messageId } : {}),
       } as Parameters<typeof createDiagnostic>[0]),
     );
 
@@ -278,21 +281,39 @@ export function resolveExpression(
           report("expression-in-not-a-list", nodes[2], {});
           return undefined;
         }
-        const as = given(3) ? arg(3) : undefined;
-        const type =
-          as?.entityKind === "Type" && as.kind === "EnumMember"
-            ? (as.name as ComparisonType)
-            : undefined;
-        return (
-          left &&
-          right && {
-            kind: "is",
-            left,
-            operator,
-            right,
-            ...(type ? { as: type } : {}),
-          }
+        if (!left || !right) return undefined;
+        const member = given(3) ? arg(3) : undefined;
+        const items =
+          operator === "in" && right.kind === "list"
+            ? tupleSyntax(program, nodes[2], right.items.length)
+            : [];
+        const { as, problems } = comparisonType(
+          program,
+          {
+            left: { expression: left, node: nodes[0] },
+            right: { expression: right, node: nodes[2] },
+            ...(right.kind === "list" && operator === "in"
+              ? {
+                  items: right.items.map((expression, i) => ({
+                    expression,
+                    node: items[i] ?? nodes[2],
+                  })),
+                }
+              : {}),
+          },
+          operator,
+          {
+            type:
+              member?.entityKind === "Type" && member.kind === "EnumMember"
+                ? (member.name as ComparisonType)
+                : undefined,
+            node: nodes[3],
+          },
+          describeExpression,
         );
+        for (const p of problems) report(p.code, p.node, p.format, p.messageId);
+        if (problems.length) return undefined;
+        return { kind: "is", left, operator, right, ...(as ? { as } : {}) };
       }
       case "Exists": {
         const value = sub(0);

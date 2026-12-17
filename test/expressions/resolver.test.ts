@@ -617,13 +617,13 @@ describe("Is with As", () => {
     "writes as for each As member (%s)",
     async (type) => {
       const { json } = await compile(
-        `e: Is<Form.federal, "lt", Form.nonFederal, As.${type}>;`,
+        `e: Is<Form.country, "lt", Path<[Form.applicant, Applicant.name]>, As.${type}>;`,
       );
       expect(json("e")).toEqual({
         $is: {
-          left: { $get: "federal" },
+          left: { $get: "country" },
           operator: "lt",
-          right: { $get: "nonFederal" },
+          right: { $get: "applicant.name" },
           as: type,
         },
       });
