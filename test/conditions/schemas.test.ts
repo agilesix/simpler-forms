@@ -681,6 +681,56 @@ describe("rule for value in list field", () => {
   });
 });
 
+describe("decimal string compared with 0", () => {
+  const money = "scalar Money extends DecimalString;";
+  const positive = `Is<F.amount, "gt", 0>`;
+
+  it.each([
+    ["missing amount", {}],
+    ["zero with cents", { amount: "0.00" }],
+    ["zero", { amount: "0" }],
+    ["one cent", { amount: "0.01" }],
+    ["negative amount", { amount: "-5.00" }],
+    ["whole amount", { amount: "100.00" }],
+  ])("holds when expression runtime does (%s)", async (_, data) => {
+    const { ui, schema } = await emit(
+      form(
+        `@UI.visible(${positive}) @Validation.required(${positive})`,
+        "amount?: Money;",
+      ) + money,
+    );
+    const expected = evaluate(
+      {
+        $is: {
+          left: { $get: "amount" },
+          operator: "gt",
+          right: 0,
+          as: "decimal",
+        },
+      },
+      data,
+    );
+    expect(holds(ruleOf(ui, `${P}/note`)!.condition, data)).toBe(expected);
+    const ifHolds = new Ajv({ strict: false }).compile(schema.allOf[0].if);
+    expect(ifHolds(data)).toBe(expected);
+  });
+
+  it.each([
+    ["gte 0", `Is<F.amount, "gte", 0>`],
+    ["eq decimal string", `Is<F.amount, "eq", "100.00">`],
+    ["string As", `Is<F.text, "eq", "a", As.string>`],
+  ])("rejects other comparison with As (%s)", async (_, condition) => {
+    const [, diagnostics] = await compile(
+      form(`@UI.visible(${condition})`, "amount?: Money; text?: string;") +
+        money,
+    );
+    expectDiagnostics(diagnostics, {
+      code: "simpler-forms/condition-unsupported",
+      message: /As\.(decimal|string)/,
+    });
+  });
+});
+
 describe("JSON Schema if conditions", () => {
   it.each([
     [

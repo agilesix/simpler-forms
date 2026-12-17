@@ -52,7 +52,8 @@ function leaf(expression: Expression, pathOf: PathOf): Leaf {
     return { path: fieldPath(expression.value, pathOf), schema: ANY_TYPE };
   if (expression.kind !== "is")
     throw new ConditionProblem(`${expression.kind} isn't a condition`);
-  const { left, operator, right } = expression;
+  const { left, operator, right, as } = expression;
+  if (as) return comparisonAs(expression, as, pathOf);
   if (left.kind === "count") {
     const minimum = literalOf(right);
     if (
@@ -103,6 +104,33 @@ function leaf(expression: Expression, pathOf: PathOf): Leaf {
     gte: "minimum",
   }[operator];
   return { path, schema: { type: "number", [bound]: literal } };
+}
+
+/** A positive unsigned decimal string: one with a non-zero digit. */
+const POSITIVE_DECIMAL = "^(?=.*[1-9])\\d+(?:\\.\\d+)?$";
+
+/**
+ * A comparison that reads both sides `as` one type. JSON Schema can't read a string as a
+ * number, so only `Is<money, "gt", 0>` on a decimal string has a schema: a pattern.
+ */
+function comparisonAs(
+  expression: Extract<Expression, { kind: "is" }>,
+  as: string,
+  pathOf: PathOf,
+): Leaf {
+  const zero = literalOf(expression.right);
+  if (
+    as === "decimal" &&
+    expression.operator === "gt" &&
+    (zero === 0 || (typeof zero === "string" && /^0+(?:\.0+)?$/.test(zero)))
+  )
+    return {
+      path: fieldPath(expression.left, pathOf),
+      schema: { type: "string", pattern: POSITIVE_DECIMAL },
+    };
+  throw new ConditionProblem(
+    `it reads values As.${as}, which JSON Schema can't do except for a decimal "gt" 0`,
+  );
 }
 
 /**

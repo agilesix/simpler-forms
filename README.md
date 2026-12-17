@@ -178,6 +178,8 @@ model Application {
 - The UI conditions are written as JSON Forms rules, and the validation ones as JSON Schema
   `if`/`then`. A condition that neither can express, such as a comparison of two fields, is a
   compile error.
+- A comparison with `As` is a compile error, except a decimal compared `"gt"` 0, such as
+  `Is<Budget.requested, "gt", 0>` on a `DecimalString` field. It's written as a pattern.
 
 ### Formulas
 

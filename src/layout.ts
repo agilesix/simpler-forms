@@ -757,7 +757,7 @@ interface Predicate {
 
 /**
  * The conditions an expression ANDs together, each as a predicate on one field. Skips a
- * condition that isn't one: a count, or an OR of different fields.
+ * condition that isn't one: a count, a comparison with `As`, or an OR of different fields.
  */
 function conditionPredicates(
   expression: Expression,
@@ -792,7 +792,7 @@ function conditionPredicates(
         values: atoms.flatMap((a) => a!.values),
       };
     }
-    if (e.kind !== "is" || e.left.kind !== "field") return undefined;
+    if (e.kind !== "is" || e.left.kind !== "field" || e.as) return undefined;
     const right = e.right;
     const values =
       e.operator === "in" && right.kind === "list"
