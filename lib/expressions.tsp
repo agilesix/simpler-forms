@@ -96,8 +96,8 @@ model Slice<
 model Each<Items extends Expression, Return extends Expression = never> {}
 
 /**
- * `$filter`: the items of the list `Items` for which `Where` holds. `Where` is any expression,
- * evaluated for each item. Fields in `Where` are read from the item's model, or from the form,
+ * `$filter`: the items of the list `Items` for which `Where` holds. `Where` is a condition,
+ * evaluated for each item, and an item it gives no value for is left out. Fields in `Where` are read from the item's model, or from the form,
  * as in `Each`.
  */
 model Filter<Items extends Expression, Where extends Expression> {}
@@ -109,6 +109,9 @@ model Filter<Items extends Expression, Where extends Expression> {}
 model Count<Items extends Expression> {}
 
 // Logic ----------------------------------------------------------------------
+//
+// A condition is `true` or `false`, and one with no value is `false`, so a rule doesn't fire
+// on an unanswered question. Any other value, `null` included, is an error.
 
 /**
  * `$is`: whether `Left Operator Right` holds. The operators are `eq`, `lt`, `lte`, `gt`, `gte`,
@@ -125,10 +128,10 @@ model Is<
 /** `$exists`: whether `Value` has a value. `null`, `""`, and `[]` do. */
 model Exists<Value extends Expression> {}
 
-/** `$and`: whether every condition holds. */
+/** `$and`: whether every condition holds. False when `Conditions` has no value. */
 model And<Conditions extends Expression[]> {}
 
-/** `$or`: whether any condition holds. */
+/** `$or`: whether any condition holds. False when `Conditions` has no value. */
 model Or<Conditions extends Expression[]> {}
 
 /** `$not`: whether `Condition` doesn't hold. True when `Condition` has no value. */
@@ -137,7 +140,8 @@ model Not<Condition extends Expression> {}
 // Choice ---------------------------------------------------------------------
 
 /**
- * `$if`: `Then` if `Condition` holds, otherwise `Else`, or no value without `Else`.
+ * `$if`: `Then` if `Condition` holds, otherwise `Else`, or no value without `Else`. A
+ * `Condition` with no value doesn't hold.
  *
  * ```typespec
  * If<Is<Form.sameAsDirector, "eq", true>, Then = Form.director, Else = Form.contact>

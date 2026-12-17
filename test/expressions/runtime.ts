@@ -54,7 +54,7 @@ function valueOf(
     }
     case "$filter": {
       const items = list(run(arg.items));
-      return items?.filter((item, i) => inItem(arg.where, item, i) === true);
+      return items?.filter((item, i) => truth(inItem(arg.where, item, i)));
     }
     case "$count": {
       return list(run(arg))?.length ?? 0;
@@ -64,13 +64,13 @@ function valueOf(
     case "$exists":
       return run(arg) !== undefined;
     case "$and":
-      return (arg as unknown[]).every((c) => run(c) === true);
+      return conditions(run(arg)).every((c) => c);
     case "$or":
-      return (arg as unknown[]).some((c) => run(c) === true);
+      return conditions(run(arg)).some((c) => c);
     case "$not":
-      return run(arg) !== true;
+      return !truth(run(arg));
     case "$if":
-      return run(arg.condition) === true
+      return truth(run(arg.condition))
         ? run(arg.then)
         : arg.else === undefined
           ? undefined
@@ -190,6 +190,24 @@ function list(value: unknown): unknown[] | undefined {
   if (Array.isArray(value)) return value;
   if (value === undefined || value === null) return undefined;
   throw new Error(`not a list: ${JSON.stringify(value)}`);
+}
+
+/** A condition's value as a boolean: false for no value. Throws for any other value. */
+function truth(value: unknown): boolean {
+  if (value === undefined || value === MISSING) return false;
+  if (typeof value === "boolean") return value;
+  throw new Error(`not a condition: ${JSON.stringify(value)}`);
+}
+
+/**
+ * The conditions of `$and` or `$or` as booleans, or `[false]` when the list has no value, so
+ * both words give false. Throws for a value that isn't a list.
+ */
+function conditions(value: unknown): boolean[] {
+  if (value === undefined) return [false];
+  if (!Array.isArray(value))
+    throw new Error(`not a list of conditions: ${JSON.stringify(value)}`);
+  return value.map(truth);
 }
 
 /** A list entry's value, or `MISSING` for no value. */
