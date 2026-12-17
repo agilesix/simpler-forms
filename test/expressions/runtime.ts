@@ -75,27 +75,36 @@ export function evaluate(
       throw new Error(`unknown transform ${arg.name}`);
     }
     case "$sum": {
-      const values = (list(run(arg)) ?? []).map(amount);
-      return values.reduce((total, value) => total + value, 0);
+      const values = (list(run(arg)) ?? []).filter((v) => v != null);
+      return values.map(amount).reduce((total, value) => total + value, 0);
     }
     case "$multiply": {
-      const values = list(run(arg))?.map(amount);
-      return values ? values.reduce((product, value) => product * value, 1) : 0;
+      // Read a tuple's entries one by one, so an absent entry stays absent instead of null.
+      const values = Array.isArray(arg) ? arg.map(run) : list(run(arg));
+      if (values === undefined || values.includes(undefined)) return undefined;
+      if (values.includes(null)) return null;
+      return values.map(amount).reduce((product, value) => product * value, 1);
     }
     case "$subtract": {
-      const minus = (arg.minus as unknown[]).map(run);
-      return minus.reduce<number>(
-        (a, b) => a - amount(b),
-        amount(run(arg.value)),
-      );
+      const value = run(arg.value);
+      const minus = (arg.minus as unknown[])
+        .map(run)
+        .filter((v) => v !== undefined);
+      if (value === undefined) return undefined;
+      if (value === null || minus.includes(null)) return null;
+      return minus.reduce<number>((a, b) => a - amount(b), amount(value));
     }
     case "$divide": {
-      const by = numeric(run(arg.by));
-      return by ? amount(run(arg.value)) / by : undefined;
+      const [value, by] = [run(arg.value), run(arg.by)];
+      if (value === undefined || by === undefined) return undefined;
+      if (value === null || by === null) return null;
+      if (amount(by) === 0) throw new Error("division by zero");
+      return amount(value) / amount(by);
     }
     case "$round": {
-      const value = numeric(run(arg.value));
-      if (value === undefined) return undefined;
+      const input = run(arg.value);
+      if (input == null) return input;
+      const value = amount(input);
       const scale = 10 ** (arg.places ?? 0);
       return (
         (Math.sign(value) * Math.floor(Math.abs(value) * scale + 0.5)) / scale
@@ -151,16 +160,13 @@ function compare(left: unknown, operator: string, right: unknown): boolean {
         : a >= b;
 }
 
-/** An arithmetic input as a number: a number, or a decimal string. Undefined for anything else. */
-function numeric(value: unknown): number | undefined {
+/** An arithmetic input as a number: a number, or a decimal string. Throws for anything else. */
+function amount(value: unknown): number {
   if (typeof value === "number") return value;
   if (typeof value === "string" && /^-?\d+(\.\d+)?$/.test(value.trim()))
     return Number(value);
-  return undefined;
+  throw new Error(`not a number: ${JSON.stringify(value)}`);
 }
-
-/** An arithmetic input as a number, or 0 when it isn't one. */
-const amount = (value: unknown): number => numeric(value) ?? 0;
 
 /**
  * A list word's input: the list, or undefined when it's absent or `null`. Throws for any other

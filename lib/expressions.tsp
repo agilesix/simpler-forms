@@ -159,38 +159,34 @@ model Match<
 
 // Math -----------------------------------------------------------------------
 //
-// Arithmetic reads a number or a decimal string, such as "1234.50". Every word except `Round`
-// counts any other value, such as an absent value, `null`, `""`, `[]`, or "hello", as 0, and
-// never raises an error for one. Division by 0 gives no value, and so does `Round` of a value
-// that isn't a number.
+// Arithmetic reads a number or a decimal string, such as "1234.50". An absent value gives no
+// value and `null` gives `null`, except where a word below skips them. Any other value, such
+// as `""`, "hello", `true`, or a list, is an error, and so is division by 0.
 
 /**
- * `$sum`: the sum of the values. `Values` is a tuple or a list, such as `Each<…>`, read as
- * the list words read one. 0 for an empty or absent list.
+ * `$sum`: the sum of the values, skipping absent and `null` ones. `Values` is a tuple or a
+ * list, such as `Each<…>`, read as the list words read one. 0 for an empty or absent list.
  */
 model Sum<Values extends Expression> {}
 
 /**
- * `$subtract`: `Value` minus each of `Minus`, such as `Subtract<A, [B, C]>` for A − B − C.
- * `Subtract<A, [B]>` with no `B` is `A`.
+ * `$subtract`: `Value` minus each of `Minus`, such as `Subtract<A, [B, C]>` for A − B − C,
+ * skipping absent entries of `Minus`: `Subtract<A, [B]>` with no `B` is `A`.
  */
 model Subtract<Value extends Expression, Minus extends Expression[]> {}
 
 /**
  * `$multiply`: the product of the values. `Values` is a tuple or a list, such as `Each<…>`,
- * read as the list words read one. 1 for an empty list, and 0 for an absent one.
+ * read as the list words read one. 1 for an empty list, and no value for an absent one.
  */
 model Multiply<Values extends Expression> {}
 
-/**
- * `$divide`: `Value` divided by `By`. No value when `By` is 0, or isn't a number.
- */
+/** `$divide`: `Value` divided by `By`. */
 model Divide<Value extends Expression, By extends Expression> {}
 
 /**
  * `$round`: `Value` rounded to `Places` decimal places, with halves rounded away from zero:
- * 2.5 is 3 and -2.5 is -3. No value when `Value` isn't a number or a decimal string, such as
- * an absent value, `null`, or `""`.
+ * 2.5 is 3 and -2.5 is -3.
  */
 model Round<Value extends Expression, Places extends valueof int32 = 0> {}
 
