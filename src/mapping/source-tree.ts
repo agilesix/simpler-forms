@@ -135,8 +135,11 @@ export function resolveMappingFrom(
       }
       if (!resolved.from) continue;
       const { field, otherwise } = filledFrom(resolved.from);
-      if (!field || field.root) continue;
-      const sourcePath = [...prefix, ...field.path.map((p) => p.name)];
+      if (!field) continue;
+      const sourcePath = [
+        ...(field.root ? [] : prefix),
+        ...field.path.map((p) => p.name),
+      ];
       const shape = selectedShape(field);
       if (shape.array !== to.array) {
         problems.push(
@@ -154,6 +157,8 @@ export function resolveMappingFrom(
         );
         continue;
       }
+      // A tree keyed by the item's properties can't contain a field of the form.
+      if (field.root) continue;
       const alternative = otherwise && selectedShape(otherwise);
       const sameShape =
         alternative?.array === shape.array &&

@@ -352,6 +352,33 @@ describe("mappingDocument", () => {
     expect(result).toEqual({ diagnostics: [] });
   });
 
+  it("reports list field mapped to single value in list item", async () => {
+    const [{ program }] = await Tester.compileAndDiagnose(
+      spec(`
+        model WireContact {
+          @Mapping.from(Forms.Contact.name) name?: string;
+          @Mapping.from(F.codes) code?: string;
+        }
+        @Mapping.for(xml, Forms.Example)
+        model Root { @Mapping.from(F.contacts) contacts?: WireContact[]; }
+      `),
+    );
+    const [form] = program.resolveTypeReference("Forms.Example");
+    const [xml] = program.resolveTypeReference("Mappings.Target.xml");
+    const result = mappingDocument(program, form as Model, xml as EnumMember);
+    expect(result.document).toEqual({
+      contacts: {
+        $each: {
+          items: { $field: "contacts" },
+          map: { name: { $field: "name" } },
+        },
+      },
+    });
+    expect(result.diagnostics.map((d) => d.message)).toEqual([
+      "In mapping xml, WireContact.code is a single value but codes, which fills it, is a list.",
+    ]);
+  });
+
   it("leaves out property whose field shape doesn't match", async () => {
     const [{ program }] = await Tester.compileAndDiagnose(
       spec(`
