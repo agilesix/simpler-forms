@@ -1,3 +1,6 @@
+import { readAs, type ReadValue } from "../../src/expressions/read-as.js";
+import type { ComparisonType } from "../../src/expressions/types.js";
+
 /**
  * A reference evaluator for the `$`-JSON in `cases/expressions`, to check each case's expected
  * output: the value of `expression` read against `input`, with each list entry that has no
@@ -158,15 +161,16 @@ function compare(
 ): boolean {
   if (left === undefined || right === undefined) return false;
   if (as !== undefined) {
-    const a = readAs(left, as);
+    const a = readOrThrow(left, as);
     if (operator === "in")
       return (
         Array.isArray(right) &&
         right.some(
-          (entry) => entry !== MISSING && order(a, readAs(entry, as)) === 0,
+          (entry) =>
+            entry !== MISSING && order(a, readOrThrow(entry, as)) === 0,
         )
       );
-    return holds(operator, order(a, readAs(right, as)));
+    return holds(operator, order(a, readOrThrow(right, as)));
   }
   const equal = (a: unknown, b: unknown) =>
     JSON.stringify(serialize(a)) === JSON.stringify(serialize(b));
@@ -202,98 +206,19 @@ function holds(operator: string, sign: number): boolean {
   throw new Error(`unknown operator ${operator}`);
 }
 
-/** A value read by `$is`'s `as`. Decimals are `digits / 10^scale`, exactly. */
-type Read =
-  | { type: "string" | "date"; text: string }
-  | { type: "numeric"; number: number }
-  | { type: "decimal"; digits: bigint; scale: number }
-  | { type: "datetime"; nanoseconds: bigint };
-
-/** Digits of a decimal string or a JSON number's shortest form, with an optional exponent. */
-const DECIMAL = /^(-?)(\d*)(?:\.(\d+))?(?:e([+-]?\d+))?$/i;
-
-/** A `YYYY-MM-DD` date. */
-const DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
-
-/** An RFC 3339 date and time, with seconds and an offset. */
-const DATETIME =
-  /^(\d{4}-\d{2}-\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,9}))?(Z|([+-])(\d{2}):(\d{2}))$/i;
-
 /** `value` read as `as`. Throws for a value that can't be read as that type. */
-function readAs(value: unknown, as: string): Read {
-  const fail = () => {
+function readOrThrow(value: unknown, as: string): ReadValue {
+  if (!TYPES.includes(as)) throw new Error(`unknown as ${as}`);
+  const result = readAs(value, as as ComparisonType);
+  if (!result)
     throw new Error(`not ${as}: ${JSON.stringify(serialize(value))}`);
-  };
-  switch (as) {
-    case "string":
-      if (typeof value !== "string") fail();
-      return { type: "string", text: value as string };
-    case "numeric":
-      return { type: "numeric", number: Number(decimalText(value) ?? fail()) };
-    case "decimal": {
-      const text = decimalText(value) ?? fail();
-      const [, sign, whole, fraction = "", exponent = "0"] = DECIMAL.exec(
-        text as string,
-      )!;
-      return {
-        type: "decimal",
-        digits: BigInt(`${sign}${whole}${fraction}`),
-        scale: fraction.length - Number(exponent),
-      };
-    }
-    case "date":
-      if (typeof value !== "string" || epochDays(value) === undefined) fail();
-      return { type: "date", text: value as string };
-    case "datetime": {
-      const m = typeof value === "string" ? DATETIME.exec(value) : null;
-      const days = m ? epochDays(m[1]) : undefined;
-      if (!m || days === undefined) return fail();
-      const [h, min, sec, oh, om] = [m[2], m[3], m[4], m[8], m[9]].map(Number);
-      if (h > 23 || min > 59 || sec > 59 || oh > 23 || om > 59) fail();
-      const offset =
-        m[6].toUpperCase() === "Z"
-          ? 0
-          : (m[7] === "-" ? -1 : 1) * (oh * 60 + om);
-      const seconds = days * 86400 + h * 3600 + min * 60 + sec - offset * 60;
-      return {
-        type: "datetime",
-        nanoseconds:
-          BigInt(seconds) * 1_000_000_000n +
-          BigInt((m[5] ?? "").padEnd(9, "0")),
-      };
-    }
-  }
-  throw new Error(`unknown as ${as}`);
+  return result;
 }
 
-/**
- * A number or numeric string as decimal text, such as `"12.50"`, `"-.5"`, or `"1e+21"` for a
- * large JSON number, or undefined for anything else. A string can't have an exponent.
- */
-function decimalText(value: unknown): string | undefined {
-  if (typeof value === "number")
-    return Number.isFinite(value) ? String(value) : undefined;
-  if (typeof value !== "string" || /e/i.test(value)) return undefined;
-  const m = DECIMAL.exec(value);
-  return m && (m[2] || m[3]) ? value : undefined;
-}
-
-/** The days from 1970-01-01 to a `YYYY-MM-DD` date, or undefined for one that doesn't exist. */
-function epochDays(text: string): number | undefined {
-  const m = DATE.exec(text);
-  if (!m) return undefined;
-  const [y, mo, d] = [Number(m[1]), Number(m[2]), Number(m[3])];
-  const date = new Date(0);
-  date.setUTCFullYear(y, mo - 1, d);
-  return date.getUTCFullYear() === y &&
-    date.getUTCMonth() === mo - 1 &&
-    date.getUTCDate() === d
-    ? date.getTime() / 86_400_000
-    : undefined;
-}
+const TYPES = ["string", "numeric", "decimal", "date", "datetime"];
 
 /** The order of two values read as the same type: -1, 0, or 1. */
-function order(a: Read, b: Read): number {
+function order(a: ReadValue, b: ReadValue): number {
   const sign = (x: number | bigint | string, y: typeof x) =>
     x < y ? -1 : x > y ? 1 : 0;
   if (a.type === "decimal" && b.type === "decimal") {
