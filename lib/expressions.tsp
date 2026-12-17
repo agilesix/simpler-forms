@@ -108,9 +108,10 @@ model Match<
 
 // Math -----------------------------------------------------------------------
 //
-// Arithmetic reads a number or a decimal string, such as "1234.50". Every word counts any other
-// value, such as an absent value, `null`, `""`, `[]`, or "hello", as 0, and never raises an
-// error for one. Only division by 0 gives no value.
+// Arithmetic reads a number or a decimal string, such as "1234.50". Every word except `Round`
+// counts any other value, such as an absent value, `null`, `""`, `[]`, or "hello", as 0, and
+// never raises an error for one. Division by 0 gives no value, and so does `Round` of a value
+// that isn't a number.
 
 /**
  * `$sum`: the sum of the values. `Values` is a tuple or a list, such as `Each<…>`, read as
@@ -135,7 +136,11 @@ model Multiply<Values extends Expression> {}
  */
 model Divide<Value extends Expression, By extends Expression> {}
 
-/** `$round`: `Value` rounded half up to `Places` decimal places. */
+/**
+ * `$round`: `Value` rounded to `Places` decimal places, with halves rounded away from zero:
+ * 2.5 is 3 and -2.5 is -3. No value when `Value` isn't a number or a decimal string, such as
+ * an absent value, `null`, or `""`.
+ */
 model Round<Value extends Expression, Places extends valueof int32 = 0> {}
 
 // Helpers --------------------------------------------------------------------

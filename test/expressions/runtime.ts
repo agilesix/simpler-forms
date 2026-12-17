@@ -79,10 +79,12 @@ export function evaluate(
       return by ? amount(run(arg.value)) / by : undefined;
     }
     case "$round": {
-      const value = run(arg.value) as number | undefined;
+      const value = numeric(run(arg.value));
       if (value === undefined) return undefined;
       const scale = 10 ** (arg.places ?? 0);
-      return Math.floor(value * scale + 0.5) / scale;
+      return (
+        (Math.sign(value) * Math.floor(Math.abs(value) * scale + 0.5)) / scale
+      );
     }
   }
   throw new Error(`unknown word ${word}`);
