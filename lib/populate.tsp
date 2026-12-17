@@ -28,8 +28,8 @@ namespace SimplerForms.Populate;
 
 /**
  * Declare the program's population stages, in the order they run. A populated value runs in
- * the latest stage among the sources it reads, or in the first stage when it reads only the
- * form's own answers.
+ * the latest stage among the sources and populated fields it reads, or in the first stage when
+ * it reads only the form's own answers.
  */
 extern dec stages(target: Namespace, stages: Enum);
 

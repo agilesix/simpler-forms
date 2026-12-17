@@ -228,7 +228,8 @@ model Budget {
 ```
 
 - **The stage follows from what the value reads.** A value runs in the latest stage among the
-  sources it reads, or in the first stage when it reads only the form's answers. A program
+  sources and populated fields it reads, or in the first stage when it reads only the form's
+  answers. A program
   names its stages and their order; simpler-forms doesn't fix a set.
 - **The order follows from what it reads.** A value that reads another populated field runs
   after it, and values that read each other in a loop are an error.

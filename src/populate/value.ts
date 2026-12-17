@@ -28,7 +28,10 @@ export interface PopulatedValue {
    * it, or the `@Populate.sources` model.
    */
   expression: Expression;
-  /** The stage it runs in: the latest stage among the sources it reads, or the first. */
+  /**
+   * The stage it runs in: the latest stage among the sources and populated fields it reads,
+   * or the first.
+   */
   stage: EnumMember;
   /** The properties of the `@Populate.sources` model it reads, in the order it reads them. */
   sources: ModelProperty[];
@@ -42,6 +45,15 @@ export function propPopulation(
   p: Program,
   prop: ModelProperty,
 ): PopulatedValue | undefined {
+  return populatedValue(p, prop, []);
+}
+
+/** `propPopulation`, skipping the fields in `path` to stop at a loop `$onValidate` reports. */
+function populatedValue(
+  p: Program,
+  prop: ModelProperty,
+  path: ModelProperty[],
+): PopulatedValue | undefined {
   const argument = declaredValue(p, prop);
   const stages = populationStages(p);
   if (!argument || !stages || !prop.model) return undefined;
@@ -52,7 +64,17 @@ export function propPopulation(
   );
   if (!expression) return undefined;
   const sources = sourcesRead(p, expression);
-  return { expression, stage: inferStage(p, stages, sources), sources };
+  const members = [...stages.members.values()];
+  let stage = inferStage(p, stages, sources);
+  // Run in the latest stage among the populated fields it reads, too.
+  for (const field of expressionFields(expression)) {
+    const read = field.path.at(-1)!;
+    if (field.input === populationSources(p) || path.includes(read)) continue;
+    const other = populatedValue(p, read, [...path, prop]);
+    if (other && members.indexOf(other.stage) > members.indexOf(stage))
+      stage = other.stage;
+  }
+  return { expression, stage, sources };
 }
 
 /** The inputs a declaration's paths start at: its model, the models that contain it, then the sources. */

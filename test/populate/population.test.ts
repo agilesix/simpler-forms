@@ -153,6 +153,16 @@ describe("propPopulation", () => {
     expect(reads(p, "Applicant.uei")).toEqual(["Sources:organization.uei"]);
   });
 
+  it("runs in latest stage of populated fields it reads", async () => {
+    const p = await compile(`
+      model Sig {
+        @Populate.value(Path<[Sources.submission, Submission.date]>) date?: string;
+        @Populate.value(Sig.date) copy?: string;
+      }
+    `);
+    expect(propPopulation(p, resolve(p, "Sig.copy"))!.stage.name).toBe("post");
+  });
+
   it("leaves the field editable", async () => {
     const p = await compile("");
     expect(propReadOnly(p, resolve(p, "Row.allowable"))).toBe(false);
@@ -361,6 +371,19 @@ describe("resolvePopulation", () => {
     expect(share.json).toEqual({
       $multiply: [{ $get: "amount" }, { $get: "$$INPUT.rate" }, 0.01],
     });
+  });
+
+  it("runs value in latest stage of populated fields it reads", async () => {
+    const p = await compile(`
+      ${formMeta("signature")}
+      model Sig {
+        @Populate.value(Path<[Sources.submission, Submission.date]>) date?: string;
+        @Populate.value(Sig.date) copy?: string;
+      }
+    `);
+    const { date, copy } = populations(p, "Sig");
+    expect([date.stage.name, copy.stage.name]).toEqual(["post", "post"]);
+    expect(copy.order).toBe(2);
   });
 
   it("reports a path that starts at a model this place isn't inside", async () => {

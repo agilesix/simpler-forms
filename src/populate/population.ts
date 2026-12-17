@@ -43,7 +43,10 @@ export interface Population {
   expression: Expression;
   /** The expression's `$`-JSON, with property names from `ResolvePopulationOptions.name`. */
   json: unknown;
-  /** The stage it runs in: the latest stage among the sources it reads, or the first. */
+  /**
+   * The stage it runs in: the latest stage among the sources and populated fields it reads,
+   * or the first.
+   */
   stage: EnumMember;
   /** The properties of the `@Populate.sources` model it reads, in the order it reads them. */
   sources: ModelProperty[];
@@ -196,6 +199,19 @@ export function resolvePopulation(
           deps.add(other);
     population.dependsOn = [...deps];
   }
+  // Run each value in the latest stage among the populated fields it reads.
+  const stageIndex = (x: Population) =>
+    [...stages.members.values()].indexOf(x.stage);
+  const raised = new Set<Population>();
+  const raise = (x: Population, path: Population[]): void => {
+    if (raised.has(x) || path.includes(x)) return;
+    for (const d of x.dependsOn) {
+      raise(d, [...path, x]);
+      if (stageIndex(d) > stageIndex(x)) x.stage = d.stage;
+    }
+    raised.add(x);
+  };
+  for (const population of populations) raise(population, []);
   const orders = new Map<Population, number>();
   const orderOf = (x: Population, path: Population[]): number => {
     const known = orders.get(x);
