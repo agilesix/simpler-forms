@@ -153,6 +153,10 @@ model Application {
   `Path<[Form.applicant, Applicant.name]>`. With one argument on a property, a field inside the
   property's type is the subject, and anything else is the condition.
 - A rule on a subject applies to that field here only, and leaves its shared model unchanged.
+- A subject can't be a field inside a list's items: `Path<[F.contacts, Contact.email]>` is
+  `expression-path-through-list`. Put `@Validation.required` on the list property instead
+  (`@Validation.required(Contact.email, …) contacts?: Contact[]`), and a UI rule on the item
+  model. Either way, the condition reads only the item's fields.
 - A condition reads fields from the decorated property's type first, then from the model that
   declares the property.
 - Without a condition, `@Validation.required` requires its subject, `@UI.readOnly` makes the
