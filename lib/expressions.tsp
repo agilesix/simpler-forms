@@ -214,9 +214,11 @@ model If<
 > {}
 
 /**
- * `$lookup`: the entry of `In` for `Value`, keyed as JSON writes it (`true` as `"true"`, `1`
- * as `"1"`), or `Else` for a value `In` doesn't list. Without `Else`, an unlisted value is an
- * error. No value when `Value` is absent, `null`, `""`, or `[]`.
+ * `$lookup`: the entry of `In` for `Value`. A string `Value` is its own key, and a number,
+ * boolean, or list is keyed as JSON writes it (`true` as `"true"`, `1` as `"1"`). A key `In`
+ * doesn't list gives `Else`, or is an error without it. A missing or `null` `Value` or `In`
+ * gives `Else`, or no value without it. A `""` or `[]` `Value` gives no value. A string,
+ * number, or list `In` is an error.
  *
  * `In` is a table, `#{ … }`, or a field or `Path<>` whose value is an object. The entry found
  * is returned as is: an entry is data, not an expression. A key that isn't an identifier is

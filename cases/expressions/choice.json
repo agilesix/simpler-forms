@@ -75,6 +75,29 @@
       "output": "Y: Yes"
     },
     {
+      "name": "lookup number key",
+      "input": { "count": 1 },
+      "expression": {
+        "$lookup": {
+          "value": { "$get": "count" },
+          "in": { "1": "One", "2": "Two" }
+        }
+      },
+      "output": "One"
+    },
+    {
+      "name": "lookup decimal string as written",
+      "input": { "amount": "100.0" },
+      "expression": {
+        "$lookup": {
+          "value": { "$get": "amount" },
+          "in": { "100.00": "Hundred" },
+          "else": "Other"
+        }
+      },
+      "output": "Other"
+    },
+    {
       "name": "lookup else",
       "input": { "review": "z", "other": "Other review" },
       "expression": {
@@ -97,6 +120,18 @@
       }
     },
     {
+      "name": "lookup absent value with else",
+      "input": {},
+      "expression": {
+        "$lookup": {
+          "value": { "$get": "review" },
+          "in": { "a": "Reviewed" },
+          "else": "None"
+        }
+      },
+      "output": "None"
+    },
+    {
       "name": "lookup null value",
       "input": { "review": null },
       "expression": {
@@ -105,6 +140,18 @@
           "in": { "a": "Reviewed" }
         }
       }
+    },
+    {
+      "name": "lookup null value with else",
+      "input": { "review": null },
+      "expression": {
+        "$lookup": {
+          "value": { "$get": "review" },
+          "in": { "a": "Reviewed" },
+          "else": "None"
+        }
+      },
+      "output": "None"
     },
     {
       "name": "lookup empty string value",
@@ -147,6 +194,81 @@
         }
       },
       "output": "Blank first"
+    },
+    {
+      "name": "lookup in field",
+      "input": { "state": "b", "names": { "a": "Ay", "b": "Bee" } },
+      "expression": {
+        "$lookup": { "value": { "$get": "state" }, "in": { "$get": "names" } }
+      },
+      "output": "Bee"
+    },
+    {
+      "name": "lookup in absent field",
+      "input": { "state": "b" },
+      "expression": {
+        "$lookup": {
+          "value": { "$get": "state" },
+          "in": { "$get": "names" },
+          "else": { "$get": "state" }
+        }
+      },
+      "output": "b"
+    },
+    {
+      "name": "lookup in absent field without else",
+      "input": { "state": "b" },
+      "expression": {
+        "$lookup": { "value": { "$get": "state" }, "in": { "$get": "names" } }
+      }
+    },
+    {
+      "name": "lookup in null field",
+      "input": { "state": "b", "names": null },
+      "expression": {
+        "$lookup": {
+          "value": { "$get": "state" },
+          "in": { "$get": "names" },
+          "else": { "$get": "state" }
+        }
+      },
+      "output": "b"
+    },
+    {
+      "name": "lookup in string",
+      "input": { "state": "b", "names": "b" },
+      "expression": {
+        "$lookup": { "value": { "$get": "state" }, "in": { "$get": "names" } }
+      },
+      "error": true
+    },
+    {
+      "name": "lookup in number",
+      "input": { "state": "b", "names": 1 },
+      "expression": {
+        "$lookup": { "value": { "$get": "state" }, "in": { "$get": "names" } }
+      },
+      "error": true
+    },
+    {
+      "name": "lookup in list",
+      "input": { "state": "b", "names": ["b"] },
+      "expression": {
+        "$lookup": { "value": { "$get": "state" }, "in": { "$get": "names" } }
+      },
+      "error": true
+    },
+    {
+      "name": "lookup returns entry as data",
+      "input": {
+        "code": "a",
+        "table": { "a": { "$get": "secret" } },
+        "secret": "x"
+      },
+      "expression": {
+        "$lookup": { "value": { "$get": "code" }, "in": { "$get": "table" } }
+      },
+      "output": { "$get": "secret" }
     },
     {
       "name": "if absent condition selects else",
