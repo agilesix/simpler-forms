@@ -490,6 +490,16 @@ describe("$onValidate", () => {
       "populate-read-across-list",
       "rate is inside the list groups.lines and reads groups.rate from outside it, through another list. Read it from the item, or from a model outside every list.",
     ],
+    [
+      "condition in When<>",
+      `model Budget {
+         flag?: boolean;
+         a?: Money;
+         @Populate.value(If<When<Budget.flag>, Budget.a>) total?: Money;
+       }`,
+      "expression-when-misplaced",
+      "Use When<> only for a decorator's condition, such as @Mapping.from(F.name, When<F.flag>). Inside If<>, And<>, and Filter<>, write the condition without When<>.",
+    ],
   ])("reports %s", async (_, body, code, message) => {
     expectDiagnostics(await diagnose(body), {
       code: `simpler-forms/${code}`,
