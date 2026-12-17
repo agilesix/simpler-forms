@@ -443,6 +443,24 @@ describe("$onValidate", () => {
     });
   });
 
+  it("reports two values on one field once for its copies", async () => {
+    const diagnostics = await diagnose(`
+      model Twice {
+        a?: Money;
+        @Populate.value(Twice.a) @Populate.value(Twice.a) b?: Money;
+      }
+      model Copied is Twice;
+      model Spread { ...Twice; }
+    `);
+    expect(
+      diagnostics.filter((d) => d.code === "simpler-forms/populate-duplicate"),
+    ).toHaveLength(1);
+  });
+
+  it("accepts stages on copy of sources model", async () => {
+    expectDiagnosticEmpty(await diagnose("model MoreSources is Sources;"));
+  });
+
   it("accepts the patterns of the SF-424 budgets", async () => {
     expectDiagnosticEmpty(
       await diagnose(`

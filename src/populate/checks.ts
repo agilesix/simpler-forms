@@ -88,9 +88,12 @@ function checkRegistrations(
   stages: Enum | undefined,
   sources: Model | undefined,
 ): void {
-  for (const [target, member] of p.stateMap(stateKeys.populateStage)) {
+  const stagesOf = p.stateMap(stateKeys.populateStage);
+  for (const [target, member] of stagesOf) {
     const prop = target as ModelProperty;
     const stage = member as EnumMember;
+    // Skip a copy made by `is` or a spread. Its original's stage is checked.
+    if (prop.sourceProperty && stagesOf.get(origin(prop)) === stage) continue;
     if (!sources || !isSourceProperty(prop, sources))
       reportDiagnostic(p, {
         code: "populate-stage-outside-sources",

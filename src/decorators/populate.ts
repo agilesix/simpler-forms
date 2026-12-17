@@ -42,6 +42,9 @@ export const $populateStage = (
   stage: EnumMember,
 ) => set(ctx, stateKeys.populateStage, target, stage);
 
+/** The decorators already reported as `populate-duplicate`, per program. */
+const reportedDuplicates = new WeakMap<object, WeakSet<object>>();
+
 /**
  * Mark the field, and report a second `@Populate.value` on it. `declaredValue` reads the
  * expression from the decorator's application, which TypeSpec keeps with its syntax.
@@ -53,6 +56,13 @@ export function $populateValue(
 ): void {
   const populated = ctx.program.stateSet(stateKeys.populateValue);
   if (populated.has(target)) {
+    // Report once per decorator. A copy made by `is` or a spread reruns its original's.
+    const reported =
+      reportedDuplicates.get(ctx.program) ?? new WeakSet<object>();
+    reportedDuplicates.set(ctx.program, reported);
+    const node = ctx.decoratorTarget as object;
+    if (reported.has(node)) return;
+    reported.add(node);
     reportDiagnostic(ctx.program, {
       code: "populate-duplicate",
       target: ctx.decoratorTarget,
