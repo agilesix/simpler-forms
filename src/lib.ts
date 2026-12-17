@@ -400,6 +400,12 @@ export const $lib = createTypeSpecLibrary({
         default: paramMessage`Slice counts from the start of the list, so its bounds can't be negative, but it's given ${"bound"}. Use Item<…, -1> for the last item.`,
       },
     },
+    "expression-round-places-negative": {
+      severity: "error",
+      messages: {
+        default: paramMessage`Round's places can't be negative, but it's given ${"places"}.`,
+      },
+    },
     "expression-too-few-values": {
       severity: "error",
       messages: {

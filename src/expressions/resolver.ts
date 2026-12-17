@@ -423,8 +423,14 @@ export function resolveExpression(
         return value && by && { kind: "divide", value, by };
       }
       case "Round": {
-        const value = sub(0);
-        return value && { kind: "round", value, places: numberOf(arg(1)) ?? 0 };
+        const [value, places] = [sub(0), numberOf(arg(1)) ?? 0];
+        if (places < 0) {
+          report("expression-round-places-negative", nodes[1], {
+            places: String(places),
+          });
+          return undefined;
+        }
+        return value && { kind: "round", value, places };
       }
       case "Transform": {
         const member = arg(0);

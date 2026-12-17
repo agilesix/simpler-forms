@@ -539,6 +539,11 @@ describe("malformed expressions", () => {
       "expression-slice-negative",
     ],
     [
+      "round to negative places",
+      "e: Round<Form.federal, -2>;",
+      "expression-round-places-negative",
+    ],
+    [
       "subtract nothing",
       "e: Subtract<Form.federal, []>;",
       "expression-too-few-values",
