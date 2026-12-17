@@ -37,12 +37,14 @@ export function expressionJson(
   };
   const json = (e: Expression): unknown => {
     switch (e.kind) {
-      case "field":
-        return {
-          $get: e.root
-            ? `$$INPUT.${inputPrefix}${fieldPath(e, name)}`
-            : `${depth ? "" : prefix}${fieldPath(e, name)}`,
-        };
+      case "field": {
+        const path = e.root
+          ? `$$INPUT.${inputPrefix}${fieldPath(e, name)}`
+          : `${depth ? "" : prefix}${fieldPath(e, name)}`;
+        return e.select && "start" in e.select
+          ? slice({ $get: path }, e.select)
+          : { $get: path };
+      }
       case "literal":
         return e.value;
       case "list":
@@ -118,17 +120,32 @@ export function expressionJson(
   return json(expression);
 }
 
-/**
- * A field's path as `$get` writes it: `sites[0]` for `Item<…, 0>`, and `sites[:2]` for
- * `Slice<…, 0, 2>`, with a start of 0 left out.
- */
+/** A field's path as `$get` writes it: `sites[0]` for `Item<…, 0>`. */
 function fieldPath(
   field: FieldExpression,
   name: (property: ModelProperty) => string,
 ): string {
   const path = field.path.map(name).join(".");
   const select = field.select;
-  if (!select) return path;
-  if ("index" in select) return `${path}[${select.index}]`;
-  return `${path}[${select.start || ""}:${select.stop ?? ""}]`;
+  return select && "index" in select ? `${path}[${select.index}]` : path;
+}
+
+/**
+ * `Slice<…, start, stop>` as `$filter`: the items whose `$$INDEX` is at least `start` and, with
+ * `stop`, less than it.
+ */
+function slice(
+  items: unknown,
+  { start, stop }: { start: number; stop?: number },
+): unknown {
+  const bound = (operator: string, right: number) => ({
+    $is: { left: { $get: "$$INDEX" }, operator, right },
+  });
+  const lower = bound("gte", start);
+  return {
+    $filter: {
+      items,
+      where: stop === undefined ? lower : { $and: [lower, bound("lt", stop)] },
+    },
+  };
 }

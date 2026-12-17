@@ -65,6 +65,16 @@ async function compile(probe: string, declarations = "") {
   return { diagnostics, model, resolve, json };
 }
 
+/** The `where` of a `$filter` for items at `start` or later. */
+const atLeast = (start: number) => ({
+  $is: { left: { $get: "$$INDEX" }, operator: "gte", right: start },
+});
+
+/** The `where` of a `$filter` for items before `stop`. */
+const below = (stop: number) => ({
+  $is: { left: { $get: "$$INDEX" }, operator: "lt", right: stop },
+});
+
 describe("expression templates", () => {
   it.each([
     ["field", "Form.country", { $get: "country" }],
@@ -76,9 +86,21 @@ describe("expression templates", () => {
     ["field below input", "Applicant.name", { $get: "applicant.name" }],
     ["item", "Item<Form.codes, 0>", { $get: "codes[0]" }],
     ["item from end", "Item<Form.codes, -1>", { $get: "codes[-1]" }],
-    ["slice", "Slice<Form.lines, 1>", { $get: "lines[1:]" }],
-    ["slice with stop", "Slice<Form.lines, 1, 3>", { $get: "lines[1:3]" }],
-    ["slice from start", "Slice<Form.lines, 0, 2>", { $get: "lines[:2]" }],
+    [
+      "slice",
+      "Slice<Form.lines, 1>",
+      { $filter: { items: { $get: "lines" }, where: atLeast(1) } },
+    ],
+    [
+      "slice with stop",
+      "Slice<Form.lines, 1, 3>",
+      {
+        $filter: {
+          items: { $get: "lines" },
+          where: { $and: [atLeast(1), below(3)] },
+        },
+      },
+    ],
     ["string literal", `"USA"`, "USA"],
     ["number literal", "5", 5],
     ["boolean literal", "true", true],
@@ -86,12 +108,12 @@ describe("expression templates", () => {
     ["enum member", "Status.yes", "Y"],
     ["tuple", `["A", "B"]`, ["A", "B"]],
     [
-      "each with map",
+      "each with return",
       "Each<Form.lines, Line.amount>",
       { $each: { items: { $get: "lines" }, return: { $get: "amount" } } },
     ],
     [
-      "each without map",
+      "each without return",
       "Each<Form.codes>",
       { $each: { items: { $get: "codes" } } },
     ],
@@ -427,6 +449,16 @@ describe("malformed expressions", () => {
       "count of item",
       "e: Count<Item<Form.codes, 0>>;",
       "expression-not-a-list",
+    ],
+    [
+      "slice with negative start",
+      "e: Slice<Form.codes, -2>;",
+      "expression-slice-negative",
+    ],
+    [
+      "slice with negative stop",
+      "e: Slice<Form.codes, 0, -1>;",
+      "expression-slice-negative",
     ],
     [
       "subtract nothing",

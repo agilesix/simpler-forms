@@ -323,6 +323,12 @@ export const $lib = createTypeSpecLibrary({
         default: `Is with "in" holds when the left side is one of a list's items, so its right side is a tuple, e.g. ["A", "B"], or a list field.`,
       },
     },
+    "expression-slice-negative": {
+      severity: "error",
+      messages: {
+        default: paramMessage`Slice counts from the start of the list, so its bounds can't be negative, but it's given ${"bound"}. Use Item<…, -1> for the last item.`,
+      },
+    },
     "expression-too-few-values": {
       severity: "error",
       messages: {

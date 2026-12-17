@@ -329,8 +329,8 @@ export interface MappingRoot {
 }
 
 /**
- * Which items of a list field `Item` or `Slice` reads: one by `index`, or
- * those from `start` to `stop`, excluded. A negative number counts back from the end.
+ * Which items of a list field `Item` or `Slice` reads: one by `index`, where a negative index
+ * counts back from the end, or those from `start` to `stop`, excluded.
  */
 export type MappingSelection =
   { index: number } | { start: number; stop?: number };

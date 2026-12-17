@@ -1,18 +1,20 @@
 /**
  * A reference evaluator for the `$`-JSON in `cases/expressions`, to check each case's expected
- * output. `scope` is the current item inside `$each` and `$filter`, and `root` is the input.
- * `undefined` is no value. An object that isn't one `$` word is a document: each key is
- * evaluated, and keys with no value are left out. Throws for an expression that is an error.
- * It registers no transforms: `$transform` gives no value for a blank input and throws for any
- * other.
+ * output. `scope` is the current item inside `$each` and `$filter`, `root` is the input, and
+ * `index` is the item's position, which `$$INDEX` reads. `undefined` is no value. An object that
+ * isn't one `$` word is a document: each key is evaluated, and keys with no value are left out.
+ * Throws for an expression that is an error. It registers no transforms: `$transform` gives no
+ * value for a blank input and throws for any other.
  */
 export function evaluate(
   expression: unknown,
   scope: unknown,
   root: unknown = scope,
+  index?: number,
 ): unknown {
-  const run = (e: unknown) => evaluate(e, scope, root);
-  const inItem = (e: unknown, item: unknown) => evaluate(e, item, root);
+  const run = (e: unknown) => evaluate(e, scope, root, index);
+  const inItem = (e: unknown, item: unknown, at: number) =>
+    evaluate(e, item, root, at);
   if (Array.isArray(expression)) return expression.map((e) => run(e) ?? null);
   if (expression === null || typeof expression !== "object") return expression;
   const entries = Object.entries(expression);
@@ -24,18 +26,22 @@ export function evaluate(
     );
   const [word, arg] = entries[0] as [string, any];
   switch (word) {
-    case "$get":
-      return (arg as string).startsWith("$$INPUT.")
-        ? read(root, (arg as string).slice("$$INPUT.".length))
-        : read(scope, arg);
+    case "$get": {
+      const path = arg as string;
+      if (path === "$$INDEX") return index;
+      if (path === "$$INPUT") return root;
+      return path.startsWith("$$INPUT.")
+        ? read(root, path.slice("$$INPUT.".length))
+        : read(scope, path);
+    }
     case "$each": {
       const items = list(run(arg.items));
       if (items === undefined || arg.return === undefined) return items;
-      return items.map((item) => inItem(arg.return, item) ?? null);
+      return items.map((item, i) => inItem(arg.return, item, i) ?? null);
     }
     case "$filter": {
       const items = list(run(arg.items));
-      return items?.filter((item) => inItem(arg.where, item) === true);
+      return items?.filter((item, i) => inItem(arg.where, item, i) === true);
     }
     case "$count": {
       return list(run(arg))?.length ?? 0;
@@ -99,10 +105,13 @@ export function evaluate(
   throw new Error(`unknown word ${word}`);
 }
 
-/** The value at a `$get` path, such as `sites[0].name` or `sites[1:]`. */
+/** The value at a `$get` path, such as `sites[0].name` or `sites[-1]`. */
 function read(scope: unknown, path: string): unknown {
+  if (path.startsWith("$$")) throw new Error(`unknown path: ${path}`);
   let value = scope;
   for (const step of path.match(/[^.[\]]+|\[[^\]]*\]/g) ?? []) {
+    if (step.startsWith("[") && !/^\[-?\d+\]$/.test(step))
+      throw new Error(`not a path: ${path}`);
     if (value === undefined || value === null) return undefined;
     if (!step.startsWith("[")) {
       value = Object.hasOwn(value as object, step)
@@ -110,12 +119,9 @@ function read(scope: unknown, path: string): unknown {
         : undefined;
       continue;
     }
-    if (!Array.isArray(value)) return undefined;
-    const inner = step.slice(1, -1);
-    if (inner.includes(":")) {
-      const [start, stop] = inner.split(":");
-      value = value.slice(Number(start), stop ? Number(stop) : undefined);
-    } else value = value.at(Number(inner));
+    value = Array.isArray(value)
+      ? value.at(Number(step.slice(1, -1)))
+      : undefined;
   }
   return value;
 }

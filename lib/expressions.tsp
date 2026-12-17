@@ -31,12 +31,13 @@ alias Expression =
 // Lists ----------------------------------------------------------------------
 //
 // A list word reads an absent or `null` list as no list. Any other value that isn't a list,
-// such as `""`, is an error.
+// such as `""`, is an error. Inside `$each` and `$filter`, `{ "$get": "$$INDEX" }` is the
+// item's position in the list, from 0, and it has no value outside them.
 
 /**
- * One item of the list field `Source`: for a target that numbers its elements
- * (`ApplicantTypeCode1` to `3`) instead of repeating one. `Index` counts from 0, and a negative
- * one counts back from the end: `-1` is the last item.
+ * `$get` with an index, such as `codes[0]`: one item of the list field `Source`, for a target
+ * that numbers its elements (`ApplicantTypeCode1` to `3`) instead of repeating one. `Index`
+ * counts from 0, and a negative one counts back from the end: `-1` is the last item.
  *
  * ```typespec
  * @Mapping.from(Item<Form.applicantTypes, 0>)
@@ -46,13 +47,14 @@ alias Expression =
 model Item<Source extends ModelProperty, Index extends valueof int32> {}
 
 /**
- * The items of the list field `Source` from `Start`, included, to `Stop`, excluded, or to the
- * end without one. A negative bound counts back from the end. The target is a list, filled
- * with those items: e.g. the items after the first, when `Item<…, 0>` fills an element of its
- * own.
+ * `$filter` on `$$INDEX`: the items of the list field `Source` from `Start`, included, to
+ * `Stop`, excluded, or to the end without one. Both bounds count from 0 and can't be negative.
+ * The target is a list, filled with those items: e.g. the items after the first, when
+ * `Item<…, 0>` fills an element of its own.
  *
  * ```typespec
- * @Mapping.from(Item<Form.sites, 0>) primarySite: Site;
+ * // { "$filter": { "items": { "$get": "sites" }, "where":
+ * //   { "$is": { "left": { "$get": "$$INDEX" }, "operator": "gte", "right": 1 } } } }
  * @Mapping.from(Slice<Form.sites, 1>) otherSites?: Site[];
  * ```
  */

@@ -234,6 +234,33 @@ describe("mappingDocument", () => {
     });
   });
 
+  it("writes slice of list of objects as each over filter on index", async () => {
+    const { result } = await document(`
+      model WireContact { @Mapping.from(Forms.Contact.name) name?: string; }
+      @Mapping.for(xml, Forms.Example)
+      model Root { @Mapping.from(Slice<F.contacts, 1>) others?: WireContact[]; }
+    `);
+    expect(result.document).toEqual({
+      others: {
+        $each: {
+          items: {
+            $filter: {
+              items: { $get: "contacts" },
+              where: {
+                $is: {
+                  left: { $get: "$$INDEX" },
+                  operator: "gte",
+                  right: 1,
+                },
+              },
+            },
+          },
+          return: { name: { $get: "name" } },
+        },
+      },
+    });
+  });
+
   it("writes wrapper's properties from parent's scope", async () => {
     const { result } = await document(`
       model Header { @Mapping.from(F.title) title?: string; }

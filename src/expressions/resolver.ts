@@ -197,6 +197,13 @@ export function resolveExpression(
         )
           return undefined;
         const [first, second] = [arg(1), arg(2)].map(numberOf);
+        const negative = [first, second].find((n) => n !== undefined && n < 0);
+        if (word === "Slice" && negative !== undefined) {
+          report("expression-slice-negative", nodes[first! < 0 ? 1 : 2], {
+            bound: String(negative),
+          });
+          return undefined;
+        }
         const select: MappingSelection =
           word === "Item"
             ? { index: first ?? 0 }
