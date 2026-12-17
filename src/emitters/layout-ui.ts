@@ -1,4 +1,4 @@
-import type { Diagnostic, Program } from "@typespec/compiler";
+import type { Diagnostic, Model, Program } from "@typespec/compiler";
 import { getDoc } from "@typespec/compiler";
 import { createDiagnostic } from "../lib.js";
 import {
@@ -11,16 +11,21 @@ import {
 import { inheritEnablement, mergeRules } from "./rules.js";
 import {
   modelLabel,
+  modelProperties,
   propHelpText,
   propLabel,
   propWidget,
   readBlock,
 } from "../model.js";
 import {
+  type SubjectRule,
   type UiNode,
+  type UiOptions,
   addRule,
+  applySubjectRules,
   emitBlockUi,
   layoutSource,
+  propRules,
   propertyUi,
   rescopeUi,
 } from "./block-ui.js";
@@ -54,6 +59,27 @@ function build(
   /** What is placed elsewhere or omitted from inside the field at `path`. */
   const excludedUnder = (path: string[]) =>
     excluded.filter((k) => k.startsWith(`${key(path)}.`));
+
+  const placedRules = subjectRules(program, layout.presented);
+  /**
+   * Outside a list, a layout adds the rules properties and models set on fields inside them
+   * itself, wherever it places each field. Inside a list, the item's own layout adds them.
+   */
+  const placesSubjects = (node: FieldNode) =>
+    !node.scopeBase.length && !isList(node.prop.type);
+  const uiOptions = (node: FieldNode): UiOptions =>
+    placesSubjects(node) ? { subjectRules: false } : {};
+  /** The rules on fields in `node`'s subtree, except the subtrees of entries it lists. */
+  const rulesFor = (node: FieldNode) => {
+    const listed = fieldPaths(node.listed ?? []);
+    const inside = (path: string[]) =>
+      startsWith(path, node.path) &&
+      !listed.some((child) => startsWith(path, child));
+    return {
+      subjects: placedRules.subjects.filter((r) => inside(dataPath(r.scope))),
+      readOnly: placedRules.readOnly.filter((scope) => inside(dataPath(scope))),
+    };
+  };
 
   const help = (entry: FieldNode["entry"]) =>
     propHelpText(program, entry) ?? getDoc(program, entry);
@@ -91,7 +117,11 @@ function build(
     const list = isList(node.prop.type);
     const base = list ? node.path : node.scopeBase;
     const steps = list ? [] : node.path.slice(node.scopeBase.length);
-    const own = emitBlockUi(program, layoutSource(program, inner));
+    const own = emitBlockUi(
+      program,
+      layoutSource(program, inner),
+      uiOptions(node),
+    );
     // A single-value question has no fields to lay out.
     if (!own.elements) return [];
     return own.elements
@@ -102,7 +132,7 @@ function build(
 
   const fieldUi = (node: FieldNode): UiNode[] => {
     const own = rescopeAll(
-      propertyUi(program, node.prop),
+      propertyUi(program, node.prop, uiOptions(node)),
       node.path.slice(node.scopeBase.length, -1),
     );
     let ui: UiNode | undefined;
@@ -137,6 +167,7 @@ function build(
     }
     if (!ui) return [];
     ui = present(ui, node);
+    if (placesSubjects(node)) ui = applySubjectRules(ui, rulesFor(node));
     for (const { scope, effect, condition } of node.targets ?? [])
       ui = addRule(ui, scope, { effect, condition });
     if (node.flatten && ui.type === "Group" && !isList(node.prop.type)) {
@@ -204,6 +235,52 @@ function build(
   const combined = inheritEnablement(ui);
   return { ui: combined, diagnostics: duplicateLabels(layout, combined) };
 }
+
+/**
+ * The rules every property and model in `form` sets on fields inside it, scoped from the form:
+ * each rule with its field's scope, and the scopes of fields made read-only without a
+ * condition. Stops at lists, whose items lay out their own.
+ */
+function subjectRules(
+  program: Program,
+  form: Model,
+): { subjects: SubjectRule[]; readOnly: string[] } {
+  const subjects: SubjectRule[] = [];
+  const readOnly: string[] = [];
+  const add = (rules: ReturnType<typeof propRules>, path: string[]) => {
+    for (const { scope, rule } of rules.subjects) {
+      const node = rescopeAll({ type: "Control", scope, rule }, path);
+      subjects.push({
+        scope: node.scope!,
+        rule: node.rule as SubjectRule["rule"],
+      });
+    }
+    for (const scope of rules.readOnly)
+      readOnly.push(rescopeAll({ type: "Control", scope }, path).scope!);
+  };
+  const visit = (model: Model, path: string[], seen: Set<Model>) => {
+    if (seen.has(model)) return;
+    add(propRules(program, model), path);
+    for (const prop of modelProperties(model)) {
+      add(propRules(program, prop), path);
+      const inner = behind(prop.type);
+      if (inner && !isList(prop.type))
+        visit(inner, [...path, prop.name], new Set([...seen, model]));
+    }
+  };
+  visit(form, [], new Set());
+  return { subjects, readOnly };
+}
+
+/** The paths of the fields `nodes` place, looking through groups but not into fields. */
+function fieldPaths(nodes: LayoutNode[]): string[][] {
+  return nodes.flatMap((node) =>
+    node.kind === "field" ? [node.path] : fieldPaths(node.children),
+  );
+}
+
+const startsWith = (path: string[], prefix: string[]) =>
+  prefix.every((step, i) => path[i] === step);
 
 /** Re-prefix a node's scopes with each of `steps`, outermost first. */
 function rescopeAll(node: UiNode, steps: string[]): UiNode {

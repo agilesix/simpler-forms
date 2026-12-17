@@ -148,6 +148,15 @@ const EFFECTS = [
   ["DISABLE", "@UI.readOnly"],
 ] as const;
 
+/** How to lay out a property or block. */
+export interface UiOptions {
+  /**
+   * Add the rules that properties and models set on fields inside them. A layout turns this
+   * off and adds them wherever it places each field. Defaults to true.
+   */
+  subjectRules?: boolean;
+}
+
 /** A rule on a field inside a property's type or a model, and that field's scope. */
 export interface SubjectRule {
   scope: string;
@@ -204,7 +213,7 @@ export function propRules(
 }
 
 /** Add each rule to the element bound to its scope, and mark each read-only scope. */
-function applySubjectRules(
+export function applySubjectRules(
   node: UiNode,
   { subjects, readOnly }: { subjects: SubjectRule[]; readOnly: string[] },
 ): UiNode {
@@ -250,10 +259,14 @@ export function addRule(node: UiNode, scope: string, rule: Rule): UiNode {
  * A Group takes the property's label before the question's, and the property's doc comment
  * as its description, so a question asked in several roles is told apart by role.
  */
-export function propertyUi(program: Program, prop: ModelProperty): UiNode {
+export function propertyUi(
+  program: Program,
+  prop: ModelProperty,
+  options: UiOptions = {},
+): UiNode {
   const child = fieldSource(program, prop);
   if (child) {
-    const group = rescopeUi(emitBlockUi(program, child), prop.name);
+    const group = rescopeUi(emitBlockUi(program, child, options), prop.name);
     const label = propLabel(program, prop);
     if (label) group.label = label;
     const description = getDoc(program, prop);
@@ -268,7 +281,9 @@ export function propertyUi(program: Program, prop: ModelProperty): UiNode {
     // that declares the property.
     const rules = propRules(program, prop);
     if (rules.own) group.rule = rules.own;
-    return applySubjectRules(group, rules);
+    return options.subjectRules === false
+      ? group
+      : applySubjectRules(group, rules);
   }
 
   const node: UiNode = {
@@ -296,7 +311,11 @@ export function propertyUi(program: Program, prop: ModelProperty): UiNode {
  * The canonical UI artifact for one block. Scopes are relative to this block's own
  * root, so it renders standalone; children are incorporated and re-scoped.
  */
-export function emitBlockUi(program: Program, block: LayoutSource): UiNode {
+export function emitBlockUi(
+  program: Program,
+  block: LayoutSource,
+  options: UiOptions = {},
+): UiNode {
   // A single-value question renders as one Control at its own root.
   if (block.scalar) {
     const node: UiNode = { type: "Control", scope: "#" };
@@ -304,7 +323,8 @@ export function emitBlockUi(program: Program, block: LayoutSource): UiNode {
     return node;
   }
 
-  const nodeForProperty = (prop: ModelProperty) => propertyUi(program, prop);
+  const nodeForProperty = (prop: ModelProperty) =>
+    propertyUi(program, prop, options);
 
   const props =
     block.model.kind === "Model" ? layoutProps(program, block.model) : [];
@@ -313,7 +333,7 @@ export function emitBlockUi(program: Program, block: LayoutSource): UiNode {
   let group: UiNode = { type: "Group", elements };
   if (block.label) group.label = block.label;
   else if (block.doc) group.label = block.doc;
-  if (block.model.kind === "Model")
+  if (block.model.kind === "Model" && options.subjectRules !== false)
     group = applySubjectRules(group, propRules(program, block.model));
   return group;
 }

@@ -1,0 +1,110 @@
+import {
+  createTester,
+  expectDiagnosticEmpty,
+} from "@typespec/compiler/testing";
+import { fileURLToPath } from "url";
+import { describe, expect, it } from "vitest";
+
+/** The emitter composes `@typespec/json-schema`, so these fixtures load it as well. */
+const EmitTester = createTester(fileURLToPath(new URL("..", import.meta.url)), {
+  libraries: ["simpler-forms", "@typespec/json-schema"],
+});
+
+type Json = Record<string, any>;
+
+/** Form `F` with `rule` on `sub` (or on `F` itself when `onModel`), laid out by `layout`. */
+const layoutUi = async (layout: string, onModel = false): Promise<Json> => {
+  const rule = onModel
+    ? "@UI.visible(Path<[F.sub, Sub.t]>, F.flag)"
+    : "@UI.visible(Sub.t, F.flag)";
+  const [result, diagnostics] = await EmitTester.emit("simpler-forms")
+    .compileAndDiagnose(`
+    import "simpler-forms";
+    import "@typespec/json-schema";
+    using SimplerForms;
+
+    @JsonSchema.jsonSchema
+    namespace Forms {
+      model Sub { s?: string; t?: string; }
+
+      @Meta.form(#{ id: "f", formName: "F" })
+      ${onModel ? rule : ""}
+      model F {
+        flag?: boolean;
+        ready?: boolean;
+        ${onModel ? "" : rule}
+        sub?: Sub;
+        other?: string;
+      }
+
+      @UI.layout(F)
+      model L {
+        ${layout}
+        rest: { other: F.other; ${layout.includes("F.ready") ? "" : "ready: F.ready;"} };
+      }
+    }
+  `);
+  expectDiagnosticEmpty(diagnostics);
+  return JSON.parse(result.outputs["forms/f/ui.json"]);
+};
+
+/** Each rule in `ui`, keyed by the scope of the Control it is on. */
+const rules = (node: Json, found: Record<string, Json> = {}) => {
+  if (node.rule) found[node.scope ?? node.label] = node.rule;
+  for (const child of node.elements ?? []) rules(child, found);
+  return found;
+};
+
+const P = "#/properties";
+const shown = {
+  effect: "SHOW",
+  condition: { scope: `${P}/flag`, schema: { const: true } },
+};
+
+describe("rule on field inside placed property", () => {
+  it.each([
+    ["property placed whole", "a: { flag: F.flag; sub: F.sub; };"],
+    [
+      "@UI.field entry with children",
+      "a: { flag: F.flag; @UI.field(F.sub) sub: { s: Sub.s; t: Sub.t; }; };",
+    ],
+    ["flattened property", "a: { flag: F.flag; @UI.flatten sub: F.sub; };"],
+    [
+      "subject placed in another section",
+      `a: { flag: F.flag; @UI.field(F.sub) sub: { s: Sub.s; }; };
+       b: { t: F.sub::type.t; };`,
+    ],
+  ])("applies to subject wherever layout places it (%s)", async (_, layout) => {
+    expect(rules(await layoutUi(layout))).toEqual({
+      [`${P}/sub/properties/t`]: shown,
+    });
+  });
+
+  it("combines with condition on entry that places subject", async () => {
+    const ui = await layoutUi(`
+      a: { flag: F.flag; ready: F.ready; @UI.field(F.sub) sub: { s: Sub.s; }; };
+      b: { @UI.visible(F.ready) t: F.sub::type.t; };
+    `);
+    expect(rules(ui)).toEqual({
+      [`${P}/sub/properties/t`]: {
+        effect: "SHOW",
+        condition: {
+          type: "AND",
+          conditions: [
+            { scope: `${P}/ready`, schema: { const: true } },
+            { scope: `${P}/flag`, schema: { const: true } },
+          ],
+        },
+      },
+    });
+  });
+
+  it("applies rule declared on model", async () => {
+    const ui = await layoutUi(
+      `a: { flag: F.flag; @UI.field(F.sub) sub: { s: Sub.s; }; };
+       b: { t: F.sub::type.t; };`,
+      true,
+    );
+    expect(rules(ui)).toEqual({ [`${P}/sub/properties/t`]: shown });
+  });
+});
