@@ -639,6 +639,31 @@ describe("$onValidate", () => {
       },
     );
 
+    it.each(["@Validation.required", "@UI.visible"])(
+      "rejects same decorator on field and one-step path to it (%s)",
+      async (decorator) => {
+        const diagnostics = await Tester.diagnose(
+          form(`
+            model Details { name?: string; }
+            ${formMeta("stacked")}
+            model Stacked {
+              flag?: boolean;
+              other?: boolean;
+              ${decorator}(Details.name, Is<Stacked.flag, "eq", true>)
+              ${decorator}(Path<[Details.name]>, Is<Stacked.other, "eq", true>)
+              details?: Details;
+            }
+          `),
+        );
+        expectDiagnostics(diagnostics, {
+          code: "simpler-forms/condition-stacked",
+          message: new RegExp(
+            `${decorator} is applied to details more than once for the same subject`,
+          ),
+        });
+      },
+    );
+
     it("accepts same decorator on different subjects", async () => {
       expectDiagnosticEmpty(
         await Tester.diagnose(

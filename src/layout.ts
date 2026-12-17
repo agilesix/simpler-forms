@@ -707,12 +707,24 @@ export function stacked<
   const seen = new Set<string>();
   return declarations.filter((declaration) => {
     const subject = declaration.subject;
-    const name = subject ? getTypeName(subject.value as Type) : "";
+    const name = subject ? getTypeName(subjectType(subject.value as Type)) : "";
     const id = `${name}${declaration.condition ? "" : " always"}`;
     if (seen.has(id)) return true;
     seen.add(id);
     return false;
   });
+}
+
+/** A subject's type, reading a one-step `Path<[X.y]>` as `X.y`. */
+function subjectType(type: Type): Type {
+  if (type.kind !== "Model" || !isPath(type)) return type;
+  const arg = type.templateMapper?.args[0];
+  const tuple = arg?.entityKind === "Indeterminate" ? arg.type : arg;
+  return tuple?.entityKind === "Type" &&
+    tuple.kind === "Tuple" &&
+    tuple.values.length === 1
+    ? tuple.values[0]
+    : type;
 }
 
 /** When the form requires a field: always, or under each of these conditions. */
