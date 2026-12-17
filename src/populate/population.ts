@@ -41,7 +41,11 @@ export interface Population {
    * Fields inside `Each` and `Filter` are read from the list's items, as in any expression.
    */
   expression: Expression;
-  /** The expression's `$`-JSON, with property names from `ResolvePopulationOptions.name`. */
+  /**
+   * The expression's `$`-JSON, with property names from `ResolvePopulationOptions.name`. A
+   * source field and a form field with the same path are written the same way, so read
+   * `expression` to tell them apart.
+   */
   json: unknown;
   /**
    * The stage it runs in: the latest stage among the sources and populated fields it reads,

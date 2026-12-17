@@ -241,7 +241,9 @@ model Budget {
 
 An emitter reads a form's values with `resolvePopulation`, which gives each one's path, the
 list it runs once per item of, its expression and `$`-JSON, its stage, the sources it reads,
-and its order.
+and its order. Read the expression to tell a form field from a source: each field's `input` is
+the form, the list's item, or the sources model. The `$`-JSON writes a source field and a form
+field with the same path the same way, such as `submission.date`.
 
 A platform's own identity for a form, such as the name and version a submission system knows it
 by, belongs in that platform's TypeSpec library, as a decorator of its own on the same model.
