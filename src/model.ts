@@ -345,7 +345,7 @@ export const allMappingRoots = (p: Program): MappingRoot[] =>
       >
     ).entries(),
   ].flatMap(([root, links]) =>
-    // Decorators run from the bottom up, so they're stored reversed.
+    // TypeSpec lists a property's decorators bottom to top.
     [...links].reverse().map((link) => ({ ...link, root })),
   );
 
@@ -368,19 +368,27 @@ export function getDecoratorArguments(
     .map(({ args }) => args);
 }
 
-/** The `@Mapping.from` expressions on a target property, one per form that fills it. */
+/** One `@Mapping.from`: the expression a target property is filled from, and its condition. */
+export interface MappingFromArguments {
+  value: DecoratorArgument;
+  condition?: DecoratorArgument;
+}
+
+/**
+ * The `@Mapping.from` applications on a target property, one per form that fills it, top to
+ * bottom as written.
+ */
 export const propMappingFrom = (
   _p: Program,
   prop: ModelProperty,
-): DecoratorArgument[] =>
-  getDecoratorArguments(prop, "SimplerForms.Mapping.from").map(([e]) => e);
-
-/** The `@Mapping.when` conditions on a target property. More than one is an error. */
-export const propMappingWhen = (
-  _p: Program,
-  prop: ModelProperty,
-): DecoratorArgument[] =>
-  getDecoratorArguments(prop, "SimplerForms.Mapping.when").map(([e]) => e);
+): MappingFromArguments[] =>
+  getDecoratorArguments(prop, "SimplerForms.Mapping.from")
+    .map(([value, condition]) => ({
+      value,
+      ...(condition ? { condition } : {}),
+    }))
+    // TypeSpec lists a property's decorators bottom to top.
+    .reverse();
 
 /** Every enum a namespace declares with `@Mapping.targets`: the mappings the program produces. */
 export const declaredMappingSets = (p: Program) =>

@@ -1,5 +1,6 @@
 import {
   type Diagnostic,
+  type Entity,
   type EnumMember,
   getEntityName,
   isArrayModelType,
@@ -14,16 +15,16 @@ import {
   resolveExpression,
 } from "../expressions/index.js";
 import { createDiagnostic } from "../lib.js";
-import { allMappingRoots, propMappingFrom, propMappingWhen } from "../model.js";
+import { allMappingRoots, propMappingFrom } from "../model.js";
 
-/** A target property's `@Mapping.from` and `@Mapping.when`, resolved in one scope. */
+/** A target property's `@Mapping.from`, resolved in one scope. */
 export interface PropertyMapping {
   /**
-   * The first `@Mapping.from` expression whose fields are all in scope. Undefined when the
-   * property has none, or none resolves, which `diagnostics` reports.
+   * The expression of the first `@Mapping.from` whose fields are all in scope. Undefined when
+   * the property has none, or none resolves, which `diagnostics` reports.
    */
   from?: Expression;
-  /** The `@Mapping.when` condition, if any. */
+  /** The condition of that `@Mapping.from`, if it has one. */
   when?: Expression;
   /** Whether the property has a `@Mapping.from`, whether or not it resolves. */
   declared: boolean;
@@ -31,11 +32,12 @@ export interface PropertyMapping {
 }
 
 /**
- * A target property's `@Mapping.from` and `@Mapping.when`, with field paths relative to
- * `scope`: the form at a mapping's root, or the model of the field the property's parent is
- * filled from. A target several forms fill has one `@Mapping.from` per form; the first whose
- * fields are all in `scope` is used. Inside a list of objects, `root` is the form, and a
- * field that isn't in `scope` is read from it as a `$$ROOT` field.
+ * A target property's `@Mapping.from`, with field paths relative to `scope`: the form at a
+ * mapping's root, or the model of the field the property's parent is filled from. A target
+ * several forms fill has one `@Mapping.from` per form; the first whose expression and
+ * condition have all their fields in `scope` is used, and its condition decides at run time
+ * whether the property is written. Inside a list of objects, `root` is the form, and a field
+ * that isn't in `scope` is read from it as a `$$ROOT` field.
  */
 export function resolveMappingProperty(
   program: Program,
@@ -47,32 +49,39 @@ export function resolveMappingProperty(
   const options = root ? { root } : {};
   const diagnostics: Diagnostic[] = [];
   const links = propMappingFrom(program, prop);
-  let from: Expression | undefined;
+  let chosen: { from: Expression; when?: Expression } | undefined;
   let failed: Diagnostic[] | undefined;
   for (const link of links) {
-    const resolved = resolveExpression(program, link, scope, options);
-    const expression = resolved.expression;
-    if (expression?.kind === "if" && !expression.else) {
-      failed ??= [
-        createDiagnostic({
-          code: "mapping-from-if-without-else",
-          target: link.node ?? prop,
-          format: { target: describe(prop) },
-        }),
-      ];
+    const value = resolveExpression(program, link.value, scope, options);
+    const condition =
+      link.condition &&
+      resolveExpression(program, link.condition, scope, options);
+    const problems = [...value.diagnostics, ...(condition?.diagnostics ?? [])];
+    if (problems.length) {
+      const unresolved = problems.every(
+        (d) => d.code === "simpler-forms/expression-field-unresolved",
+      );
+      if (!unresolved) failed ??= problems;
       continue;
     }
-    if (expression) {
-      from = expression;
-      break;
+    const expression = value.expression!;
+    if (expression.kind === "if" && !expression.else) {
+      diagnostics.push(
+        createDiagnostic({
+          code: "mapping-from-if-without-else",
+          target: link.value.node ?? prop,
+          format: { target: describe(prop) },
+        }),
+      );
+      continue;
     }
-    const unresolved = resolved.diagnostics.every(
-      (d) => d.code === "simpler-forms/expression-field-unresolved",
-    );
-    if (!unresolved) failed ??= resolved.diagnostics;
+    chosen ??= {
+      from: expression,
+      ...(condition?.expression ? { when: condition.expression } : {}),
+    };
   }
-  if (!from && failed) diagnostics.push(...failed);
-  else if (!from && links.length)
+  if (!chosen && failed) diagnostics.push(...failed);
+  else if (!chosen && links.length && !diagnostics.length)
     diagnostics.push(
       createDiagnostic({
         code: "mapping-from-unresolved",
@@ -80,18 +89,15 @@ export function resolveMappingProperty(
         format: {
           mapping: mapping.name,
           target: describe(prop),
-          source: links.map((link) => getEntityName(link.value)).join(" or "),
+          source: links
+            .map((link) => getEntityName(link.value.value as Entity))
+            .join(" or "),
           context: scope.name || "an anonymous model",
         },
       }),
     );
-  const [condition] = propMappingWhen(program, prop);
-  const when =
-    condition && resolveExpression(program, condition, scope, options);
-  if (when) diagnostics.push(...when.diagnostics);
   return {
-    ...(from ? { from } : {}),
-    ...(when?.expression ? { when: when.expression } : {}),
+    ...(chosen ?? {}),
     declared: links.length > 0,
     diagnostics,
   };

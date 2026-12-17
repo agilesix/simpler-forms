@@ -8,7 +8,7 @@ import type {
   Scalar,
   Type,
 } from "@typespec/compiler";
-import { reportDiagnostic, stateKeys } from "./lib.js";
+import { reportDiagnostic } from "./lib.js";
 import {
   Block,
   Condition,
@@ -42,7 +42,6 @@ import {
   allLayouts,
   allMappingRoots,
   propMappingFrom,
-  propMappingWhen,
 } from "./model.js";
 import { shapeOf } from "./mapping/property.js";
 import { resolveMappingFrom } from "./mapping/source-tree.js";
@@ -395,14 +394,6 @@ function checkMappings(program: Program): void {
     }
   }
 
-  for (const prop of program.stateSet(stateKeys.mappingWhen))
-    if (propMappingWhen(program, prop as ModelProperty).length > 1)
-      reportDiagnostic(program, {
-        code: "mapping-when-repeated",
-        target: prop,
-        format: { target: (prop as ModelProperty).name },
-      });
-
   // A model used by a root takes that root's mapping, so a model with expressions used by two
   // mappings needs a root of its own.
   const own = new Set(roots.map((r) => r.root));
@@ -420,9 +411,7 @@ function checkMappings(program: Program): void {
   for (const { root, mapping } of roots) visit(root, mapping);
   const hasExpressions = (model: Model) =>
     modelProperties(model).some(
-      (prop) =>
-        propMappingFrom(program, prop).length ||
-        propMappingWhen(program, prop).length,
+      (prop) => propMappingFrom(program, prop).length,
     );
   for (const [model, mappings] of reachedFrom)
     if (mappings.length > 1 && hasExpressions(model))

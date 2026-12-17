@@ -35,9 +35,5 @@ export const $from = (
   _ctx: Ctx,
   _target: ModelProperty,
   _expression: Type,
+  _condition?: Type,
 ) => {};
-
-/** Mark the property, so `$onValidate` can report a stacked `@Mapping.when`. */
-export const $when = (ctx: Ctx, target: ModelProperty, _condition: Type) => {
-  ctx.program.stateSet(stateKeys.mappingWhen).add(target);
-};

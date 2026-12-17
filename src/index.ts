@@ -66,6 +66,5 @@ export const $decorators = {
     transforms: d.$transforms,
     for: d.$for,
     from: d.$from,
-    when: d.$when,
   },
 };

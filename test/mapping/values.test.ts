@@ -38,7 +38,7 @@ const spec = (root: string, form = "title?: string; codes?: string[];") => `
   }
 `;
 
-/** A root property's `@Mapping.from` and `@Mapping.when`, as `$`-JSON read from the form. */
+/** A root property's `@Mapping.from` expression and condition, as `$`-JSON read from the form. */
 const mapped = (program: Program, name: string) => {
   const [prop] = program.resolveTypeReference(`Wire.Root.${name}`);
   const [form] = program.resolveTypeReference("Forms.Example");
@@ -176,6 +176,21 @@ describe("If in @Mapping.from", () => {
     );
     expectDiagnostics(diagnostics, {
       code: "simpler-forms/mapping-from-if-without-else",
+      message:
+        "Root.title is filled from an If<> with no else. Pass the condition as @Mapping.from's second argument instead, which leaves the property out while the condition fails.",
+    });
+  });
+
+  it("reports If without else when another @Mapping.from resolves", async () => {
+    const [, diagnostics] = await Tester.compileAndDiagnose(
+      spec(`
+        @Mapping.from(If<Exists<Forms.Example.codes>, Forms.Example.title>)
+        @Mapping.from(Forms.Example.title)
+        title?: string;
+      `),
+    );
+    expectDiagnostics(diagnostics, {
+      code: "simpler-forms/mapping-from-if-without-else",
     });
   });
 
@@ -201,34 +216,34 @@ describe("If in @Mapping.from", () => {
   });
 });
 
-describe("@Mapping.when", () => {
+describe("@Mapping.from condition", () => {
   const form = "kind?: string; explanation?: string; codes?: string[];";
-  const condition = async (decorators: string) => {
+  const condition = async (when: string) => {
     const [{ program }, diagnostics] = await Tester.compileAndDiagnose(
       spec(
-        `@Mapping.from(Forms.Example.explanation)
-         ${decorators}
+        `@Mapping.from(Forms.Example.explanation, ${when})
          explanation?: string;`,
         form,
       ),
     );
-    return { diagnostics, when: mapped(program, "explanation").when };
+    return { diagnostics, ...mapped(program, "explanation") };
   };
   const is = (left: unknown, op: string, right: unknown) => ({
     $is: { left, op, right },
   });
 
   it("keeps every condition, each with its operator and value", async () => {
-    const { diagnostics, when } = await condition(`
-      @Mapping.when(And<[
+    const { diagnostics, from, when } = await condition(`
+      And<[
         Is<Forms.Example.kind, "eq", "Revision">,
         Not<Is<Forms.Example.kind, "eq", "New">>,
         Is<Forms.Example.kind, "in", ["Revision", "Continuation"]>,
         Is<"E", "in", Forms.Example.codes>,
         Exists<Forms.Example.kind>
-      ]>)
+      ]>
     `);
     expect(diagnostics).toEqual([]);
+    expect(from).toEqual({ $field: "explanation" });
     expect(when).toEqual({
       $and: [
         is({ $field: "kind" }, "eq", "Revision"),
@@ -242,7 +257,7 @@ describe("@Mapping.when", () => {
 
   it("takes one item of a list field as its source", async () => {
     const { diagnostics, when } = await condition(
-      `@Mapping.when(Is<Mapping.Item<Forms.Example.codes, 0>, "eq", "E">)`,
+      `Is<Mapping.Item<Forms.Example.codes, 0>, "eq", "E">`,
     );
     expect(diagnostics).toEqual([]);
     expect(when).toEqual(is({ $field: "codes[0]" }, "eq", "E"));
@@ -251,27 +266,99 @@ describe("@Mapping.when", () => {
   it.each([
     [
       "a value for exists",
-      `@Mapping.when(Exists<Forms.Example.kind, "x">)`,
+      `Exists<Forms.Example.kind, "x">`,
       "invalid-template-args",
     ],
     [
-      "no value for equals",
-      `@Mapping.when(Is<Forms.Example.kind, "eq">)`,
+      "no value for eq",
+      `Is<Forms.Example.kind, "eq">`,
       "invalid-template-args",
     ],
     [
       "a single value for in",
-      `@Mapping.when(Is<Forms.Example.kind, "in", "Revision">)`,
+      `Is<Forms.Example.kind, "in", "Revision">`,
       "simpler-forms/expression-in-not-a-list",
     ],
-    [
-      "a second @Mapping.when",
-      `@Mapping.when(Exists<Forms.Example.kind>)
-       @Mapping.when(Exists<Forms.Example.codes>)`,
-      "simpler-forms/mapping-when-repeated",
-    ],
-  ])("reports %s", async (_, decorator, code) => {
-    const { diagnostics } = await condition(decorator);
+  ])("reports %s", async (_, when, code) => {
+    const { diagnostics } = await condition(when);
     expectDiagnostics(diagnostics, { code });
+  });
+});
+
+describe("@Mapping.from per form", () => {
+  const twoForms = (root: string) => `
+    import "simpler-forms";
+    using SimplerForms;
+
+    @Mapping.targets(Target)
+    namespace Mappings { enum Target { xml } }
+
+    namespace Forms {
+      ${formMeta("a")}
+      model A { title?: string; kind?: string; }
+      ${formMeta("b")}
+      model B { heading?: string; flag?: boolean; }
+    }
+
+    namespace Wire {
+      alias xml = Mappings.Target.xml;
+      @Mapping.for(xml, Forms.A)
+      @Mapping.for(xml, Forms.B)
+      model Common { ${root} }
+    }
+  `;
+  const resolve = async (root: string, form: string) => {
+    const [{ program }, diagnostics] = await Tester.compileAndDiagnose(
+      twoForms(root),
+    );
+    const [prop] = program.resolveTypeReference("Wire.Common.conditional");
+    const [model] = program.resolveTypeReference(`Forms.${form}`);
+    const [xml] = program.resolveTypeReference("Mappings.Target.xml");
+    const { from, when } = resolveMappingProperty(
+      program,
+      prop as ModelProperty,
+      model as Model,
+      xml as EnumMember,
+    );
+    return {
+      diagnostics,
+      from: from && expressionJson(from),
+      when: when && expressionJson(when),
+    };
+  };
+
+  it.each([
+    [
+      "A",
+      { $field: "title" },
+      { $is: { left: { $field: "kind" }, op: "eq", right: "x" } },
+    ],
+    ["B", { $field: "heading" }, undefined],
+  ])("uses each form's own condition (%s)", async (form, from, when) => {
+    const result = await resolve(
+      `@Mapping.from(Forms.A.title, Is<Forms.A.kind, "eq", "x">)
+       @Mapping.from(Forms.B.heading)
+       conditional?: string;`,
+      form,
+    );
+    expect(result.diagnostics).toEqual([]);
+    expect(result.from).toEqual(from);
+    expect(result.when).toEqual(when);
+  });
+
+  it.each([
+    ["A", { $field: "title" }],
+    ["B", { $field: "heading" }],
+  ])("uses topmost @Mapping.from that resolves (%s)", async (form, from) => {
+    const result = await resolve(
+      `@Mapping.from(Forms.A.title, Is<Forms.A.kind, "eq", "x">)
+       @Mapping.from(Forms.B.heading, Forms.B.flag)
+       @Mapping.from(Forms.A.kind)
+       @Mapping.from(Forms.B.flag)
+       conditional?: string;`,
+      form,
+    );
+    expect(result.diagnostics).toEqual([]);
+    expect(result.from).toEqual(from);
   });
 });

@@ -146,8 +146,7 @@ describe("mappingDocument", () => {
   it("writes form field in list item's condition as $$ROOT field", async () => {
     const { result } = await document(`
       model WireContact {
-        @Mapping.when(Is<F.sameAddress, "eq", true>)
-        @Mapping.from(Forms.Contact.phone)
+        @Mapping.from(Forms.Contact.phone, Is<F.sameAddress, "eq", true>)
         phone?: string;
       }
       @Mapping.for(xml, Forms.Example)
@@ -226,8 +225,7 @@ describe("mappingDocument", () => {
     const { result } = await document(`
       @Mapping.for(xml, Forms.Example)
       model Root {
-        @Mapping.when(Answered<F.title>)
-        @Mapping.from(F.codes) codes?: string[];
+        @Mapping.from(F.codes, Answered<F.title>) codes?: string[];
       }
     `);
     expect(result.document).toEqual({

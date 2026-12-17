@@ -48,12 +48,16 @@ extern dec for(target: Model, mapping: EnumMember, form: Model);
 
 /**
  * Fill this target property from `expression`: a field, a route such as
- * `Form.applicant::type.name`, or an expression template.
+ * `Form.applicant::type.name`, or an expression template. With `condition`, write the property
+ * only while the condition holds: for an answer the form keeps while it no longer applies,
+ * such as an explanation for an option the applicant has since changed. Combine conditions
+ * with `And<[…]>`.
  *
  * A field is read relative to the field the property's parent is filled from, or the form at
- * the root. Repeatable, once per form, for a target several forms fill: the first expression
- * whose fields are in the form is used. An `If` with no else is an error; leave the property
- * out with `@Mapping.when` instead.
+ * the root. Repeatable, once per form, for a target several forms fill: the first
+ * `@Mapping.from` whose expression and condition have all their fields in the form is used,
+ * and a failed condition leaves the property out rather than trying the next one. An `If` with
+ * no else is an error; pass its condition as `condition` instead.
  *
  * ```typespec
  * @Mapping.from(Form.title) title: string;
@@ -61,25 +65,19 @@ extern dec for(target: Model, mapping: EnumMember, form: Model);
  * @Mapping.from(Match<Form.agrees, #{ `true`: "Y: Yes", `false`: "N: No" }>) agrees: string;
  * @Mapping.from(If<Is<Form.sameAsDirector, "eq", true>, Then = Form.director, Else = Form.contact>)
  * contactPerson?: ContactPerson;
- * ```
- */
-extern dec from(target: ModelProperty, expression: unknown);
-
-/**
- * Write this target property only while `condition` holds: for an answer the form keeps while
- * it no longer applies, such as an explanation for an option the applicant has since changed.
- * Combine conditions with `And<[…]>`.
  *
- * ```typespec
- * @Mapping.when(And<[
- *   Is<Form.applicationType, "eq", "Revision">,
- *   Is<"E", "in", Form.revisionCodes>
- * ]>)
- * @Mapping.from(Form.revisionExplanation)
+ * @Mapping.from(
+ *   Form.revisionExplanation,
+ *   And<[Is<Form.applicationType, "eq", "Revision">, Is<"E", "in", Form.revisionCodes>]>
+ * )
  * revisionOtherExplanation?: string;
  * ```
  */
-extern dec when(target: ModelProperty, condition: unknown);
+extern dec from(
+  target: ModelProperty,
+  expression: unknown,
+  condition?: unknown
+);
 
 /**
  * One item of the list field `Source`: for a target that numbers its elements

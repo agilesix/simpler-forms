@@ -43,7 +43,7 @@ export interface MappingNode {
    * inside a `Transform` or `Match`, or the `then` of an `If`. A group has none.
    */
   expression?: Expression;
-  /** The target's `@Mapping.when` condition, with paths relative to its parent's field. */
+  /** The condition of the target's `@Mapping.from`, with paths relative to its parent's field. */
   condition?: Expression;
   /**
    * Which items of the list at `sourcePath` fill the target, when the expression names them

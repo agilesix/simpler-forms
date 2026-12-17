@@ -296,8 +296,8 @@ model Root {
 ```
 
 `If` fills the property from one field while a condition holds, and from another while it
-doesn't. An `If` with no else is an error here; use `@Mapping.when` to leave the property out
-instead. A model-typed property's own properties are read relative to whichever field
+doesn't. An `If` with no else is an error here; pass the condition as `@Mapping.from`'s
+second argument to leave the property out instead. A model-typed property's own properties are read relative to whichever field
 applies:
 
 ```tsp
@@ -313,18 +313,20 @@ model Root {
 
 ### Conditions
 
-`@Mapping.when` writes a target property only while a condition holds, so an answer the
-form keeps after it stops applying, such as an explanation for an option the applicant has
-since changed, isn't written. A property takes one `@Mapping.when`; combine conditions with
-`And<[…]>`:
+`@Mapping.from` takes a condition as its second argument and writes the target property only
+while it holds, so an answer the form keeps after it stops applying, such as an explanation for
+an option the applicant has since changed, isn't written. Combine conditions with `And<[…]>`.
+A target that several forms fill gives each form's `@Mapping.from` its own condition:
 
 ```tsp
 model Root {
-  @Mapping.when(And<[
-    Is<Forms.Application.applicationType, "eq", "Revision">,
-    Is<"E", "in", Forms.Application.revisionCodes>
-  ]>)
-  @Mapping.from(Forms.Application.revisionExplanation)
+  @Mapping.from(
+    Forms.Application.revisionExplanation,
+    And<[
+      Is<Forms.Application.applicationType, "eq", "Revision">,
+      Is<"E", "in", Forms.Application.revisionCodes>
+    ]>
+  )
   revisionOtherExplanation?: string;
 }
 ```

@@ -170,7 +170,7 @@ export const $lib = createTypeSpecLibrary({
     "mapping-from-if-without-else": {
       severity: "error",
       messages: {
-        default: paramMessage`${"target"} is filled from an If<> with no else. Use @Mapping.when to leave the value out while a condition fails.`,
+        default: paramMessage`${"target"} is filled from an If<> with no else. Pass the condition as @Mapping.from's second argument instead, which leaves the property out while the condition fails.`,
       },
     },
     "mapping-from-cardinality-mismatch": {
@@ -183,12 +183,6 @@ export const $lib = createTypeSpecLibrary({
       severity: "error",
       messages: {
         default: paramMessage`In mapping ${"mapping"}, ${"target"} is filled from ${"source"} or, when its condition fails, ${"otherwise"}, which is a different kind of field. Name an object where the other is an object, and a list where the other is a list.`,
-      },
-    },
-    "mapping-when-repeated": {
-      severity: "error",
-      messages: {
-        default: paramMessage`${"target"} has more than one @Mapping.when. Combine the conditions in one with And<[…]>.`,
       },
     },
     "mapping-nested-multiple-targets": {
@@ -439,7 +433,6 @@ export const $lib = createTypeSpecLibrary({
     mappingTargets: {},
     mappingFor: {},
     mappingTransformSets: {},
-    mappingWhen: {},
   },
 } as const);
 
