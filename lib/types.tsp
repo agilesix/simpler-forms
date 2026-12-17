@@ -86,7 +86,7 @@ model ValidationConstraints {
 
 /**
  * How a condition compares the answer at its source with its value. `exists` takes no value,
- * and `in` takes a list: the answer is one of its entries. `contains` holds when the answer is
+ * and `in` takes a list: the answer is one of its entries. `contains` is true when the answer is
  * a list with the value among its entries.
  */
 enum Operator {

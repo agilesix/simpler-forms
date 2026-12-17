@@ -96,7 +96,7 @@ model Slice<
 model Each<Items extends Expression, Return extends Expression = never> {}
 
 /**
- * `$filter`: the items of the list `Items` for which `Where` holds. `Where` is a condition,
+ * `$filter`: the items of the list `Items` for which `Where` is true. `Where` is a condition,
  * evaluated for each item, and an item it gives no value for is left out. Fields in `Where` are read from the item's model, or from the form,
  * as in `Each`.
  */
@@ -115,8 +115,8 @@ model Count<Items extends Expression> {}
 // type can't be a boolean, such as a `string` field or `Count`, is a compile error.
 
 /**
- * `$is`: whether `Left Operator Right` holds. The operators are `eq`, `lt`, `lte`, `gt`, `gte`,
- * and `in`, which holds when `Left` is one of the items of the list `Right`. False when either
+ * `$is`: whether `Left Operator Right` is true. The operators are `eq`, `lt`, `lte`, `gt`, `gte`,
+ * and `in`, which is true when `Left` is one of the items of the list `Right`. False when either
  * side has no value. Write "isn't" as `Not<Is<Left, "eq", Right>>`, and "contains" as `in` with
  * the list on the right: `Is<"E", "in", Form.codes>`.
  *
@@ -173,20 +173,20 @@ scalar DecimalString extends string;
 /** `$exists`: whether `Value` has a value. `null`, `""`, and `[]` do. */
 model Exists<Value extends Expression> {}
 
-/** `$and`: whether every condition holds. False when `Conditions` has no value. */
+/** `$and`: whether every condition is true. False when `Conditions` has no value. */
 model And<Conditions extends Expression[]> {}
 
-/** `$or`: whether any condition holds. False when `Conditions` has no value. */
+/** `$or`: whether any condition is true. False when `Conditions` has no value. */
 model Or<Conditions extends Expression[]> {}
 
-/** `$not`: whether `Condition` doesn't hold. True when `Condition` has no value. */
+/** `$not`: whether `Condition` isn't true. True when `Condition` has no value. */
 model Not<Condition extends Expression> {}
 
 // Choice ---------------------------------------------------------------------
 
 /**
- * `$if`: `Then` if `Condition` holds, otherwise `Else`, or no value without `Else`. A
- * `Condition` with no value doesn't hold.
+ * `$if`: `Then` if `Condition` is true, otherwise `Else`, or no value without `Else`. A
+ * `Condition` with no value is false.
  *
  * ```typespec
  * If<Form.sameAsDirector, Then = Form.director, Else = Form.contact>

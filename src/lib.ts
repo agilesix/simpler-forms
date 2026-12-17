@@ -344,7 +344,7 @@ export const $lib = createTypeSpecLibrary({
     "expression-in-not-a-list": {
       severity: "error",
       messages: {
-        default: `Is with "in" holds when the left side is one of a list's items, so its right side is a tuple, e.g. ["A", "B"], or a list field.`,
+        default: `Is with "in" is true when the left side is one of a list's items, so its right side is a tuple, e.g. ["A", "B"], or a list field.`,
       },
     },
     "expression-unreadable-as": {
