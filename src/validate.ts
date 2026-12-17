@@ -1,6 +1,5 @@
 import type {
   Enum,
-  EnumMember,
   Model,
   ModelProperty,
   Namespace,
@@ -41,9 +40,7 @@ import {
   declaredMappingSets,
   allLayouts,
   allMappingRoots,
-  propMappingFrom,
 } from "./model.js";
-import { shapeOf } from "./mapping/property.js";
 import { resolveMappingFrom } from "./mapping/source-tree.js";
 import { resolveForms } from "./forms.js";
 import { resolveLayout } from "./layout.js";
@@ -370,8 +367,25 @@ function checkMappings(program: Program): void {
   const declared = declaredMappingSets(program);
   const roots = allMappingRoots(program);
   const reported = new Set<string>();
+  const first = new Map<string, Model>();
 
   for (const { root, mapping, form } of roots) {
+    const key = JSON.stringify([mapping.enum.name, mapping.name, form.name]);
+    const earlier = first.get(key);
+    if (earlier && earlier !== root) {
+      reportDiagnostic(program, {
+        code: "mapping-root-duplicate",
+        target: root,
+        format: {
+          name: root.name || "an anonymous model",
+          other: earlier.name || "an anonymous model",
+          mapping: mapping.name,
+          form: form.name,
+        },
+      });
+      continue;
+    }
+    first.set(key, root);
     if (!declared.has(mapping.enum))
       reportDiagnostic(program, {
         code: "mapping-target-undeclared",
@@ -393,37 +407,6 @@ function checkMappings(program: Program): void {
       program.reportDiagnostic(problem);
     }
   }
-
-  // A model used by a root takes that root's mapping, so a model with expressions used by two
-  // mappings needs a root of its own.
-  const own = new Set(roots.map((r) => r.root));
-  const reachedFrom = new Map<Model, EnumMember[]>();
-  const visit = (model: Model, mapping: EnumMember) => {
-    for (const prop of modelProperties(model)) {
-      const inner = shapeOf(prop.type).object;
-      if (!inner || own.has(inner)) continue;
-      const seen = reachedFrom.get(inner) ?? [];
-      if (seen.includes(mapping)) continue;
-      reachedFrom.set(inner, [...seen, mapping]);
-      visit(inner, mapping);
-    }
-  };
-  for (const { root, mapping } of roots) visit(root, mapping);
-  const hasExpressions = (model: Model) =>
-    modelProperties(model).some(
-      (prop) => propMappingFrom(program, prop).length,
-    );
-  for (const [model, mappings] of reachedFrom)
-    if (mappings.length > 1 && hasExpressions(model))
-      reportDiagnostic(program, {
-        code: "mapping-nested-multiple-targets",
-        target: model,
-        format: {
-          model: model.name || "an anonymous model",
-          first: mappings[0].name,
-          second: mappings[1].name,
-        },
-      });
 }
 
 function checkEncodedCheckboxGroup(

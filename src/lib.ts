@@ -185,10 +185,10 @@ export const $lib = createTypeSpecLibrary({
         default: paramMessage`In mapping ${"mapping"}, ${"target"} is filled from ${"source"} or, when its condition fails, ${"otherwise"}, which is a different kind of field. Name an object where the other is an object, and a list where the other is a list.`,
       },
     },
-    "mapping-nested-multiple-targets": {
+    "mapping-root-duplicate": {
       severity: "error",
       messages: {
-        default: paramMessage`${"model"} is used in mappings ${"first"} and ${"second"}, but its @Mapping.from expressions don't name a mapping. Give it a @Mapping.for of its own, or use a separate model in each mapping.`,
+        default: paramMessage`${"name"} is a root of ${"form"}'s mapping ${"mapping"}, but ${"other"} already is. Keep one @Mapping.for(${"mapping"}, ${"form"}).`,
       },
     },
     "mapping-from-wrapper": {

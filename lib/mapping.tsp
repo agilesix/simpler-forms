@@ -33,11 +33,12 @@ extern dec transforms(target: Namespace, transforms: Enum);
 /**
  * This model is the root of `form`'s mapping in `mapping`. Its properties' `@Mapping.from`
  * expressions read `form`'s answers, and a model-typed property's own properties read the
- * field it's filled from. A model it uses takes the same mapping and form, unless it has a
- * `@Mapping.for` of its own.
+ * field it's filled from. A root's `@Mapping.from` names a field of `form` or a route from one,
+ * such as `Form.applicant::type.name`. A model the root uses maps the same way under every
+ * root that uses it.
  *
  * Repeatable, once per form, for a target that several forms fill. Each property's route
- * says which form it reads.
+ * says which form it reads. A form has one root per mapping.
  *
  * ```typespec
  * @Mapping.for(Mappings.Target.xml, Forms.ResearchCover)

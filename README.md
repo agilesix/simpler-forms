@@ -216,8 +216,10 @@ representation uses.
 
 Declare the mapping on the target. `@Mapping.for` on the target's root names the mapping and
 the form, and each property's `@Mapping.from` names what it's filled from: a field, read
-relative to the field its parent is filled from, or an expression. A target type shared by
-many forms is annotated once, against the questions that fill it:
+relative to the field its parent is filled from, or an expression. A root reads the form
+itself, so its `@Mapping.from` names a field of the form or a route from one. A target type
+shared by many forms or mappings is annotated once, against the questions that fill it, and
+maps the same way wherever it's used:
 
 ```tsp
 @Mapping.targets(Target)

@@ -216,24 +216,42 @@ describe("@Mapping.for", () => {
     expectDiagnosticEmpty(await Tester.diagnose(spec()));
   });
 
-  it("reports nested model used by two mappings", async () => {
-    const diagnostics = await Tester.diagnose(
+  it("maps nested model the same way in each mapping that uses it", async () => {
+    const [{ program }, diagnostics] = await Tester.compileAndDiagnose(
       spec(
         `${WIRE}
         @Mapping.for(Mappings.Target.csv, Forms.ContactsForm)
         model Row { @Mapping.from(Forms.ContactsForm.contacts) contacts: Contact[]; }`,
       ),
     );
-    expectDiagnostics(diagnostics, [
-      {
-        code: "simpler-forms/mapping-nested-multiple-targets",
-        message: /^Contact /,
-      },
-      {
-        code: "simpler-forms/mapping-nested-multiple-targets",
-        message: /^Name /,
-      },
-    ]);
+    expectDiagnosticEmpty(diagnostics);
+    const [form] = program.resolveTypeReference("Forms.ContactsForm");
+    const outlines = ["xml", "csv"].map((name) => {
+      const [member] = program.resolveTypeReference(`Mappings.Target.${name}`);
+      return outline(
+        resolveMappingFrom(program, form as Model, member as EnumMember)!
+          .resolved.children,
+      ).filter((line) => line.startsWith("  "));
+    });
+    expect(outlines[1]).toEqual(outlines[0]);
+    expect(outlines[0]).toContain(
+      "    contacts.name.firstName -> Name.first (leaf)",
+    );
+  });
+
+  it("reports second root for same form and mapping", async () => {
+    const diagnostics = await Tester.diagnose(
+      spec(
+        `${WIRE}
+        @Mapping.for(Mappings.Target.xml, Forms.ContactsForm)
+        model OtherRoot { @Mapping.from(Forms.ContactsForm.applicant) name: string; }`,
+      ),
+    );
+    expectDiagnostics(diagnostics, {
+      code: "simpler-forms/mapping-root-duplicate",
+      message:
+        "OtherRoot is a root of ContactsForm's mapping xml, but Root already is. Keep one @Mapping.for(xml, ContactsForm).",
+    });
   });
 
   it("accepts nested model used by two roots of one mapping", async () => {
