@@ -39,7 +39,7 @@ export interface MappingDocumentOptions {
  * - A list of objects filled from a list is `$each`, with an object `map` whose paths are
  *   relative to the item. A field that isn't in the item is read from the form as
  *   `$$ROOT.<path>`.
- * - A target with `@Mapping.when` is a `$when` with that condition and no `else`.
+ * - A target with `@Mapping.when` is an `$if` with that condition and no `else`.
  * - An object target with no `@Mapping.from` is a wrapper: its properties read the same
  *   scope as its parent.
  */
@@ -108,7 +108,7 @@ export function mappingDocument(
       }
       if (value === undefined) continue;
       out[name(prop)] = resolved.when
-        ? { $when: { condition: json(resolved.when, prefix), then: value } }
+        ? { $if: { condition: json(resolved.when, prefix), then: value } }
         : value;
     }
     return out;
@@ -157,13 +157,13 @@ export function mappingDocument(
               root,
             );
       };
-      if (expression.kind !== "when") return scoped(field);
+      if (expression.kind !== "if") return scoped(field);
       const then = scoped(field);
       const otherwiseValue = otherwise && scoped(otherwise);
       if (then === undefined || (otherwise && otherwiseValue === undefined))
         return undefined;
       return {
-        $when: {
+        $if: {
           condition: json(expression.condition, prefix),
           then,
           ...(otherwise ? { else: otherwiseValue } : {}),

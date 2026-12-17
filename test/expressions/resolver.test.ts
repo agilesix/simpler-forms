@@ -115,29 +115,34 @@ describe("expression templates", () => {
     ],
     ["count", "Count<Form.lines>", { $count: { $field: "lines" } }],
     [
-      "compare",
-      `Compare<Form.country, "!=", "USA">`,
-      { $compare: { value: { $field: "country" }, op: "!=", to: "USA" } },
+      "is",
+      `Is<Form.country, "eq", "USA">`,
+      { $is: { left: { $field: "country" }, op: "eq", right: "USA" } },
     ],
     [
-      "compare with in",
-      `Compare<Form.country, "in", ["USA", "CAN"]>`,
+      "is with in",
+      `Is<Form.country, "in", ["USA", "CAN"]>`,
       {
-        $compare: {
-          value: { $field: "country" },
+        $is: {
+          left: { $field: "country" },
           op: "in",
-          to: ["USA", "CAN"],
+          right: ["USA", "CAN"],
         },
       },
     ],
     [
-      "compare with named arguments",
-      `Compare<To = Form.country, Op = "<=", Value = Form.federal>`,
+      "is with in list field",
+      `Is<"USA", "in", Form.codes>`,
+      { $is: { left: "USA", op: "in", right: { $field: "codes" } } },
+    ],
+    [
+      "is with named arguments",
+      `Is<Right = Form.country, Op = "lte", Left = Form.federal>`,
       {
-        $compare: {
-          value: { $field: "federal" },
-          op: "<=",
-          to: { $field: "country" },
+        $is: {
+          left: { $field: "federal" },
+          op: "lte",
+          right: { $field: "country" },
         },
       },
     ],
@@ -150,10 +155,10 @@ describe("expression templates", () => {
           { $exists: { $field: "country" } },
           {
             $not: {
-              $compare: {
-                value: { $field: "country" },
+              $is: {
+                left: { $field: "country" },
                 op: "in",
-                to: [null, "", []],
+                right: [null, "", []],
               },
             },
           },
@@ -162,15 +167,15 @@ describe("expression templates", () => {
     ],
     [
       "and",
-      `And<[Exists<Form.country>, Compare<Form.applicant::type.name, "=", "Ada">]>`,
+      `And<[Exists<Form.country>, Is<Form.applicant::type.name, "eq", "Ada">]>`,
       {
         $and: [
           { $exists: { $field: "country" } },
           {
-            $compare: {
-              value: { $field: "applicant.name" },
-              op: "=",
-              to: "Ada",
+            $is: {
+              left: { $field: "applicant.name" },
+              op: "eq",
+              right: "Ada",
             },
           },
         ],
@@ -187,10 +192,10 @@ describe("expression templates", () => {
       { $not: { $exists: { $field: "country" } } },
     ],
     [
-      "when",
-      `When<Exists<Form.country>, Form.country, "none">`,
+      "if",
+      `If<Exists<Form.country>, Form.country, "none">`,
       {
-        $when: {
+        $if: {
           condition: { $exists: { $field: "country" } },
           then: { $field: "country" },
           else: "none",
@@ -198,10 +203,21 @@ describe("expression templates", () => {
       },
     ],
     [
-      "when without else",
-      "When<Exists<Form.country>, Form.country>",
+      "if with named then and else",
+      `If<Exists<Form.country>, Else = "none", Then = Form.country>`,
       {
-        $when: {
+        $if: {
+          condition: { $exists: { $field: "country" } },
+          then: { $field: "country" },
+          else: "none",
+        },
+      },
+    ],
+    [
+      "if without else",
+      "If<Exists<Form.country>, Form.country>",
+      {
+        $if: {
           condition: { $exists: { $field: "country" } },
           then: { $field: "country" },
         },
@@ -289,9 +305,7 @@ describe("expression templates", () => {
   });
 
   it("reject comparison operator outside its set", async () => {
-    const { diagnostics } = await compile(
-      `e: Compare<Form.country, "=>", "USA">;`,
-    );
+    const { diagnostics } = await compile(`e: Is<Form.country, "!=", "USA">;`);
     expectDiagnostics(diagnostics, { code: "invalid-argument" });
   });
 });
@@ -299,10 +313,10 @@ describe("expression templates", () => {
 describe("expression field paths", () => {
   it("start at decorated property's type for relative routes", async () => {
     const { json, model } = await compile(
-      `e: Compare<Review.status, "=", Status.yes>;`,
+      `e: Is<Review.status, "eq", Status.yes>;`,
     );
     expect(json("e", model("Review"))).toEqual({
-      $compare: { value: { $field: "status" }, op: "=", to: "Y" },
+      $is: { left: { $field: "status" }, op: "eq", right: "Y" },
     });
   });
 
@@ -347,16 +361,16 @@ describe("expression field paths", () => {
 
   it("read form fields inside filter as root fields", async () => {
     const { json } = await compile(
-      `e: Filter<Form.lines, Compare<Line.amount, ">", Form.applicant::type.address::type.state>>;`,
+      `e: Filter<Form.lines, Is<Line.amount, "gt", Form.applicant::type.address::type.state>>;`,
     );
     expect(json("e")).toEqual({
       $filter: {
         items: { $field: "lines" },
         where: {
-          $compare: {
-            value: { $field: "amount" },
-            op: ">",
-            to: { $field: "$$ROOT.applicant.address.state" },
+          $is: {
+            left: { $field: "amount" },
+            op: "gt",
+            right: { $field: "$$ROOT.applicant.address.state" },
           },
         },
       },
@@ -479,7 +493,7 @@ describe("expression routes through aliases", () => {
     expect(json("e")).toEqual({
       $and: [
         { $exists: field },
-        { $not: { $compare: { value: field, op: "in", to: [null, "", []] } } },
+        { $not: { $is: { left: field, op: "in", right: [null, "", []] } } },
       ],
     });
   });

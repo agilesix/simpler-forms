@@ -257,7 +257,7 @@ model Root {
 
 ### Expressions
 
-`@Mapping.from` takes any expression template: `Transform`, `Match`, `When`, `Compare`,
+`@Mapping.from` takes any expression template: `Transform`, `Match`, `If`, `Is`,
 `Sum`, and the others in `lib/expressions.tsp`. Each writes one word of the `$`-JSON an
 emitter's runtime evaluates. The cases in `cases/expressions` show what each one does.
 
@@ -295,17 +295,17 @@ model Root {
 }
 ```
 
-`When` fills the property from one field while a condition holds, and from another while it
-doesn't. A `When` with no else is an error here; use `@Mapping.when` to leave the property out
+`If` fills the property from one field while a condition holds, and from another while it
+doesn't. An `If` with no else is an error here; use `@Mapping.when` to leave the property out
 instead. A model-typed property's own properties are read relative to whichever field
 applies:
 
 ```tsp
 model Root {
-  @Mapping.from(When<
-    Compare<Forms.Contacts.sameAsProjectDirector, "=", true>,
-    Forms.Contacts.projectDirector,
-    Forms.Contacts.pointOfContact
+  @Mapping.from(If<
+    Is<Forms.Contacts.sameAsProjectDirector, "eq", true>,
+    Then = Forms.Contacts.projectDirector,
+    Else = Forms.Contacts.pointOfContact
   >)
   contactPerson?: ContactPerson;
 }
@@ -321,8 +321,8 @@ since changed, isn't written. A property takes one `@Mapping.when`; combine cond
 ```tsp
 model Root {
   @Mapping.when(And<[
-    Compare<Forms.Application.applicationType, "=", "Revision">,
-    Compare<Forms.Application.revisionCodes, "contains", "E">
+    Is<Forms.Application.applicationType, "eq", "Revision">,
+    Is<"E", "in", Forms.Application.revisionCodes>
   ]>)
   @Mapping.from(Forms.Application.revisionExplanation)
   revisionOtherExplanation?: string;

@@ -29,8 +29,8 @@ function children(e: Expression): (Expression | undefined)[] {
       return [e.items, e.where];
     case "count":
       return [e.items];
-    case "compare":
-      return [e.value, e.to];
+    case "is":
+      return [e.left, e.right];
     case "exists":
     case "round":
     case "transform":
@@ -40,7 +40,7 @@ function children(e: Expression): (Expression | undefined)[] {
       return e.conditions;
     case "not":
       return [e.condition];
-    case "when":
+    case "if":
       return [e.condition, e.then, e.else];
     case "match":
       return [e.value, e.default];

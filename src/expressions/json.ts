@@ -14,7 +14,7 @@ export interface ExpressionJsonOptions {
 
 /**
  * The `$`-JSON an expression writes: `{ "$field": "applicant.name" }`, a literal, or one word
- * such as `{ "$compare": { "value": …, "op": "=", "to": … } }`.
+ * such as `{ "$is": { "left": …, "op": "eq", "right": … } }`.
  */
 export function expressionJson(
   expression: Expression,
@@ -50,10 +50,8 @@ export function expressionJson(
         return { $filter: { items: json(e.items), where: inItem(e.where) } };
       case "count":
         return { $count: json(e.items) };
-      case "compare":
-        return {
-          $compare: { value: json(e.value), op: e.op, to: json(e.to) },
-        };
+      case "is":
+        return { $is: { left: json(e.left), op: e.op, right: json(e.right) } };
       case "exists":
         return { $exists: json(e.value) };
       case "and":
@@ -61,9 +59,9 @@ export function expressionJson(
         return { [`$${e.kind}`]: e.conditions.map(json) };
       case "not":
         return { $not: json(e.condition) };
-      case "when":
+      case "if":
         return {
-          $when: {
+          $if: {
             condition: json(e.condition),
             then: json(e.then),
             ...(e.else ? { else: json(e.else) } : {}),

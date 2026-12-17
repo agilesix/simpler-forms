@@ -10,16 +10,16 @@ export type Expression =
   | { kind: "filter"; items: Expression; where: Expression }
   | { kind: "count"; items: Expression }
   | {
-      kind: "compare";
-      value: Expression;
+      kind: "is";
+      left: Expression;
       op: ComparisonOperator;
-      to: Expression;
+      right: Expression;
     }
   | { kind: "exists"; value: Expression }
   | { kind: "and" | "or"; conditions: Expression[] }
   | { kind: "not"; condition: Expression }
   | {
-      kind: "when";
+      kind: "if";
       condition: Expression;
       then: Expression;
       else?: Expression;
@@ -69,9 +69,8 @@ export interface ListExpression {
   items: Expression[];
 }
 
-/** The operators `Compare` takes. */
-export type ComparisonOperator =
-  "=" | "!=" | "<" | "<=" | ">" | ">=" | "in" | "contains";
+/** The operators `Is` takes. */
+export type ComparisonOperator = "eq" | "lt" | "lte" | "gt" | "gte" | "in";
 
 /** A literal JSON value in an expression. */
 export type LiteralValue =

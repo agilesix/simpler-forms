@@ -31,8 +31,8 @@ export function evaluate(
     case "$count": {
       return list(run(arg))?.length ?? 0;
     }
-    case "$compare":
-      return compare(run(arg.value), arg.op, run(arg.to));
+    case "$is":
+      return compare(run(arg.left), arg.op, run(arg.right));
     case "$exists":
       return run(arg) !== undefined;
     case "$and":
@@ -41,7 +41,7 @@ export function evaluate(
       return (arg as unknown[]).some((c) => run(c) === true);
     case "$not":
       return run(arg) !== true;
-    case "$when":
+    case "$if":
       return run(arg.condition) === true
         ? run(arg.then)
         : arg.else === undefined
@@ -109,31 +109,27 @@ function read(scope: unknown, path: string): unknown {
   return value;
 }
 
-function compare(value: unknown, op: string, to: unknown): boolean {
-  if (value === undefined || to === undefined) return false;
+function compare(left: unknown, op: string, right: unknown): boolean {
+  if (left === undefined || right === undefined) return false;
   const equal = (a: unknown, b: unknown) =>
     JSON.stringify(a) === JSON.stringify(b);
   switch (op) {
-    case "=":
-      return equal(value, to);
-    case "!=":
-      return !equal(value, to);
+    case "eq":
+      return equal(left, right);
     case "in":
-      return Array.isArray(to) && to.some((entry) => equal(value, entry));
-    case "contains":
-      return Array.isArray(value) && value.some((entry) => equal(entry, to));
+      return Array.isArray(right) && right.some((entry) => equal(left, entry));
   }
   if (
-    typeof value !== typeof to ||
-    !["number", "string"].includes(typeof value)
+    typeof left !== typeof right ||
+    !["number", "string"].includes(typeof left)
   )
     return false;
-  const [a, b] = [value as number, to as number];
-  return op === "<"
+  const [a, b] = [left as number, right as number];
+  return op === "lt"
     ? a < b
-    : op === "<="
+    : op === "lte"
       ? a <= b
-      : op === ">"
+      : op === "gt"
         ? a > b
         : a >= b;
 }

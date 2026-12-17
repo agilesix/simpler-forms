@@ -146,7 +146,7 @@ describe("mappingDocument", () => {
   it("writes form field in list item's condition as $$ROOT field", async () => {
     const { result } = await document(`
       model WireContact {
-        @Mapping.when(Compare<F.sameAddress, "=", true>)
+        @Mapping.when(Is<F.sameAddress, "eq", true>)
         @Mapping.from(Forms.Contact.phone)
         phone?: string;
       }
@@ -160,12 +160,12 @@ describe("mappingDocument", () => {
           items: { $field: "contacts" },
           map: {
             phone: {
-              $when: {
+              $if: {
                 condition: {
-                  $compare: {
-                    value: { $field: "$$ROOT.sameAddress" },
-                    op: "=",
-                    to: true,
+                  $is: {
+                    left: { $field: "$$ROOT.sameAddress" },
+                    op: "eq",
+                    right: true,
                   },
                 },
                 then: { $field: "phone" },
@@ -222,7 +222,7 @@ describe("mappingDocument", () => {
     });
   });
 
-  it("wraps property with condition in when", async () => {
+  it("wraps property with condition in if", async () => {
     const { result } = await document(`
       @Mapping.for(xml, Forms.Example)
       model Root {
@@ -232,16 +232,16 @@ describe("mappingDocument", () => {
     `);
     expect(result.document).toEqual({
       codes: {
-        $when: {
+        $if: {
           condition: {
             $and: [
               { $exists: { $field: "title" } },
               {
                 $not: {
-                  $compare: {
-                    value: { $field: "title" },
+                  $is: {
+                    left: { $field: "title" },
                     op: "in",
-                    to: [null, "", []],
+                    right: [null, "", []],
                   },
                 },
               },
@@ -253,20 +253,20 @@ describe("mappingDocument", () => {
     });
   });
 
-  it("writes object from either field of when with else", async () => {
+  it("writes object from either field of if with else", async () => {
     const { result } = await document(`
       model WireAddress { @Mapping.from(Forms.Address.state) state?: string; }
       @Mapping.for(xml, Forms.Example)
       model Root {
-        @Mapping.from(When<Compare<F.sameAddress, "=", true>, F.applicant::type.address, F.mailing>)
+        @Mapping.from(If<Is<F.sameAddress, "eq", true>, F.applicant::type.address, F.mailing>)
         mailing?: WireAddress;
       }
     `);
     expect(result.document).toEqual({
       mailing: {
-        $when: {
+        $if: {
           condition: {
-            $compare: { value: { $field: "sameAddress" }, op: "=", to: true },
+            $is: { left: { $field: "sameAddress" }, op: "eq", right: true },
           },
           then: { state: { $field: "applicant.address.state" } },
           else: { state: { $field: "mailing.state" } },

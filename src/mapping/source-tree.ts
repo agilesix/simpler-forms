@@ -40,7 +40,7 @@ export interface MappingNode {
   /**
    * The target's `@Mapping.from` expression, with field paths relative to the field its
    * parent is filled from. `source` is the field it reads: the expression itself, the value
-   * inside a `Transform` or `Match`, or the `then` of a `When`. A group has none.
+   * inside a `Transform` or `Match`, or the `then` of an `If`. A group has none.
    */
   expression?: Expression;
   /** The target's `@Mapping.when` condition, with paths relative to its parent's field. */
@@ -52,7 +52,7 @@ export interface MappingNode {
    */
   select?: MappingSelection;
   /**
-   * The field the target is filled from while the condition of a `When<cond, then, else>`
+   * The field the target is filled from while the condition of an `If<cond, then, else>`
    * expression fails: its `else`, when that's a field. It's the same kind of field as
    * `source`.
    */

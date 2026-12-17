@@ -26,7 +26,7 @@ lib/            TypeSpec declarations: the decorator vocabulary
   ui.tsp          @UI.*: layouts, labels, widgets, conditions
   validation.tsp  @Validation.*
   mapping.tsp     @Mapping.*: links to other representations of a response
-  expressions.tsp expression templates: Compare, Sum, Each, …
+  expressions.tsp expression templates: Is, Sum, Each, …
   types.tsp       shared scalars and enums
 src/            the library implementation
   public.ts       the API a target emitter reads; the only semver-governed surface

@@ -52,14 +52,14 @@ extern dec for(target: Model, mapping: EnumMember, form: Model);
  *
  * A field is read relative to the field the property's parent is filled from, or the form at
  * the root. Repeatable, once per form, for a target several forms fill: the first expression
- * whose fields are in the form is used. A `When` with no else is an error; leave the property
+ * whose fields are in the form is used. An `If` with no else is an error; leave the property
  * out with `@Mapping.when` instead.
  *
  * ```typespec
  * @Mapping.from(Form.title) title: string;
  * @Mapping.from(Transform<Transforms.truncate, Form.title, #{ max_length: 60 }>) shortTitle: string;
  * @Mapping.from(Match<Form.agrees, #{ `true`: "Y: Yes", `false`: "N: No" }>) agrees: string;
- * @Mapping.from(When<Compare<Form.sameAsDirector, "=", true>, Form.director, Form.contact>)
+ * @Mapping.from(If<Is<Form.sameAsDirector, "eq", true>, Then = Form.director, Else = Form.contact>)
  * contactPerson?: ContactPerson;
  * ```
  */
@@ -72,8 +72,8 @@ extern dec from(target: ModelProperty, expression: unknown);
  *
  * ```typespec
  * @Mapping.when(And<[
- *   Compare<Form.applicationType, "=", "Revision">,
- *   Compare<Form.revisionCodes, "contains", "E">
+ *   Is<Form.applicationType, "eq", "Revision">,
+ *   Is<"E", "in", Form.revisionCodes>
  * ]>)
  * @Mapping.from(Form.revisionExplanation)
  * revisionOtherExplanation?: string;

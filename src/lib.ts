@@ -167,10 +167,10 @@ export const $lib = createTypeSpecLibrary({
         default: paramMessage`In mapping ${"mapping"}, ${"target"} is filled from ${"source"}, which is not a field of ${"context"}, the field its parent is filled from.`,
       },
     },
-    "mapping-from-when-without-else": {
+    "mapping-from-if-without-else": {
       severity: "error",
       messages: {
-        default: paramMessage`${"target"} is filled from a When<> with no else. Use @Mapping.when to leave the value out while a condition fails.`,
+        default: paramMessage`${"target"} is filled from an If<> with no else. Use @Mapping.when to leave the value out while a condition fails.`,
       },
     },
     "mapping-from-cardinality-mismatch": {
@@ -302,7 +302,7 @@ export const $lib = createTypeSpecLibrary({
     "expression-invalid": {
       severity: "error",
       messages: {
-        default: paramMessage`${"type"} isn't an expression. Use a field, a literal, a tuple, or an expression template such as Compare or Sum.`,
+        default: paramMessage`${"type"} isn't an expression. Use a field, a literal, a tuple, or an expression template such as Is or Sum.`,
       },
     },
     "expression-field-unresolved": {
@@ -320,7 +320,7 @@ export const $lib = createTypeSpecLibrary({
     "expression-in-not-a-list": {
       severity: "error",
       messages: {
-        default: `Compare with "in" holds when the value is one of a list's items, so it compares with a tuple, e.g. ["A", "B"].`,
+        default: `Is with "in" holds when the left side is one of a list's items, so its right side is a tuple, e.g. ["A", "B"], or a list field.`,
       },
     },
     "expression-too-few-values": {

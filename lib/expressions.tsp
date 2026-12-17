@@ -2,7 +2,7 @@ using TypeSpec.Reflection;
 
 /**
  * Templates that write a value from a form's answers, as `$`-JSON. Each template writes one
- * word: `Compare<Form.country, "!=", "USA">` writes `{ "$compare": { … } }`.
+ * word: `Is<Form.country, "eq", "USA">` writes `{ "$is": { … } }`.
  *
  * Outside a template, an expression is a field (`Form.country`), a route into nested fields
  * (`Form.applicant::type.name`), one item or a slice of a list field (`Mapping.Item`,
@@ -56,14 +56,15 @@ model Count<Items extends Expression> {}
 // Logic ----------------------------------------------------------------------
 
 /**
- * `$compare`: whether `Value Op To` holds. `in` holds when `Value` is one of the list `To`,
- * and `contains` when `Value` is a list with `To` among its items. False when either side
- * has no value.
+ * `$is`: whether `Left Op Right` holds. The operators are `eq`, `lt`, `lte`, `gt`, `gte`, and
+ * `in`, which holds when `Left` is one of the items of the list `Right`. False when either side
+ * has no value. Write "isn't" as `Not<Is<Left, "eq", Right>>`, and "contains" as `in` with the
+ * list on the right: `Is<"E", "in", Form.codes>`.
  */
-model Compare<
-  Value extends Expression,
-  Op extends valueof "=" | "!=" | "<" | "<=" | ">" | ">=" | "in" | "contains",
-  To extends Expression
+model Is<
+  Left extends Expression,
+  Op extends valueof "eq" | "lt" | "lte" | "gt" | "gte" | "in",
+  Right extends Expression
 > {}
 
 /** `$exists`: whether `Value` has a value. `null`, `""`, and `[]` do. */
@@ -80,8 +81,14 @@ model Not<Condition extends Expression> {}
 
 // Choice ---------------------------------------------------------------------
 
-/** `$when`: `Then` if `Condition` holds, otherwise `Else`, or no value without `Else`. */
-model When<
+/**
+ * `$if`: `Then` if `Condition` holds, otherwise `Else`, or no value without `Else`.
+ *
+ * ```typespec
+ * If<Is<Form.sameAsDirector, "eq", true>, Then = Form.director, Else = Form.contact>
+ * ```
+ */
+model If<
   Condition extends Expression,
   Then extends Expression,
   Else extends Expression = never
@@ -137,11 +144,11 @@ model Round<Value extends Expression, Places extends valueof int32 = 0> {}
 
 /**
  * Whether `Value` is answered: it has a value, and it isn't `null`, `""`, or `[]`. Expands to
- * `And<[Exists<Value>, Not<Compare<Value, "in", [null, "", []]>>]>`.
+ * `And<[Exists<Value>, Not<Is<Value, "in", [null, "", []]>>]>`.
  */
 alias Answered<Value extends Expression> = And<[
   Exists<Value>,
-  Not<Compare<Value, "in", [null, "", []]>>
+  Not<Is<Value, "in", [null, "", []]>>
 ]>;
 
 // Program --------------------------------------------------------------------

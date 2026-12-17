@@ -52,10 +52,10 @@ export function resolveMappingProperty(
   for (const link of links) {
     const resolved = resolveExpression(program, link, scope, options);
     const expression = resolved.expression;
-    if (expression?.kind === "when" && !expression.else) {
+    if (expression?.kind === "if" && !expression.else) {
       failed ??= [
         createDiagnostic({
-          code: "mapping-from-when-without-else",
+          code: "mapping-from-if-without-else",
           target: link.node ?? prop,
           format: { target: describe(prop) },
         }),
@@ -120,7 +120,7 @@ export function shapeOf(type: Type): { array: boolean; object?: Model } {
 
 /**
  * The field an expression fills its target from: the expression itself, the value inside a
- * `Transform` or `Match`, or the `then` of a `When`, whose `else` is `otherwise`.
+ * `Transform` or `Match`, or the `then` of an `If`, whose `else` is `otherwise`.
  */
 export function filledFrom(expression: Expression): {
   field?: FieldExpression;
@@ -132,7 +132,7 @@ export function filledFrom(expression: Expression): {
     case "transform":
     case "match":
       return { field: filledFrom(expression.value).field };
-    case "when":
+    case "if":
       return {
         field: filledFrom(expression.then).field,
         otherwise: expression.else && filledFrom(expression.else).field,

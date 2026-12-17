@@ -363,7 +363,7 @@ describe("Item and Slice in @Mapping.from", () => {
   });
 });
 
-describe("When with else in @Mapping.from", () => {
+describe("If with else in @Mapping.from", () => {
   const SAME_AS_FORM = `
     model Person { name?: string; }
     model Contact { name?: string; }
@@ -378,8 +378,8 @@ describe("When with else in @Mapping.from", () => {
       names?: string[];
     }
   `;
-  const when = (form: string, then: string, otherwise: string) =>
-    `When<Compare<Forms.${form}.same, "=", true>, ${then}, ${otherwise}>`;
+  const ifElse = (form: string, then: string, otherwise: string) =>
+    `If<Is<Forms.${form}.same, "eq", true>, ${then}, ${otherwise}>`;
   const root = (elements: string) => `
     model WirePerson { @Mapping.from(Forms.Person.name) name?: string; }
     @Mapping.for(Mappings.Target.xml, Forms.ContactsForm)
@@ -411,7 +411,7 @@ describe("When with else in @Mapping.from", () => {
     "returns the field $property is filled from while its condition fails",
     async ({ from, otherwise, type }) => {
       const [{ program }, diagnostics] = await compile(`
-        @Mapping.from(${when(
+        @Mapping.from(${ifElse(
           "ContactsForm",
           `Forms.ContactsForm.${from}`,
           `Forms.ContactsForm.${otherwise}`,
@@ -428,7 +428,7 @@ describe("When with else in @Mapping.from", () => {
 
   it("returns the item Item names as the field's selection", async () => {
     const [{ program }, diagnostics] = await compile(`
-      @Mapping.from(${when(
+      @Mapping.from(${ifElse(
         "ContactsForm",
         "Forms.ContactsForm.applicant",
         "Mapping.Item<Forms.ContactsForm.names, 0>",
@@ -450,12 +450,12 @@ describe("When with else in @Mapping.from", () => {
         `@Mapping.for(Mappings.Target.xml, Forms.ContactsForm)
          @Mapping.for(Mappings.Target.xml, Forms.OtherForm)
          model Root {
-           @Mapping.from(${when(
+           @Mapping.from(${ifElse(
              "ContactsForm",
              "Forms.ContactsForm.applicant",
              "Forms.ContactsForm.nickname",
            )})
-           @Mapping.from(${when(
+           @Mapping.from(${ifElse(
              "OtherForm",
              "Forms.OtherForm.applicant",
              "Forms.OtherForm.preferredName",
@@ -505,7 +505,7 @@ describe("When with else in @Mapping.from", () => {
       const [, diagnostics] = await Tester.compileAndDiagnose(
         spec(
           root(`
-          @Mapping.from(${when(
+          @Mapping.from(${ifElse(
             "ContactsForm",
             "Forms.ContactsForm.applicant",
             otherwise,

@@ -232,14 +232,14 @@ export function resolveExpression(
           return undefined;
         return { kind: "count", items };
       }
-      case "Compare": {
-        const [value, to] = [sub(0), sub(2)];
+      case "Is": {
+        const [left, right] = [sub(0), sub(2)];
         const op = literalOf(arg(1)) as ComparisonOperator;
-        if (op === "in" && to?.kind === "literal") {
+        if (op === "in" && right?.kind === "literal") {
           report("expression-in-not-a-list", nodes[2], {});
           return undefined;
         }
-        return value && to && { kind: "compare", value, op, to };
+        return left && right && { kind: "is", left, op, right };
       }
       case "Exists": {
         const value = sub(0);
@@ -259,12 +259,12 @@ export function resolveExpression(
           }
         );
       }
-      case "When": {
+      case "If": {
         const [condition, then] = [sub(0), sub(1)];
         const otherwise = given(2) ? sub(2) : undefined;
         if (!condition || !then || (given(2) && !otherwise)) return undefined;
         return {
-          kind: "when",
+          kind: "if",
           condition,
           then,
           ...(otherwise ? { else: otherwise } : {}),
@@ -408,12 +408,12 @@ const WORDS = new Set([
   "Each",
   "Filter",
   "Count",
-  "Compare",
+  "Is",
   "Exists",
   "And",
   "Or",
   "Not",
-  "When",
+  "If",
   "Match",
   "Sum",
   "Subtract",

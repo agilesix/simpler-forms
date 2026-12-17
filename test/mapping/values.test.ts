@@ -166,23 +166,23 @@ describe("Match in @Mapping.from", () => {
   });
 });
 
-describe("When in @Mapping.from", () => {
-  it("reports When without else", async () => {
+describe("If in @Mapping.from", () => {
+  it("reports If without else", async () => {
     const [, diagnostics] = await Tester.compileAndDiagnose(
       spec(`
-        @Mapping.from(When<Exists<Forms.Example.codes>, Forms.Example.title>)
+        @Mapping.from(If<Exists<Forms.Example.codes>, Forms.Example.title>)
         title?: string;
       `),
     );
     expectDiagnostics(diagnostics, {
-      code: "simpler-forms/mapping-from-when-without-else",
+      code: "simpler-forms/mapping-from-if-without-else",
     });
   });
 
-  it("accepts When without else inside another expression", async () => {
+  it("accepts If without else inside another expression", async () => {
     const [{ program }, diagnostics] = await Tester.compileAndDiagnose(
       spec(`
-        @Mapping.from(Each<Forms.Example.codes, When<Exists<Forms.Example.title>, "Y">>)
+        @Mapping.from(Each<Forms.Example.codes, If<Exists<Forms.Example.title>, "Y">>)
         codes?: string[];
       `),
     );
@@ -191,7 +191,7 @@ describe("When in @Mapping.from", () => {
       $each: {
         items: { $field: "codes" },
         map: {
-          $when: {
+          $if: {
             condition: { $exists: { $field: "$$ROOT.title" } },
             then: "Y",
           },
@@ -214,27 +214,27 @@ describe("@Mapping.when", () => {
     );
     return { diagnostics, when: mapped(program, "explanation").when };
   };
-  const compare = (field: string, op: string, to: unknown) => ({
-    $compare: { value: { $field: field }, op, to },
+  const is = (left: unknown, op: string, right: unknown) => ({
+    $is: { left, op, right },
   });
 
   it("keeps every condition, each with its operator and value", async () => {
     const { diagnostics, when } = await condition(`
       @Mapping.when(And<[
-        Compare<Forms.Example.kind, "=", "Revision">,
-        Compare<Forms.Example.kind, "!=", "New">,
-        Compare<Forms.Example.kind, "in", ["Revision", "Continuation"]>,
-        Compare<Forms.Example.codes, "contains", "E">,
+        Is<Forms.Example.kind, "eq", "Revision">,
+        Not<Is<Forms.Example.kind, "eq", "New">>,
+        Is<Forms.Example.kind, "in", ["Revision", "Continuation"]>,
+        Is<"E", "in", Forms.Example.codes>,
         Exists<Forms.Example.kind>
       ]>)
     `);
     expect(diagnostics).toEqual([]);
     expect(when).toEqual({
       $and: [
-        compare("kind", "=", "Revision"),
-        compare("kind", "!=", "New"),
-        compare("kind", "in", ["Revision", "Continuation"]),
-        compare("codes", "contains", "E"),
+        is({ $field: "kind" }, "eq", "Revision"),
+        { $not: is({ $field: "kind" }, "eq", "New") },
+        is({ $field: "kind" }, "in", ["Revision", "Continuation"]),
+        is("E", "in", { $field: "codes" }),
         { $exists: { $field: "kind" } },
       ],
     });
@@ -242,10 +242,10 @@ describe("@Mapping.when", () => {
 
   it("takes one item of a list field as its source", async () => {
     const { diagnostics, when } = await condition(
-      `@Mapping.when(Compare<Mapping.Item<Forms.Example.codes, 0>, "=", "E">)`,
+      `@Mapping.when(Is<Mapping.Item<Forms.Example.codes, 0>, "eq", "E">)`,
     );
     expect(diagnostics).toEqual([]);
-    expect(when).toEqual(compare("codes[0]", "=", "E"));
+    expect(when).toEqual(is({ $field: "codes[0]" }, "eq", "E"));
   });
 
   it.each([
@@ -256,12 +256,12 @@ describe("@Mapping.when", () => {
     ],
     [
       "no value for equals",
-      `@Mapping.when(Compare<Forms.Example.kind, "=">)`,
+      `@Mapping.when(Is<Forms.Example.kind, "eq">)`,
       "invalid-template-args",
     ],
     [
       "a single value for in",
-      `@Mapping.when(Compare<Forms.Example.kind, "in", "Revision">)`,
+      `@Mapping.when(Is<Forms.Example.kind, "in", "Revision">)`,
       "simpler-forms/expression-in-not-a-list",
     ],
     [
