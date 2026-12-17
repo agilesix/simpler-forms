@@ -63,7 +63,7 @@ extern dec for(target: Model, mapping: EnumMember, form: Model);
  * @Mapping.from(Form.title) title: string;
  * @Mapping.from(Transform<Transforms.truncate, Form.title, #{ max_length: 60 }>) shortTitle: string;
  * @Mapping.from(Match<Form.agrees, #{ `true`: "Y: Yes", `false`: "N: No" }>) agrees: string;
- * @Mapping.from(If<Is<Form.sameAsDirector, "eq", true>, Then = Form.director, Else = Form.contact>)
+ * @Mapping.from(If<Form.sameAsDirector, Then = Form.director, Else = Form.contact>)
  * contactPerson?: ContactPerson;
  *
  * @Mapping.from(

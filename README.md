@@ -310,7 +310,7 @@ applies:
 ```tsp
 model Root {
   @Mapping.from(If<
-    Is<Forms.Contacts.sameAsProjectDirector, "eq", true>,
+    Forms.Contacts.sameAsProjectDirector,
     Then = Forms.Contacts.projectDirector,
     Else = Forms.Contacts.pointOfContact
   >)

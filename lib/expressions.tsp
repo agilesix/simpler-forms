@@ -188,7 +188,7 @@ model Not<Condition extends Expression> {}
  * `Condition` with no value doesn't hold.
  *
  * ```typespec
- * If<Is<Form.sameAsDirector, "eq", true>, Then = Form.director, Else = Form.contact>
+ * If<Form.sameAsDirector, Then = Form.director, Else = Form.contact>
  * ```
  */
 model If<
