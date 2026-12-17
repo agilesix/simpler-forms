@@ -29,7 +29,7 @@
           },
           "error": {
             "const": true,
-            "description": "Evaluating the expression is an error, such as a $lookup in a string."
+            "description": "Evaluating the expression is an error, such as a $lookup value that's a list."
           }
         },
         "not": { "required": ["output", "error"] }

@@ -171,11 +171,12 @@
           "value": { "$get": "review" },
           "in": { "a": "Reviewed" }
         }
-      }
+      },
+      "error": true
     },
     {
-      "name": "lookup unlisted value without else",
-      "input": { "review": "z" },
+      "name": "lookup object value",
+      "input": { "review": { "a": 1 } },
       "expression": {
         "$lookup": {
           "value": { "$get": "review" },
@@ -185,7 +186,17 @@
       "error": true
     },
     {
-      "name": "lookup keys missing entry as null",
+      "name": "lookup unlisted value without else",
+      "input": { "review": "z" },
+      "expression": {
+        "$lookup": {
+          "value": { "$get": "review" },
+          "in": { "a": "Reviewed" }
+        }
+      }
+    },
+    {
+      "name": "lookup list value",
       "input": {},
       "expression": {
         "$lookup": {
@@ -193,7 +204,7 @@
           "in": { "[null,1]": "Blank first" }
         }
       },
-      "output": "Blank first"
+      "error": true
     },
     {
       "name": "lookup in field",

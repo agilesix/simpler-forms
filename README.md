@@ -286,8 +286,9 @@ model Root {
 
 `Lookup` spells a table out, so every emitter applies it the same way. A value the table
 doesn't list is written as `Else`: a fixed value, or a field. Naming the field the property is
-filled from passes other values through unchanged. `In` can also name a field whose value is
-an object, to look the value up in a table from the answers:
+filled from passes other values through unchanged. Without `Else`, the property is left out.
+`In` can also name a field whose value is an object, to look the value up in a table from the
+answers:
 
 ```tsp
 model Root {

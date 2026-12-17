@@ -23,7 +23,7 @@ own `cases/expressions`.
 | `expressions/comparison-types.test.ts` |   297 | `Is` with `As`: compile-time reading checks and `DecimalString` inference                 |
 | `expressions/condition-types.test.ts`  |   204 | Compile-time checks that a condition is true or false                                     |
 | `expressions/cases.test.ts`            |    44 | `cases/expressions`: each case's shape and expected output                                |
-| `expressions/runtime.ts`               |   309 | Reference evaluator for `cases/expressions`                                               |
+| `expressions/runtime.ts`               |   308 | Reference evaluator for `cases/expressions`                                               |
 | `tester.ts`                            |    58 | Shared harness — `Tester`, `form()`, `bank()`, `formMeta()`                               |
 
 ## Tests that were not brought over, and why

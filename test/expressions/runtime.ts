@@ -79,16 +79,15 @@ function valueOf(
           ? undefined
           : run(arg.else);
     case "$lookup": {
-      const [value, table] = [serialize(run(arg.value)), run(arg.in)];
+      const [value, table] = [run(arg.value), run(arg.in)];
+      if (value !== null && typeof value === "object")
+        throw new Error("lookup value is an object or list");
       if (table != null && (typeof table !== "object" || Array.isArray(table)))
         throw new Error("lookup table isn't an object");
-      if (value === "" || (Array.isArray(value) && !value.length))
-        return undefined;
       if (value != null && table != null) {
         const key = typeof value === "string" ? value : JSON.stringify(value);
         if (Object.hasOwn(table as object, key))
           return (table as Record<string, unknown>)[key];
-        if (arg.else === undefined) throw new Error(`no entry for ${key}`);
       }
       return arg.else === undefined ? undefined : run(arg.else);
     }
