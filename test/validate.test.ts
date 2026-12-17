@@ -750,6 +750,37 @@ describe("$onValidate", () => {
       });
     });
 
+    it.each([
+      ["on property", "", '@UI.visible(Sub.t, Is<Hidden.flag, "eq", true>)'],
+      [
+        "on model",
+        '@UI.visible(Path<[Hidden.sub, Sub.t]>, Is<Hidden.flag, "eq", true>)',
+        "",
+      ],
+    ])(
+      "rejects a required subject that is only sometimes visible (%s)",
+      async (_, onModel, onProperty) => {
+        const diagnostics = await Tester.diagnose(
+          form(`
+            model Sub { s?: string; t: string; }
+
+            /** A form. */
+            ${formMeta("hidden")}
+            ${onModel}
+            model Hidden {
+              flag?: boolean;
+
+              ${onProperty}
+              sub?: Sub;
+            }
+          `),
+        );
+        expectDiagnostics(diagnostics, {
+          code: "simpler-forms/required-but-unreachable",
+        });
+      },
+    );
+
     it("accepts the same field made conditionally required", async () => {
       expectDiagnosticEmpty(
         await Tester.diagnose(
