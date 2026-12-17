@@ -20,6 +20,7 @@ own `cases/expressions`.
 | `block-ui.test.ts`                     |   731 | A form's own presentation in `ui.json`                                                    |
 | `rules.test.ts`                        |   306 | Combining JSON Forms rules on one element                                                 |
 | `conditions/schemas.test.ts`           |   923 | Conditions as JSON Forms rules and `if`/`then`, and each removed decorator's rewrite      |
+| `declarations.test.ts`                 |    34 | `@param` docs on the condition decorators' declarations                                   |
 | `catalogue.test.ts`                    |   127 | `@Meta.tags` and `@Meta.entities`, and the catalogue entry                                |
 | `expressions/resolver.test.ts`         |   700 | `resolveExpression` and `expressionJson`: every template, paths, aliases, and diagnostics |
 | `expressions/comparison-types.test.ts` |   297 | `Is` with `As`: compile-time reading checks and `DecimalString` inference                 |
