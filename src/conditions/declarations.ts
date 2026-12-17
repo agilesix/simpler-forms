@@ -148,12 +148,11 @@ export function resolveNestedField(
   const inner =
     owner.kind === "Model" ? owner : nestedFieldModel(program, owner);
   let problems: Diagnostic[] = [];
-  const names = (model: Model, direct = false) => {
+  const names = (model: Model) => {
     const { expression, diagnostics } = resolveExpression(
       program,
       argument,
       model,
-      { direct },
     );
     if (
       expression?.kind === "field" &&
@@ -172,7 +171,7 @@ export function resolveNestedField(
   if (inside) return { path: inside, diagnostics: [] };
   // A path from the property: `Path<[Form.contact, Contact.email]>` on `contact`.
   const route =
-    owner.kind === "ModelProperty" && owner.model && names(owner.model, true);
+    owner.kind === "ModelProperty" && owner.model && names(owner.model);
   if (route && route.length > 1 && route[0] === owner.name)
     return { path: route.slice(1), diagnostics: [] };
   return { diagnostics: problems };
