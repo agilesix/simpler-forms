@@ -74,9 +74,6 @@ export function mappingDocument(
   const root = mappedFromRoot(program, form, target);
   if (!root) return { diagnostics: [] };
   const name = options.name ?? ((p: ModelProperty) => p.name);
-  const json = (expression: Expression, prefix: string) =>
-    expressionJson(expression, { name, prefix });
-
   const structure = (
     into: Model,
     from: Model,
@@ -84,6 +81,13 @@ export function mappingDocument(
     stack: Model[],
     root?: Model,
   ): MappingDocument => {
+    // Without `root`, a `$$ROOT` field inside `Each` reads `from`, which starts at `prefix`.
+    const json = (expression: Expression, prefix: string) =>
+      expressionJson(expression, {
+        name,
+        prefix,
+        ...(root ? {} : { rootPrefix: prefix }),
+      });
     const out: MappingDocument = {};
     for (const prop of modelProperties(into)) {
       const to = shapeOf(prop.type);

@@ -10,7 +10,7 @@ import { Tester, formMeta } from "../tester.js";
 /** A form with a nested applicant and a list of contacts, for a root to map. */
 const FORM = `
   model Address { state?: string; country?: string; }
-  model Applicant { name?: string; address?: Address; }
+  model Applicant { name?: string; address?: Address; contacts?: Contact[]; }
   model Contact { name?: string; phone?: string; }
   ${formMeta("example")}
   model Example {
@@ -196,6 +196,27 @@ describe("mappingDocument", () => {
           map: {
             name: { $field: "name" },
             organization: { title: { $field: "$$ROOT.title" } },
+          },
+        },
+      },
+    });
+  });
+
+  it("writes form field inside each in object as $$ROOT path from form", async () => {
+    const { result } = await document(`
+      model WireApplicant {
+        @Mapping.from(Each<Forms.Applicant.contacts, Forms.Applicant.name>)
+        names?: string[];
+      }
+      @Mapping.for(xml, Forms.Example)
+      model Root { @Mapping.from(F.applicant) applicant?: WireApplicant; }
+    `);
+    expect(result.document).toEqual({
+      applicant: {
+        names: {
+          $each: {
+            items: { $field: "applicant.contacts" },
+            map: { $field: "$$ROOT.applicant.name" },
           },
         },
       },

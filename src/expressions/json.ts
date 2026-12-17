@@ -10,6 +10,11 @@ export interface ExpressionJsonOptions {
    * for fields read relative to the form's `applicant` object.
    */
   prefix?: string;
+  /**
+   * A path written after `$$ROOT.` for each field inside `Each` and `Filter` that reads the
+   * inputs instead of the item, such as `applicant` when the inputs are the form's `applicant`.
+   */
+  rootPrefix?: string;
 }
 
 /**
@@ -22,6 +27,7 @@ export function expressionJson(
 ): unknown {
   const name = options.name ?? ((p: ModelProperty) => p.name);
   const prefix = options.prefix ? `${options.prefix}.` : "";
+  const rootPrefix = options.rootPrefix ? `${options.rootPrefix}.` : "";
   let depth = 0;
   const inItem = (e: Expression) => {
     depth++;
@@ -33,7 +39,9 @@ export function expressionJson(
     switch (e.kind) {
       case "field":
         return {
-          $field: `${depth || e.root ? "" : prefix}${fieldPath(e, name)}`,
+          $field: e.root
+            ? `$$ROOT.${rootPrefix}${fieldPath(e, name)}`
+            : `${depth ? "" : prefix}${fieldPath(e, name)}`,
         };
       case "literal":
         return e.value;
@@ -106,14 +114,13 @@ export function expressionJson(
 
 /**
  * A field's path as `$field` writes it: `sites[0]` for `Item<…, 0>`, and `sites[:2]` for
- * `Slice<…, 0, 2>`, with a start of 0 left out. A field that reads the form from inside an
- * item starts with `$$ROOT.`.
+ * `Slice<…, 0, 2>`, with a start of 0 left out.
  */
 function fieldPath(
   field: FieldExpression,
   name: (property: ModelProperty) => string,
 ): string {
-  const path = `${field.root ? "$$ROOT." : ""}${field.path.map(name).join(".")}`;
+  const path = field.path.map(name).join(".");
   const select = field.select;
   if (!select) return path;
   if ("index" in select) return `${path}[${select.index}]`;
