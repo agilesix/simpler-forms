@@ -20,6 +20,7 @@ import {
 } from "../model.js";
 import {
   argumentSyntax,
+  declaredType,
   expand,
   routeOf,
   type Syntax,
@@ -121,13 +122,20 @@ export function resolveExpression(
     select?: MappingSelection,
   ): FieldExpression | undefined => {
     const route = syntax && routeOf(program, syntax);
-    const steps =
-      route && route.steps.at(-1) === property.name
-        ? route.steps
-        : [property.name];
-    const found = (models: Model[], root?: true) => {
+    const routed = route && route.steps.at(-1) === property.name;
+    const steps = routed ? route.steps : [property.name];
+    // The type of a route is only its last property, so check its first step separately:
+    // `A.person::type.name` doesn't read `B.person.name`.
+    const head =
+      routed && steps.length > 1
+        ? declaredType(program, route.head)
+        : undefined;
+    const startsAtHead = (path: ModelProperty[]) =>
+      head?.kind !== "ModelProperty" ||
+      sameProperty(path[path.length - steps.length], head);
+    const found = (models: Model[], direct: boolean, root?: true) => {
       for (const input of models) {
-        const path = locate(input, steps, property);
+        const path = locate(input, steps, property, startsAtHead, !direct);
         if (path)
           return {
             kind: "field" as const,
@@ -140,8 +148,10 @@ export function resolveExpression(
       }
       return undefined;
     };
+    const direct = !!options.direct;
     const result =
-      found(scope.models) ?? (scope.item ? found(outer, true) : undefined);
+      found(scope.models, !scope.item && direct) ??
+      (scope.item ? found(outer, direct, true) : undefined);
     if (!result)
       report("expression-field-unresolved", syntax, {
         field: route?.text ?? describe(property),
@@ -392,6 +402,12 @@ export function resolveExpression(
 export interface ResolveExpressionOptions {
   /** The model that contains the list of `inputs` items, such as the form. */
   root?: Model;
+  /**
+   * Read a field only as a property of `inputs` (or of `root`), or a route from one, and never
+   * from a model inside them. Inside `Each` and `Filter`, a field can be any field in the item's
+   * model.
+   */
+  direct?: boolean;
 }
 
 /**
@@ -424,22 +440,40 @@ const WORDS = new Set([
 ]);
 
 /**
- * The properties from `input` to `property`: `steps` from `input` itself, or from an object
- * property below it, depth first. Undefined when neither reaches `property`.
+ * The properties from `input` to `property`: `steps` from `input` itself, or with `nested`,
+ * from an object property below it, depth first. Undefined when neither reaches `property`,
+ * or `accept` rejects every path that does.
  */
 function locate(
   input: Model,
   steps: string[],
   property: ModelProperty,
+  accept: (path: ModelProperty[]) => boolean,
+  nested: boolean,
+  prefix: ModelProperty[] = [],
   seen: Model[] = [],
 ): ModelProperty[] | undefined {
   const direct = walk(input, steps);
-  if (direct && sameProperty(direct.at(-1)!, property)) return direct;
+  if (
+    direct &&
+    sameProperty(direct.at(-1)!, property) &&
+    accept([...prefix, ...direct])
+  )
+    return [...prefix, ...direct];
+  if (!nested) return undefined;
   for (const prop of modelProperties(input)) {
     const inner = objectOf(prop.type);
     if (!inner || seen.includes(inner) || inner === input) continue;
-    const below = locate(inner, steps, property, [...seen, input]);
-    if (below) return [prop, ...below];
+    const below = locate(
+      inner,
+      steps,
+      property,
+      accept,
+      true,
+      [...prefix, prop],
+      [...seen, input],
+    );
+    if (below) return below;
   }
   return undefined;
 }

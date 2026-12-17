@@ -124,6 +124,7 @@ export {
   expressionFields,
   type Expression,
   type ExpressionJsonOptions,
+  type ResolveExpressionOptions,
   type FieldExpression,
   type LiteralExpression,
   type ListExpression,

@@ -104,13 +104,10 @@ export function resolveMappingFrom(
     const nodes: MappingNode[] = [];
     for (const element of modelProperties(into)) {
       const to = shapeOf(element.type);
-      const resolved = resolveMappingProperty(
-        program,
-        element,
-        from,
-        mapping,
-        root,
-      );
+      const resolved = resolveMappingProperty(program, element, from, mapping, {
+        ...(root ? { root } : {}),
+        direct: from === form,
+      });
       problems.push(...resolved.diagnostics);
       if (!resolved.declared) {
         if (!to.object || to.array || stack.includes(to.object)) continue;

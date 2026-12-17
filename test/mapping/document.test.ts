@@ -1,5 +1,8 @@
 import type { EnumMember, Model, Program } from "@typespec/compiler";
-import { expectDiagnosticEmpty } from "@typespec/compiler/testing";
+import {
+  expectDiagnosticEmpty,
+  expectDiagnostics,
+} from "@typespec/compiler/testing";
 import { describe, expect, it } from "vitest";
 import { mappingDocument } from "../../src/mapping/index.js";
 import { Tester, formMeta } from "../tester.js";
@@ -345,5 +348,83 @@ describe("mappingDocument", () => {
     expect(result.diagnostics.map((d) => d.code)).toEqual([
       "simpler-forms/mapping-from-cardinality-mismatch",
     ]);
+  });
+});
+
+describe("mappingDocument for target several forms fill", () => {
+  const program = async (wire: string) => {
+    const [{ program }, diagnostics] = await Tester.compileAndDiagnose(`
+      import "simpler-forms";
+      using SimplerForms;
+
+      @Mapping.targets(Target)
+      namespace Mappings { enum Target { xml } }
+
+      namespace Forms {
+        model Person { name?: string; }
+        ${formMeta("a")}
+        model A { title?: string; person?: Person; }
+        ${formMeta("b")}
+        model B { heading?: string; person?: Person; }
+      }
+
+      namespace Wire {
+        alias xml = Mappings.Target.xml;
+        ${wire}
+      }
+    `);
+    return { program: program as Program, diagnostics };
+  };
+  const documentOf = (p: Program, form: string) => {
+    const [model] = p.resolveTypeReference(`Forms.${form}`);
+    const [xml] = p.resolveTypeReference("Mappings.Target.xml");
+    return mappingDocument(p, model as Model, xml as EnumMember);
+  };
+
+  it.each([
+    ["A", { who: { $field: "person.name" } }],
+    ["B", { who: { $field: "heading" } }],
+  ])("reads route only in form it starts from (%s)", async (form, expected) => {
+    const { program: p, diagnostics } = await program(`
+      @Mapping.for(xml, Forms.A)
+      @Mapping.for(xml, Forms.B)
+      model Common {
+        @Mapping.from(Forms.A.person::type.name)
+        @Mapping.from(Forms.B.heading)
+        who?: string;
+      }
+    `);
+    expectDiagnosticEmpty(diagnostics);
+    expect(documentOf(p, form).document).toEqual(expected);
+  });
+});
+
+describe("mappingDocument root reading form", () => {
+  const compile = (wire: string) =>
+    Tester.compileAndDiagnose(spec(`@Mapping.for(xml, Forms.Example) ${wire}`));
+
+  it.each([
+    [
+      "root",
+      "model Root { @Mapping.from(Forms.Applicant.name) name?: string; }",
+    ],
+    [
+      "wrapper",
+      `model Header { @Mapping.from(Forms.Applicant.name) name?: string; }
+       model Root { header: Header; }`,
+    ],
+  ])("reports nested model's field (%s)", async (_, wire) => {
+    const [, diagnostics] = await compile(wire);
+    expectDiagnostics(diagnostics, {
+      code: "simpler-forms/mapping-from-unresolved",
+    });
+  });
+
+  it("reads route from form's own field", async () => {
+    const { result } = await document(`
+      @Mapping.for(xml, Forms.Example)
+      model Root { @Mapping.from(F.applicant::type.name) name?: string; }
+    `);
+    expect(result.document).toEqual({ name: { $field: "applicant.name" } });
   });
 });

@@ -13,6 +13,7 @@ import {
   type Expression,
   type FieldExpression,
   resolveExpression,
+  type ResolveExpressionOptions,
 } from "../expressions/index.js";
 import { createDiagnostic } from "../lib.js";
 import { allMappingRoots, propMappingFrom } from "../model.js";
@@ -36,17 +37,17 @@ export interface PropertyMapping {
  * mapping's root, or the model of the field the property's parent is filled from. A target
  * several forms fill has one `@Mapping.from` per form; the first whose expression and
  * condition have all their fields in `scope` is used, and its condition decides at run time
- * whether the property is written. Inside a list of objects, `root` is the form, and a field
- * that isn't in `scope` is read from it as a `$$ROOT` field.
+ * whether the property is written. Inside a list of objects, `options.root` is the form, and a
+ * field that isn't in `scope` is read from it as a `$$ROOT` field. With `options.direct`, the
+ * property reads the form itself, so each field is the form's own or a route from one.
  */
 export function resolveMappingProperty(
   program: Program,
   prop: ModelProperty,
   scope: Model,
   mapping: EnumMember,
-  root?: Model,
+  options: ResolveExpressionOptions = {},
 ): PropertyMapping {
-  const options = root ? { root } : {};
   const diagnostics: Diagnostic[] = [];
   const links = propMappingFrom(program, prop);
   let chosen: { from: Expression; when?: Expression } | undefined;

@@ -87,13 +87,10 @@ export function mappingDocument(
     const out: MappingDocument = {};
     for (const prop of modelProperties(into)) {
       const to = shapeOf(prop.type);
-      const resolved = resolveMappingProperty(
-        program,
-        prop,
-        from,
-        target,
-        root,
-      );
+      const resolved = resolveMappingProperty(program, prop, from, target, {
+        ...(root ? { root } : {}),
+        direct: from === form,
+      });
       let value: unknown;
       if (resolved.from) value = valueOf(prop, resolved.from, from, prefix);
       else if (!resolved.declared && to.object && !to.array) {

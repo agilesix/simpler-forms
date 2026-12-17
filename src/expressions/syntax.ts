@@ -1,4 +1,4 @@
-import type { Model, Program } from "@typespec/compiler";
+import type { Model, Program, Type } from "@typespec/compiler";
 import {
   type AliasStatementNode,
   type Node,
@@ -18,10 +18,14 @@ export interface Syntax {
 /** The syntax of each template argument of an alias, by parameter name. */
 type Bindings = ReadonlyMap<string, Syntax>;
 
-/** The property steps of a route such as `Form.applicant::type.name`, and its text. */
+/**
+ * The property steps of a route such as `Form.applicant::type.name`, its text, and the node
+ * of its first step, `Form.applicant`.
+ */
 export interface Route {
   steps: string[];
   text: string;
+  head: Node;
 }
 
 /**
@@ -119,6 +123,7 @@ export function routeOf(program: Program, syntax: Syntax): Route | undefined {
   );
   if (first < 0) return undefined;
   return {
+    head: segs[first].node,
     steps: segs
       .slice(first)
       .filter((s) => s.selector === ".")
@@ -130,6 +135,7 @@ export function routeOf(program: Program, syntax: Syntax): Route | undefined {
 interface Segment {
   selector: "" | "." | "::";
   name: string;
+  node: Node;
 }
 
 /** The segments of a route, with aliases and bound parameters replaced. */
@@ -153,7 +159,9 @@ function segments(
           ? undefined
           : inner({ node: alias.value, bindings: new Map() });
       const base = inner({ node: node.base, bindings });
-      return base && [...base, { selector: node.selector, name: node.id.sv }];
+      return (
+        base && [...base, { selector: node.selector, name: node.id.sv, node }]
+      );
     }
     case SyntaxKind.Identifier: {
       const bound = bindings.get(node.sv);
@@ -163,11 +171,22 @@ function segments(
         return alias.templateParameters.length
           ? undefined
           : inner({ node: alias.value, bindings: new Map() });
-      return [{ selector: "", name: node.sv }];
+      return [{ selector: "", name: node.sv, node }];
     }
     default:
       return undefined;
   }
+}
+
+/**
+ * The type a reference names, read from its declaration: the `ModelProperty` for `Form.applicant`.
+ * Undefined when the compiler doesn't expose its resolver.
+ */
+export function declaredType(program: Program, node: Node): Type | undefined {
+  const resolver = (program as ProgramWithResolver).resolver;
+  const symbol = resolver?.getNodeLinks(node)?.resolvedSymbol;
+  const declaration = symbol?.node ?? symbol?.declarations?.[0];
+  return declaration && program.checker.getTypeForNode(declaration);
 }
 
 /**
@@ -187,7 +206,7 @@ function aliasOf(program: Program, node: Node): AliasStatementNode | undefined {
 interface ProgramWithResolver extends Program {
   resolver?: {
     getNodeLinks(node: Node): {
-      resolvedSymbol?: { declarations?: readonly Node[] };
+      resolvedSymbol?: { node?: Node; declarations?: readonly Node[] };
     };
   };
 }
