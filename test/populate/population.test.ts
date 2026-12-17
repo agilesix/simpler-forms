@@ -603,6 +603,7 @@ describe("numbers", () => {
     ["count", "int32", "Count<Amounts.lines>"],
     ["integer sum", "int32", "Sum<[Amounts.rate, 1]>"],
     ["number rounded to whole", "int32", "Round<Amounts.ratio>"],
+    ["money rounded to whole", "int32", "Round<Amounts.federal, 0>"],
     ["number into number", "float64", "Divide<Amounts.rate, 3>"],
     ["string into string", "string", "Amounts.label"],
   ])("accepts a value that fits its field (%s)", async (_, type, expr) => {

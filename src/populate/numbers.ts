@@ -75,7 +75,8 @@ export function valueKind(p: Program, e: Expression): ValueKind {
     }
     case "round": {
       const kind = valueKind(p, e.value);
-      if (kind === "money" || kind === "integer") return kind;
+      if (kind === "money") return e.places <= 0 ? "integer" : kind;
+      if (kind === "integer") return kind;
       if (kind !== "number" && kind !== "rounded") return kind;
       if (e.places <= 0) return "integer";
       return e.places <= 2 ? "rounded" : "number";
