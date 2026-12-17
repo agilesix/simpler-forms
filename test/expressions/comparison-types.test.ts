@@ -209,3 +209,89 @@ describe("Is word whose result As can't read", () => {
     expect(json().$is.as).toEqual("decimal");
   });
 });
+
+/** A money scalar, and fields of it, for the `DecimalString` tests. */
+const MONEY = `
+  scalar Money extends DecimalString;
+  model Budget {
+    amount?: Money;
+    limit?: Money | null;
+    amounts?: Money[];
+    note?: string;
+    flag?: boolean;
+  }
+`;
+
+async function compileBudget(probe: string) {
+  const [result] = await Tester.compileAndDiagnose(
+    form(`${MONEY} model Probe { ${probe} }`),
+  );
+  const program = result.program as Program;
+  const forms = program.getGlobalNamespaceType().namespaces.get("Forms")!;
+  const model = (name: string) =>
+    (forms as Namespace).models.get(name) as Model;
+  const prop = model("Probe").properties.get("e")!;
+  const node = prop.node && "value" in prop.node ? prop.node.value : undefined;
+  const { expression, diagnostics } = resolveExpression(
+    program,
+    { value: prop.type, jsValue: prop.type, node },
+    model("Budget"),
+  );
+  return {
+    diagnostics,
+    json: () => {
+      expect(diagnostics).toEqual([]);
+      return expressionJson(expression!) as { $is: Record<string, unknown> };
+    },
+  };
+}
+
+describe("Is with DecimalString field", () => {
+  it.each([
+    ["field and literal", `Is<Budget.amount, "gt", "0">`],
+    ["literal and field", `Is<"100.00", "lte", Budget.amount>`],
+    ["two fields", `Is<Budget.amount, "lt", Budget.limit>`],
+    ["string field", `Is<Budget.note, "eq", Budget.amount>`],
+    ["in list of literals", `Is<Budget.amount, "in", ["1.00", "2.00"]>`],
+    ["in list field", `Is<"5.00", "in", Budget.amounts>`],
+    ["item of list", `Is<Item<Budget.amounts, 0>, "gt", 0>`],
+  ])("writes as decimal without As (%s)", async (_label, e) => {
+    const { json } = await compileBudget(`e: ${e};`);
+    expect(json().$is.as).toEqual("decimal");
+  });
+
+  it("writes explicit As.decimal", async () => {
+    const { json } = await compileBudget(
+      `e: Is<Budget.amount, "gt", "0", As.decimal>;`,
+    );
+    expect(json().$is.as).toEqual("decimal");
+  });
+
+  it("omits as for fields that aren't DecimalString", async () => {
+    const { json } = await compileBudget(`e: Is<Budget.note, "eq", "0">;`);
+    expect(json().$is.as).toBeUndefined();
+  });
+
+  it.each(["string", "numeric", "date", "datetime"])(
+    "reports conflict for As other than decimal (%s)",
+    async (as) => {
+      const { diagnostics } = await compileBudget(
+        `e: Is<Budget.amount, "gt", "0", As.${as}>;`,
+      );
+      expectDiagnostics(diagnostics, {
+        code: "simpler-forms/expression-as-conflict",
+        message: `amount is a DecimalString, which Is compares as decimal, but it's given As.${as}. Remove As, or use As.decimal.`,
+      });
+    },
+  );
+
+  it.each([
+    ["text literal", `Is<Budget.amount, "gt", "abc">`],
+    ["exponent literal", `Is<Budget.amount, "gt", "1e3">`],
+    ["null literal", `Is<Budget.amount, "eq", null>`],
+    ["boolean field", `Is<Budget.amount, "eq", Budget.flag>`],
+  ])("reports unreadable side under inferred decimal (%s)", async (_l, e) => {
+    const { diagnostics } = await compileBudget(`e: ${e};`);
+    expectDiagnostics(diagnostics, { code: UNREADABLE });
+  });
+});

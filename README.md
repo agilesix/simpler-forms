@@ -349,6 +349,19 @@ reported as `expression-unreadable-as`:
 Is<Forms.Budget.requested, "lte", Forms.Budget.ceiling, As.decimal>
 ```
 
+A money scalar that extends `DecimalString` makes this the default. `Is` compares a field of
+that type `As.decimal` without being told, and any other `As` is reported as
+`expression-as-conflict`. `DecimalString` has no `@pattern` or description, so a scalar that
+extends it emits the same JSON Schema as one that extends `string`:
+
+```tsp
+@pattern("^\\d{1,12}([.]\\d{2})?$")
+scalar BudgetAmount extends DecimalString;
+
+// { "$is": { "left": …, "operator": "lte", "right": …, "as": "decimal" } }
+Is<Forms.Budget.requested, "lte", Forms.Budget.ceiling>
+```
+
 simpler-forms emits no mapping artifact itself: an emitter for the target format reads each
 root and its properties' expressions (see [Writing a target emitter](#writing-a-target-emitter)).
 

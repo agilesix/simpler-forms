@@ -124,7 +124,8 @@ model Count<Items extends Expression> {}
  * and each item of `Right` are. A value that can't be read as `As`, `null` included, is an
  * error, and a missing item of `Right` matches nothing. A literal that can't be read as `As`,
  * or a field whose type allows one, such as a `boolean` read `As.decimal`, is a compile error.
- * A `string` field isn't: its answers are checked when they're compared.
+ * A `string` field isn't: its answers are checked when they're compared. A `DecimalString`
+ * side makes `As` `decimal` when it isn't given, and any other `As` an error.
  *
  * ```typespec
  * // { "$is": { "left": …, "operator": "lt", "right": …, "as": "decimal" } }
@@ -161,6 +162,12 @@ enum As {
    */
   datetime,
 }
+
+// A decimal number written as a string, such as `"1250.00"`, so no amount is rounded. Extend it
+// for money: `Is` compares a field of this type `As.decimal` when it isn't given `As`. It has
+// no `@pattern`, and a line comment instead of a doc comment, so a scalar that extends it emits
+// the same JSON Schema as one that extends `string`.
+scalar DecimalString extends string;
 
 /** `$exists`: whether `Value` has a value. `null`, `""`, and `[]` do. */
 model Exists<Value extends Expression> {}
