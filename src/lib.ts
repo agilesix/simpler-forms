@@ -179,6 +179,12 @@ export const $lib = createTypeSpecLibrary({
         default: paramMessage`In mapping ${"mapping"}, ${"target"} is ${"targetShape"} but ${"source"}, which fills it, is ${"sourceShape"}.`,
       },
     },
+    "mapping-from-object-mismatch": {
+      severity: "error",
+      messages: {
+        default: paramMessage`In mapping ${"mapping"}, ${"target"} is ${"targetShape"} but ${"source"}, which fills it, is ${"sourceShape"}.`,
+      },
+    },
     "mapping-else-shape-mismatch": {
       severity: "error",
       messages: {

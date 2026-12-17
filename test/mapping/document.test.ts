@@ -20,6 +20,9 @@ const FORM = `
     mailing?: Address;
     contacts?: Contact[];
     codes?: string[];
+    matrix?: string[][];
+    extra?: Record<string>;
+    sponsor?: Applicant | null;
   }
 `;
 
@@ -467,6 +470,72 @@ describe("mappingDocument", () => {
     expect(result.diagnostics.map((d) => d.code)).toEqual([
       "simpler-forms/mapping-from-cardinality-mismatch",
     ]);
+  });
+
+  it.each([
+    ["list of lists", "F.matrix", "string[][]", { $get: "matrix" }],
+    ["record", "F.extra", "Record<string>", { $get: "extra" }],
+    [
+      "item of list of lists",
+      "Item<F.matrix, 0>",
+      "string[]",
+      { $get: "matrix[0]" },
+    ],
+  ])("writes %s as value", async (_, from, type, expected) => {
+    const { result } = await document(`
+      @Mapping.for(xml, Forms.Example)
+      model Root { @Mapping.from(${from}) value?: ${type}; }
+    `);
+    expect(result.diagnostics).toEqual([]);
+    expect(result.document).toEqual({ value: expected });
+  });
+
+  it.each([
+    [
+      "object field on value",
+      "@Mapping.from(F.applicant) value?: string;",
+      "mapping-from-object-mismatch",
+    ],
+    [
+      "value field on object",
+      "@Mapping.from(F.title) value?: WireAddress;",
+      "mapping-from-object-mismatch",
+    ],
+    [
+      "Transform in If on object",
+      "@Mapping.from(If<F.sameAddress, Then = Transform<Transforms.Transformation.truncate, F.mailing>, Else = F.mailing>) value?: WireAddress;",
+      "mapping-from-object-value",
+    ],
+    [
+      "else of other shape",
+      "@Mapping.from(If<F.sameAddress, Then = F.mailing, Else = F.title>) value?: WireAddress;",
+      "mapping-else-shape-mismatch",
+    ],
+  ])("leaves out and reports %s", async (_, property, code) => {
+    const [{ program }, diagnostics] = await Tester.compileAndDiagnose(
+      spec(`
+        model WireAddress { @Mapping.from(Forms.Address.state) state?: string; }
+        @Mapping.for(xml, Forms.Example)
+        model Root { ${property} }
+      `),
+    );
+    expectDiagnostics(diagnostics, { code: `simpler-forms/${code}` });
+    const [form] = program.resolveTypeReference("Forms.Example");
+    const [xml] = program.resolveTypeReference("Mappings.Target.xml");
+    expect(
+      mappingDocument(program, form as Model, xml as EnumMember).document,
+    ).toEqual({});
+  });
+
+  it("writes object from field that allows null with paths below it", async () => {
+    const { result } = await document(`
+      model WireSponsor { @Mapping.from(Forms.Applicant.name) name?: string; }
+      @Mapping.for(xml, Forms.Example)
+      model Root { @Mapping.from(F.sponsor) sponsor?: WireSponsor; }
+    `);
+    expect(result.document).toEqual({
+      sponsor: { name: { $get: "sponsor.name" } },
+    });
   });
 
   it("reports error in @Mapping.from before one that resolves", async () => {

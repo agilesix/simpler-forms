@@ -5,11 +5,13 @@ import type {
   ModelProperty,
   Program,
 } from "@typespec/compiler";
-import type { Expression } from "../expressions/index.js";
+import type { Expression, FieldExpression } from "../expressions/index.js";
 import { createDiagnostic } from "../lib.js";
 import { type MappingSelection, modelProperties } from "../model.js";
 import {
   filledFrom,
+  fillProblem,
+  type FillProblem,
   mappedFromRoot,
   resolveMappingProperty,
   selectedShape,
@@ -139,62 +141,14 @@ export function resolveMappingFrom(
         ...(field.root ? [] : prefix),
         ...field.path.map((p) => p.name),
       ];
-      const shape = selectedShape(field);
-      if (shape.array !== to.array) {
-        problems.push(
-          createDiagnostic({
-            code: "mapping-from-cardinality-mismatch",
-            target: element,
-            format: {
-              mapping: mapping.name,
-              target: describe(element),
-              source: sourcePath.join("."),
-              targetShape: to.array ? "a list" : "a single value",
-              sourceShape: shape.array ? "a list" : "a single value",
-            },
-          }),
-        );
-        continue;
-      }
-      if (
-        to.object &&
-        (resolved.from.kind === "transform" || resolved.from.kind === "lookup")
-      ) {
-        problems.push(
-          createDiagnostic({
-            code: "mapping-from-object-value",
-            target: element,
-            format: {
-              mapping: mapping.name,
-              target: describe(element),
-              template:
-                resolved.from.kind === "transform" ? "Transform" : "Lookup",
-            },
-          }),
-        );
+      const problem = fillProblem(element.type, resolved.from);
+      if (problem) {
+        problems.push(fillDiagnostic(problem, element, mapping, prefix));
         continue;
       }
       // A tree keyed by the item's properties can't contain a field of the form.
       if (field.root) continue;
-      const alternative = otherwise && selectedShape(otherwise);
-      const sameShape =
-        alternative?.array === shape.array &&
-        !alternative?.object === !shape.object;
-      if (otherwise && !sameShape)
-        problems.push(
-          createDiagnostic({
-            code: "mapping-else-shape-mismatch",
-            target: element,
-            format: {
-              mapping: mapping.name,
-              target: describe(element),
-              source: sourcePath.join("."),
-              otherwise: [...prefix, ...otherwise.path.map((p) => p.name)].join(
-                ".",
-              ),
-            },
-          }),
-        );
+      const shape = selectedShape(field);
       const children =
         shape.object && to.object && !stack.includes(to.object)
           ? walk(
@@ -214,7 +168,7 @@ export function resolveMappingFrom(
         expression: resolved.from,
         ...(resolved.when ? { condition: resolved.when } : {}),
         ...(field.select ? { select: field.select } : {}),
-        ...(otherwise && sameShape
+        ...(otherwise
           ? {
               otherwise: {
                 sourcePath: [...prefix, ...otherwise.path.map((p) => p.name)],
@@ -233,6 +187,47 @@ export function resolveMappingFrom(
     resolved: { mapping, source: form, target, children },
     problems,
   };
+}
+
+/** A diagnostic for `problem` on `target`, with field paths below `prefix`. */
+function fillDiagnostic(
+  problem: FillProblem,
+  target: ModelProperty,
+  mapping: EnumMember,
+  prefix: string[],
+): Diagnostic {
+  const path = (f: FieldExpression) =>
+    [...(f.root ? [] : prefix), ...f.path.map((p) => p.name)].join(".");
+  const names = { mapping: mapping.name, target: describe(target) };
+  switch (problem.code) {
+    case "mapping-from-object-value":
+      return createDiagnostic({
+        code: problem.code,
+        target,
+        format: { ...names, template: problem.template },
+      });
+    case "mapping-else-shape-mismatch":
+      return createDiagnostic({
+        code: problem.code,
+        target,
+        format: {
+          ...names,
+          source: path(problem.field),
+          otherwise: path(problem.otherwise),
+        },
+      });
+    default:
+      return createDiagnostic({
+        code: problem.code,
+        target,
+        format: {
+          ...names,
+          source: path(problem.field),
+          targetShape: problem.targetShape,
+          sourceShape: problem.sourceShape,
+        },
+      });
+  }
 }
 
 /** Adds `node` under group nodes for each property `path` passes through on the way to it. */

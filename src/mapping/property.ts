@@ -16,6 +16,7 @@ import {
   type ResolveExpressionOptions,
   unwrapWhen,
 } from "../expressions/index.js";
+import { withoutNull } from "../expressions/comparison-types.js";
 import { createDiagnostic } from "../lib.js";
 import { allMappingRoots, propMappingFrom } from "../model.js";
 
@@ -119,14 +120,95 @@ export function mappedFromRoot(
   )?.root;
 }
 
-/** Whether a type is a list, and the object it holds (directly or as each entry), if any. */
+/**
+ * Whether a type is a list, and the object it is or lists, if any. A record, or a list of lists
+ * or records, is a value, since a target can't map its entries one property at a time.
+ */
 export function shapeOf(type: Type): { array: boolean; object?: Model } {
-  if (type.kind !== "Model") return { array: false };
-  if (isArrayModelType(type)) {
-    const item = type.indexer!.value;
-    return { array: true, object: item.kind === "Model" ? item : undefined };
-  }
-  return { array: false, object: type };
+  const inner = withoutNull(type);
+  if (inner.kind !== "Model") return { array: false };
+  if (isArrayModelType(inner))
+    return { array: true, object: objectOf(inner.indexer!.value) };
+  return { array: false, object: objectOf(inner) };
+}
+
+const objectOf = (type: Type): Model | undefined => {
+  const inner = withoutNull(type);
+  return inner.kind === "Model" && !inner.indexer ? inner : undefined;
+};
+
+/** Why an expression can't fill a target, for a diagnostic. */
+export type FillProblem =
+  | {
+      code:
+        "mapping-from-cardinality-mismatch" | "mapping-from-object-mismatch";
+      field: FieldExpression;
+      targetShape: string;
+      sourceShape: string;
+    }
+  | { code: "mapping-from-object-value"; template: "Transform" | "Lookup" }
+  | {
+      code: "mapping-else-shape-mismatch";
+      field: FieldExpression;
+      otherwise: FieldExpression;
+    };
+
+/**
+ * Why `expression` can't fill a target of type `type`, or undefined when it can. A field must
+ * match the target's shape: a list or a single value, and an object or a value. A `Transform`
+ * or `Lookup` can't fill an object. With `If`, it checks each branch.
+ */
+export function fillProblem(
+  type: Type,
+  expression: Expression,
+): FillProblem | undefined {
+  const to = shapeOf(type);
+  const word = (shape: { array: boolean; object?: Model }) =>
+    shape.array ? "a list" : shape.object ? "an object" : "a single value";
+  const branch = (e: Expression): FillProblem | undefined => {
+    if (e.kind === "transform" || e.kind === "lookup") {
+      if (to.object)
+        return {
+          code: "mapping-from-object-value",
+          template: e.kind === "transform" ? "Transform" : "Lookup",
+        };
+      const inner = filledFrom(e.value).field;
+      const shape = inner && selectedShape(inner);
+      return inner && shape!.array !== to.array
+        ? {
+            code: "mapping-from-cardinality-mismatch",
+            field: inner,
+            targetShape: word(to),
+            sourceShape: word(shape!),
+          }
+        : undefined;
+    }
+    if (e.kind !== "field") return undefined;
+    const shape = selectedShape(e);
+    if (shape.array === to.array && !shape.object === !to.object)
+      return undefined;
+    return {
+      code:
+        shape.array !== to.array
+          ? "mapping-from-cardinality-mismatch"
+          : "mapping-from-object-mismatch",
+      field: e,
+      targetShape: word(to),
+      sourceShape: word(shape),
+    };
+  };
+  if (expression.kind !== "if") return branch(expression);
+  const then = branch(expression.then);
+  if (then || !expression.else) return then;
+  const otherwise = branch(expression.else);
+  const field = filledFrom(expression.then).field;
+  return otherwise && "field" in otherwise && field
+    ? {
+        code: "mapping-else-shape-mismatch",
+        field,
+        otherwise: otherwise.field,
+      }
+    : otherwise;
 }
 
 /**
@@ -153,12 +235,14 @@ export function filledFrom(expression: Expression): {
   }
 }
 
-/** What a field fills: one item of a list is a single value or object; a slice is a list. */
+/** What a field fills: one item of a list has the item's shape; a slice is a list. */
 export function selectedShape(field: FieldExpression) {
-  const listed = shapeOf(field.property.type);
+  const type = withoutNull(field.property.type);
   return field.select && "index" in field.select
-    ? { array: false, object: listed.object }
-    : listed;
+    ? type.kind === "Model" && isArrayModelType(type)
+      ? shapeOf(type.indexer!.value)
+      : { array: false }
+    : shapeOf(type);
 }
 
 const describe = (prop: ModelProperty) =>

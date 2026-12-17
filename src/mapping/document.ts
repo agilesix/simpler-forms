@@ -13,6 +13,7 @@ import {
 import { modelProperties } from "../model.js";
 import {
   filledFrom,
+  fillProblem,
   mappedFromRoot,
   resolveMappingProperty,
   selectedShape,
@@ -116,8 +117,8 @@ export function mappingDocument(
 
     /**
      * What `prop` is written from: its expression, or for an object or a list of objects,
-     * the properties of its type, read from the field the expression names. Undefined for a
-     * field whose shape doesn't match the target's.
+     * the properties of its type, read from the field the expression names. Undefined when
+     * `fillProblem` reports the expression.
      */
     function valueOf(
       prop: ModelProperty,
@@ -125,15 +126,10 @@ export function mappingDocument(
       from: Model,
       prefix: string,
     ): unknown {
+      if (fillProblem(prop.type, expression)) return undefined;
       const to = shapeOf(prop.type);
       const { field, otherwise } = filledFrom(expression);
       if (!field) return json(expression, prefix);
-      if (selectedShape(field).array !== to.array) return undefined;
-      if (
-        to.object &&
-        (expression.kind === "transform" || expression.kind === "lookup")
-      )
-        return undefined;
       if (!to.object || stack.includes(to.object))
         return json(expression, prefix);
       const object = to.object;
