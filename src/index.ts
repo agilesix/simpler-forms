@@ -37,11 +37,6 @@ export const $decorators = {
   "SimplerForms.Validation": {
     constraints: d.$validationConstraints,
     exclusiveValues: d.$exclusiveValues,
-    atLeastOnePathWhenPresent: d.$atLeastOnePathWhenPresent,
-    requiredPathWhenPositiveDecimalString:
-      d.$requiredPathWhenPositiveDecimalString,
-    positiveDecimalStringWhenPathPresent:
-      d.$positiveDecimalStringWhenPathPresent,
     atLeastOneOf: d.$atLeastOneOf,
     required: d.$required,
     notBefore: d.$notBefore,

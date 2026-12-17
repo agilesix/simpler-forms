@@ -12,16 +12,12 @@ import { reportDiagnostic } from "./lib.js";
 import {
   Block,
   allBlocks,
-  cardinalityAtLeastOnePathWhenPresent,
-  cardinalityPositiveDecimalStringWhenPathPresent,
-  cardinalityRequiredPathWhenPositiveDecimalString,
   childBlock,
   readBlock,
   propEncodedCheckboxGroup,
   hasNotBefore,
   notBeforeSourceName,
   propNotBefore,
-  scalarType,
   declaredWidgetSets,
   widgetMembers,
   declaredTagSets,
@@ -96,160 +92,19 @@ export function $onValidate(program: Program): void {
 function checkCardinalityPaths(program: Program): void {
   const visit = (namespace: Namespace): void => {
     for (const model of namespace.models.values()) {
-      const modelConditions = propRequiredRules(program, model);
-      const modelAlternatives = cardinalityAtLeastOnePathWhenPresent(
-        program,
-        model,
-      );
-      const modelPositiveConditions = [
-        ...cardinalityRequiredPathWhenPositiveDecimalString(program, model),
-        ...cardinalityPositiveDecimalStringWhenPathPresent(program, model),
-      ];
       if (
-        (modelConditions.length ||
-          modelAlternatives.length ||
-          modelPositiveConditions.length) &&
+        propRequiredRules(program, model).length &&
         !readBlock(program, model)
-      ) {
+      )
         reportDiagnostic(program, {
           code: "cardinality-model-not-emitted",
           target: model,
           format: { model: model.name || "an anonymous model" },
         });
-      } else {
-        checkCardinalityTarget(program, model, model);
-      }
-      for (const property of model.properties.values()) {
-        const root = objectBehind(program, property);
-        if (!root) {
-          for (const path of [
-            ...cardinalityAtLeastOnePathWhenPresent(program, property).flatMap(
-              (entry) => [entry.sourcePath, ...entry.targetPaths],
-            ),
-            ...cardinalityRequiredPathWhenPositiveDecimalString(
-              program,
-              property,
-            ).flatMap((entry) => [entry.targetPath, entry.sourcePath]),
-            ...cardinalityPositiveDecimalStringWhenPathPresent(
-              program,
-              property,
-            ).flatMap((entry) => [entry.targetPath, entry.sourcePath]),
-          ]) {
-            reportDiagnostic(program, {
-              code: "cardinality-path-unresolved",
-              target: property,
-              format: {
-                path,
-                model: property.name,
-                reason: "the decorated value is not an object",
-              },
-            });
-          }
-          continue;
-        }
-        checkCardinalityTarget(program, property, root);
-      }
     }
     for (const child of namespace.namespaces.values()) visit(child);
   };
   visit(program.getGlobalNamespaceType());
-}
-
-function checkCardinalityTarget(
-  program: Program,
-  target: Model | ModelProperty,
-  root: Model,
-): void {
-  const modelName =
-    root.name || (target.kind === "ModelProperty" ? target.name : "the model");
-  for (const entry of cardinalityAtLeastOnePathWhenPresent(program, target)) {
-    reportCardinalityPath(program, target, root, modelName, entry.sourcePath);
-    for (const path of entry.targetPaths) {
-      reportCardinalityPath(program, target, root, modelName, path);
-    }
-  }
-  for (const entry of cardinalityRequiredPathWhenPositiveDecimalString(
-    program,
-    target,
-  )) {
-    reportCardinalityPath(program, target, root, modelName, entry.targetPath);
-    reportCardinalityPath(program, target, root, modelName, entry.sourcePath);
-    reportPositiveDecimalStringTarget(
-      program,
-      target,
-      root,
-      modelName,
-      entry.sourcePath,
-    );
-  }
-  for (const entry of cardinalityPositiveDecimalStringWhenPathPresent(
-    program,
-    target,
-  )) {
-    reportCardinalityPath(program, target, root, modelName, entry.targetPath);
-    reportCardinalityPath(program, target, root, modelName, entry.sourcePath);
-    reportPositiveDecimalStringTarget(
-      program,
-      target,
-      root,
-      modelName,
-      entry.targetPath,
-    );
-  }
-}
-
-function reportPositiveDecimalStringTarget(
-  program: Program,
-  target: Model | ModelProperty,
-  root: Model,
-  modelName: string,
-  path: string,
-): void {
-  const property = resolvedProperty(root, path.split("."));
-  if (
-    !property ||
-    (property.type.kind === "Scalar" && scalarType(property.type) === "string")
-  ) {
-    return;
-  }
-  reportDiagnostic(program, {
-    code: "positive-decimal-string-target-invalid",
-    target,
-    format: { path, model: modelName, type: property.type.kind },
-  });
-}
-
-function reportCardinalityPath(
-  program: Program,
-  target: Model | ModelProperty,
-  root: Model,
-  modelName: string,
-  path: string,
-): void {
-  const reason = resolvePath(program, root, path.split("."));
-  if (!reason) return;
-  reportDiagnostic(program, {
-    code: "cardinality-path-unresolved",
-    target,
-    format: { path, model: modelName, reason },
-  });
-}
-
-function resolvedProperty(
-  model: Model,
-  steps: string[],
-): ModelProperty | undefined {
-  let current: Model = model;
-  let property: ModelProperty | undefined;
-  for (const [index, step] of steps.entries()) {
-    property = allProperties(current).get(step);
-    if (!property) return undefined;
-    if (index === steps.length - 1) return property;
-    const next = property.type;
-    if (next.kind !== "Model" || next.indexer) return undefined;
-    current = next;
-  }
-  return property;
 }
 
 function checkDateOrders(program: Program): void {
@@ -800,29 +655,6 @@ function walkPath(
     current = objectBehind(program, prop);
   }
   return prop;
-}
-
-// ---------------------------------------------------------------------------
-// paths
-
-/** Undefined when the path resolves; otherwise why it did not. */
-function resolvePath(
-  program: Program,
-  model: Model,
-  steps: string[],
-): string | undefined {
-  let current: Model | undefined = model;
-  for (const [index, step] of steps.entries()) {
-    if (!current) return `${steps.slice(0, index).join(".")} is not an object`;
-    const prop = allProperties(current).get(step);
-    if (!prop) {
-      const known = [...allProperties(current).keys()].slice(0, 8).join(", ");
-      return `${current.name || "the model"} has no property "${step}" (has ${known})`;
-    }
-    if (index === steps.length - 1) return undefined;
-    current = objectBehind(program, prop);
-  }
-  return undefined;
 }
 
 /** Own and inherited properties, the derived declaration winning. */

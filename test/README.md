@@ -7,7 +7,7 @@ own `cases/expressions`.
 
 | File                                   | Lines | What it covers                                                                            |
 | -------------------------------------- | ----: | ----------------------------------------------------------------------------------------- |
-| `validate.test.ts`                     |   811 | Every `$onValidate` diagnostic except formulas'                                           |
+| `validate.test.ts`                     |   795 | Every `$onValidate` diagnostic except formulas'                                           |
 | `formula.test.ts`                      |   258 | `@Formula.*`: `propFormula`, block fields, and diagnostics                                |
 | `linter.test.ts`                       |   372 | Every lint rule, via `createLinterRuleTester`                                             |
 | `mapping/document.test.ts`             |   619 | `mappingDocument`: the document a form's mapping writes                                   |

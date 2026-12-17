@@ -91,14 +91,6 @@ export {
   type ResponseRole,
 } from "./model.js";
 
-// --- cardinality ----------------------------------------------------------
-// Conditional-requiredness declarations, resolved against the type graph.
-export {
-  cardinalityAtLeastOnePathWhenPresent,
-  cardinalityRequiredPathWhenPositiveDecimalString,
-  cardinalityPositiveDecimalStringWhenPathPresent,
-} from "./model.js";
-
 // --- formulas -------------------------------------------------------------
 // An emitter that calculates answers reads each field's formula here. Sources are resolved
 // to the fields they read, so it never has to look models up in the form.

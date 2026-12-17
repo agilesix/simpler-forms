@@ -37,7 +37,7 @@ describe("$onValidate", () => {
     });
   });
 
-  describe("cardinality-path-unresolved", () => {
+  describe("cardinality-model-not-emitted", () => {
     it("rejects cardinality on a non-block model whose annotation would not emit", async () => {
       const diagnostics = await Tester.diagnose(
         form(`
@@ -86,53 +86,6 @@ describe("$onValidate", () => {
           `),
         ),
       );
-    });
-
-    it("rejects an unresolved conditional alternative path", async () => {
-      const diagnostics = await Tester.diagnose(
-        form(`
-          ${formMeta("conditional-alternative-check")}
-          @Validation.atLeastOnePathWhenPresent("trigger", "first", "missing")
-          model ConditionalAlternativeCheck {
-            trigger?: string;
-            first?: string;
-            second?: string;
-          }
-        `),
-      );
-      expectDiagnostics(diagnostics, {
-        code: "simpler-forms/cardinality-path-unresolved",
-      });
-    });
-  });
-
-  describe("conditional-at-least-one-path-invalid", () => {
-    it("rejects fewer than two distinct target paths", async () => {
-      const diagnostics = await Tester.diagnose(
-        form(`
-          ${formMeta("conditional-alternative-check")}
-          @Validation.atLeastOnePathWhenPresent("trigger", "first", "first")
-          model ConditionalAlternativeCheck { trigger?: string; first?: string; }
-        `),
-      );
-      expectDiagnostics(diagnostics, {
-        code: "simpler-forms/conditional-at-least-one-path-invalid",
-      });
-    });
-  });
-
-  describe("positive-decimal-string-target-invalid", () => {
-    it("rejects a numeric target because the portable comparison contract is lexical", async () => {
-      const diagnostics = await Tester.diagnose(
-        form(`
-          ${formMeta("positive-decimal-string-check")}
-          @Validation.positiveDecimalStringWhenPathPresent("total", "attachment")
-          model PositiveDecimalStringCheck { attachment?: string; total?: decimal; }
-        `),
-      );
-      expectDiagnostics(diagnostics, {
-        code: "simpler-forms/positive-decimal-string-target-invalid",
-      });
     });
   });
 

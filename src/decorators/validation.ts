@@ -42,32 +42,6 @@ export const $required = (
   _second?: Type,
 ) => {};
 
-/** Record a bounded conditional choice over descendant paths. */
-export const $atLeastOnePathWhenPresent = (
-  ctx: Ctx,
-  target: Model | ModelProperty,
-  sourcePath: unknown,
-  ...targetPaths: unknown[]
-) => {
-  const source = String(literal(sourcePath));
-  const paths = [...new Set(targetPaths.map((path) => String(literal(path))))];
-  if (!source || paths.length < 2 || paths.some((path) => !path)) {
-    reportDiagnostic(ctx.program, {
-      code: "conditional-at-least-one-path-invalid",
-      target,
-      format: {
-        model: target.name || "an anonymous model",
-        paths: paths.join(", ") || "none",
-      },
-    });
-    return;
-  }
-  push(ctx, stateKeys.atLeastOnePathWhenPresent, target, {
-    sourcePath: source,
-    targetPaths: paths,
-  });
-};
-
 /** Record a portable JSON Schema any-of-required constraint on sibling properties. */
 export const $atLeastOneOf = (
   ctx: Ctx,
@@ -97,29 +71,3 @@ export const $notBefore = (
   target: ModelProperty,
   source: ModelProperty,
 ) => set(ctx, stateKeys.notBefore, target, source);
-
-// --- the positive-decimal-string pair -------------------------------------
-// A Grants.gov budget convention: an amount is carried as a string, and presence of
-// one path makes another required (or requires it to be a positive decimal).
-
-export const $requiredPathWhenPositiveDecimalString = (
-  ctx: Ctx,
-  target: Model | ModelProperty,
-  targetPath: unknown,
-  sourcePath: unknown,
-) =>
-  push(ctx, stateKeys.requiredPathWhenPositiveDecimalString, target, {
-    targetPath: String(literal(targetPath)),
-    sourcePath: String(literal(sourcePath)),
-  });
-
-export const $positiveDecimalStringWhenPathPresent = (
-  ctx: Ctx,
-  target: Model | ModelProperty,
-  targetPath: unknown,
-  sourcePath: unknown,
-) =>
-  push(ctx, stateKeys.positiveDecimalStringWhenPathPresent, target, {
-    targetPath: String(literal(targetPath)),
-    sourcePath: String(literal(sourcePath)),
-  });

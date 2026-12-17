@@ -246,12 +246,6 @@ export const $lib = createTypeSpecLibrary({
         default: paramMessage`${"decorator"} on ${"name"} can't be written as ${"artifact"}: ${"reason"}.`,
       },
     },
-    "cardinality-path-unresolved": {
-      severity: "error",
-      messages: {
-        default: paramMessage`Cardinality path "${"path"}" does not resolve from ${"model"}: ${"reason"}.`,
-      },
-    },
     "cardinality-model-not-emitted": {
       severity: "error",
       messages: {
@@ -274,18 +268,6 @@ export const $lib = createTypeSpecLibrary({
       severity: "error",
       messages: {
         default: paramMessage`@Validation.atLeastOneOf on ${"model"} must name at least two distinct properties owned by that model; received ${"properties"}.`,
-      },
-    },
-    "conditional-at-least-one-path-invalid": {
-      severity: "error",
-      messages: {
-        default: paramMessage`@Validation.atLeastOnePathWhenPresent on ${"model"} must name a source path and at least two distinct target paths; received ${"paths"}.`,
-      },
-    },
-    "positive-decimal-string-target-invalid": {
-      severity: "error",
-      messages: {
-        default: paramMessage`Positive decimal-string condition target "${"path"}" on ${"model"} must resolve to a string scalar; received ${"type"}.`,
       },
     },
     "encoded-checkbox-contract-invalid": {
@@ -502,9 +484,6 @@ export const $lib = createTypeSpecLibrary({
     notBefore: {},
     validationConstraints: {},
     exclusiveValues: {},
-    atLeastOnePathWhenPresent: {},
-    requiredPathWhenPositiveDecimalString: {},
-    positiveDecimalStringWhenPathPresent: {},
     atLeastOneOf: {},
     formula: {},
     mappingTargets: {},

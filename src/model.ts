@@ -332,36 +332,6 @@ export const propValidationConstraints = (p: Program, prop: ModelProperty) =>
 export const propExclusiveValues = (p: Program, prop: ModelProperty) =>
   (g(p, stateKeys.exclusiveValues, prop) as
     (string | number | boolean | null)[] | undefined) ?? [];
-export const cardinalityAtLeastOnePathWhenPresent = (
-  p: Program,
-  target: Model | ModelProperty,
-) =>
-  (g(p, stateKeys.atLeastOnePathWhenPresent, target) as
-    | {
-        sourcePath: string;
-        targetPaths: string[];
-      }[]
-    | undefined) ?? [];
-export const cardinalityRequiredPathWhenPositiveDecimalString = (
-  p: Program,
-  target: Model | ModelProperty,
-) =>
-  (g(p, stateKeys.requiredPathWhenPositiveDecimalString, target) as
-    | {
-        targetPath: string;
-        sourcePath: string;
-      }[]
-    | undefined) ?? [];
-export const cardinalityPositiveDecimalStringWhenPathPresent = (
-  p: Program,
-  target: Model | ModelProperty,
-) =>
-  (g(p, stateKeys.positiveDecimalStringWhenPathPresent, target) as
-    | {
-        targetPath: string;
-        sourcePath: string;
-      }[]
-    | undefined) ?? [];
 export const modelAtLeastOneOf = (p: Program, model: Model) =>
   (g(p, stateKeys.atLeastOneOf, model) as string[][] | undefined) ?? [];
 /** `@UI.label` for any model, block or not. */
