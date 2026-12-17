@@ -440,8 +440,8 @@ describe("$onValidate", () => {
     });
   });
 
-  describe("condition routes", () => {
-    it("rejects a misspelled nested route", async () => {
+  describe("condition paths", () => {
+    it("rejects misspelled field in nested path", async () => {
       const diagnostics = await Tester.diagnose(
         form(`
           enum Choice { yes: "Yes", no: "No" }
