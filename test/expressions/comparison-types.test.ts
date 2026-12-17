@@ -220,6 +220,10 @@ const MONEY = `
     amounts?: Money[];
     note?: string;
     flag?: boolean;
+    lines?: BudgetLine[];
+  }
+  model BudgetLine {
+    amount?: Money;
   }
 `;
 
@@ -256,6 +260,14 @@ describe("Is with DecimalString field", () => {
     ["in list of literals", `Is<Budget.amount, "in", ["1.00", "2.00"]>`],
     ["in list field", `Is<"5.00", "in", Budget.amounts>`],
     ["item of list", `Is<Item<Budget.amounts, 0>, "gt", 0>`],
+    ["in each of list field", `Is<"5.0", "in", Each<Budget.amounts>>`],
+    [
+      "in each with return",
+      `Is<"5.0", "in", Each<Budget.lines, BudgetLine.amount>>`,
+    ],
+    ["in filter", `Is<"5.0", "in", Filter<Budget.amounts, true>>`],
+    ["if branch", `Is<If<Budget.flag, Budget.amount, "0">, "eq", "5.0">`],
+    ["else branch", `Is<If<Budget.flag, "0", Budget.amount>, "eq", "5.0">`],
   ])("writes as decimal without As (%s)", async (_label, e) => {
     const { json } = await compileBudget(`e: ${e};`);
     expect(json().$is.as).toEqual("decimal");
@@ -315,6 +327,16 @@ describe("Is with DecimalString field", () => {
       expect(evaluate(json(), answers)).toBe(answered);
     },
   );
+
+  it.each([
+    ["100.00", true],
+    ["100.1", false],
+  ])("evaluates in Each as decimal (%s)", async (amount, found) => {
+    const { json } = await compileBudget(
+      `e: Is<"100.0", "in", Each<Budget.lines, BudgetLine.amount>>;`,
+    );
+    expect(evaluate(json(), { lines: [{}, { amount }] })).toBe(found);
+  });
 
   it.each([
     ["text literal", `Is<Budget.amount, "gt", "abc">`],

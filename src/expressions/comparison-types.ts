@@ -32,10 +32,10 @@ export interface ComparisonProblem<Node> {
 
 /**
  * The `As` type of `Is<left, operator, right, given>`, and the problems with it. Without
- * `given`, it's `decimal` when a side is a `DecimalString` field, and an `As` other than
- * `decimal` for one is a conflict. Each side, and with `in` each item of `right`, must be
- * readable as the type: a literal by `readAs`, and a field by every value of its type.
- * `describe` names a field in a diagnostic.
+ * `given`, it's `decimal` when a side reads a `DecimalString` field (`decimalField`), and any
+ * other `given` type for that side is a conflict. Each side, and with `in` each item of
+ * `right`, must be readable as the type: a literal by `readAs`, and a field by every value of
+ * its type. `describe` names a field in a diagnostic.
  */
 export function comparisonType<Node>(
   program: Program,
@@ -48,16 +48,12 @@ export function comparisonType<Node>(
   given: { type?: ComparisonType; node: Node },
   describe: (field: FieldExpression) => string,
 ): { as?: ComparisonType; problems: ComparisonProblem<Node>[] } {
-  const listField =
-    operator === "in" && sides.right.expression.kind === "field";
   const checked = [sides.left, ...(sides.items ?? [sides.right])];
-  const items = (e: Expression) => listField && e === sides.right.expression;
+  const items = (e: Expression) =>
+    operator === "in" && e === sides.right.expression;
   const money = checked
-    .map((side) => side.expression)
-    .find(
-      (e): e is FieldExpression =>
-        e.kind === "field" && isDecimalString(valueType(e, items(e))),
-    );
+    .map((side) => decimalField(side.expression, items(side.expression)))
+    .find((field) => field !== undefined);
   if (money && given.type && given.type !== "decimal")
     return {
       as: given.type,
@@ -73,9 +69,7 @@ export function comparisonType<Node>(
   const blankTest =
     (operator === "eq" || operator === "in") &&
     checked.every(
-      ({ expression: e }) =>
-        isBlank(e) ||
-        (e.kind === "field" && isDecimalString(valueType(e, items(e)))),
+      ({ expression: e }) => isBlank(e) || decimalField(e, items(e)),
     );
   const as = given.type ?? (money && !blankTest ? "decimal" : undefined);
   if (!as) return { problems: [] };
@@ -116,6 +110,33 @@ export function comparisonType<Node>(
       });
   }
   return { as, problems };
+}
+
+/**
+ * The `DecimalString` field `e` reads: the field itself, either branch of `If`, the `Return`
+ * of `Each`, or the items of `Each` or `Filter`. With `items`, `e` is the list on the right of
+ * `in`, and the field must be its item type.
+ */
+function decimalField(
+  e: Expression,
+  items: boolean,
+): FieldExpression | undefined {
+  switch (e.kind) {
+    case "field":
+      return isDecimalString(valueType(e, items)) ? e : undefined;
+    case "if":
+      return (
+        decimalField(e.then, items) ?? (e.else && decimalField(e.else, items))
+      );
+    case "each":
+      if (!items) return undefined;
+      return e.return
+        ? decimalField(e.return, false)
+        : decimalField(e.items, true);
+    case "filter":
+      return items ? decimalField(e.items, true) : undefined;
+  }
+  return undefined;
 }
 
 /** The value kind of each word that gives a number or a boolean, and its template's name. */

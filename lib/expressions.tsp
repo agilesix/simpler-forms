@@ -122,13 +122,14 @@ model Count<Items extends Expression> {}
  *
  * Without `As`, values of different JSON types are never equal or in order: `"5"` isn't `5`.
  * With `As`, both sides are read as that type before they're compared, and with `in`, `Left`
- * and each item of `Right` are. A `null` side makes `Is` false, as a missing side does, and a
- * missing or `null` item of `Right` matches nothing. Any other value that can't be read as `As` is an
+ * and each item of `Right` are. `Is` is false when a side is `null` or missing, and a `null` or
+ * missing item of `Right` matches nothing. Any other value that can't be read as `As` is an
  * error. A literal that can't be read as `As`, or a field whose type allows one, such as a
  * `boolean` read `As.decimal`, is a compile error. A `string` field isn't: its answers are
- * checked when they're compared. A `DecimalString` side makes `As` `decimal` when it isn't
- * given, and any other `As` an error. Compared with only `null`, `""`, or `[]`, as in
- * `Answered<>`, it's compared as JSON.
+ * checked when they're compared. `As` defaults to `decimal` when a side reads a `DecimalString`
+ * field: the field itself, `Each<Form.lines, Line.amount>`, or an `If` branch. Any other `As`
+ * is an error for that side. A comparison with only `null`, `""`, or `[]`, as in `Answered<>`,
+ * compares JSON.
  *
  * ```typespec
  * // { "$is": { "left": …, "operator": "lt", "right": …, "as": "decimal" } }
@@ -241,7 +242,7 @@ model Lookup<
 // Arithmetic reads a number or a decimal string, such as "1234.50". An absent value gives no
 // value and `null` gives `null`, except where a word below skips them. Any other value, such
 // as `""`, "hello", `true`, or a list, is an error, and so is division by 0. Math is exact
-// decimal math, so 0.1 + 0.2 is 0.3, and each result keeps 28 significant digits.
+// decimal math, so 0.1 + 0.2 is 0.3, and each result is rounded to 28 significant digits.
 
 /**
  * `$sum`: the sum of the values, skipping missing and `null` ones. `Values` is a tuple or a
