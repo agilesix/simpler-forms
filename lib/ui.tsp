@@ -70,11 +70,17 @@ extern dec omit(target: ModelProperty);
  * One argument is the subject when it's a field inside the property's type, and the condition
  * otherwise. On a model: `@UI.readOnly(subject, condition?)`, where the subject is a field of
  * the model or a path from one, such as `Path<[Form.contact, Contact.email]>`.
+ *
+ * @param subjectOrCondition The field to make read-only, such as `Contact.email`, or the
+ *   condition, such as `Answered<Form.kind>`. One argument is the subject when it's a field
+ *   inside the property's type, and the condition otherwise.
+ * @param condition The condition, such as `Answered<Form.kind>`, when the first argument is
+ *   the subject.
  */
 extern dec readOnly(
   target: Model | ModelProperty,
-  first?: unknown,
-  second?: unknown
+  subjectOrCondition?: unknown,
+  condition?: unknown
 );
 
 /**
@@ -82,19 +88,31 @@ extern dec readOnly(
  * `Is<Form.country, "eq", Country.USA>`. A bare boolean field, such as `Form.isUS`, holds
  * while it's `true`. The arguments work as they do on `@UI.readOnly`, except that a
  * condition is required.
+ *
+ * @param subjectOrCondition The field to show, such as `Contact.email`, or the
+ *   condition, such as `Answered<Form.kind>`. One argument is the subject when it's a field
+ *   inside the property's type, and the condition otherwise.
+ * @param condition The condition, such as `Answered<Form.kind>`, when the first argument is
+ *   the subject.
  */
 extern dec visible(
   target: Model | ModelProperty,
-  first?: unknown,
-  second?: unknown
+  subjectOrCondition?: unknown,
+  condition?: unknown
 );
 
 /**
  * Keep the property, or a field inside it, visible, but enable it only while the condition
  * holds. The arguments work as they do on `@UI.visible`.
+ *
+ * @param subjectOrCondition The field to enable, such as `Contact.email`, or the
+ *   condition, such as `Answered<Form.kind>`. One argument is the subject when it's a field
+ *   inside the property's type, and the condition otherwise.
+ * @param condition The condition, such as `Answered<Form.kind>`, when the first argument is
+ *   the subject.
  */
 extern dec enabled(
   target: Model | ModelProperty,
-  first?: unknown,
-  second?: unknown
+  subjectOrCondition?: unknown,
+  condition?: unknown
 );

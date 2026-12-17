@@ -11,11 +11,20 @@ import { type Ctx, literal, plain, push, set } from "./shared.js";
 export const $validationConstraints = (
   ctx: Ctx,
   target: Model | ModelProperty,
-  first: unknown,
-  second?: unknown,
+  subjectOrPatch: unknown,
+  patchOrCondition?: unknown,
 ) => {
-  if (target.kind === "ModelProperty" && second === undefined && !isType(first))
-    set(ctx, stateKeys.validationConstraints, target, plain(ctx, first));
+  if (
+    target.kind === "ModelProperty" &&
+    patchOrCondition === undefined &&
+    !isType(subjectOrPatch)
+  )
+    set(
+      ctx,
+      stateKeys.validationConstraints,
+      target,
+      plain(ctx, subjectOrPatch),
+    );
 };
 
 const isType = (value: unknown) =>
@@ -38,8 +47,8 @@ export const $exclusiveValues = (
 export const $required = (
   _ctx: Ctx,
   _owner: Model | ModelProperty,
-  _first?: Type,
-  _second?: Type,
+  _subjectOrCondition?: Type,
+  _condition?: Type,
 ) => {};
 
 /** Record a portable JSON Schema any-of-required constraint on sibling properties. */

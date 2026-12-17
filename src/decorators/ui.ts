@@ -106,9 +106,9 @@ export const $omit = (ctx: Ctx, target: ModelProperty) =>
 export const $readOnly = (
   ctx: Ctx,
   target: Model | ModelProperty,
-  first?: Type,
+  subjectOrCondition?: Type,
 ) => {
-  if (!first && target.kind === "ModelProperty")
+  if (!subjectOrCondition && target.kind === "ModelProperty")
     set(ctx, stateKeys.readOnly, target, true);
 };
 
@@ -121,13 +121,13 @@ export const $readOnly = (
 export const $visible = (
   _ctx: Ctx,
   _target: Model | ModelProperty,
-  _first?: Type,
-  _second?: Type,
+  _subjectOrCondition?: Type,
+  _condition?: Type,
 ) => {};
 
 export const $enabled = (
   _ctx: Ctx,
   _target: Model | ModelProperty,
-  _first?: Type,
-  _second?: Type,
+  _subjectOrCondition?: Type,
+  _condition?: Type,
 ) => {};

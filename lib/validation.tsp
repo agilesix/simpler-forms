@@ -16,15 +16,22 @@ namespace SimplerForms.Validation;
  * `@Validation.constraints(subject, patch, condition?)` for a field inside its type. On a
  * model: `@Validation.constraints(subject, patch, condition?)`, where the subject is a field
  * of the model or a path from one. Conditions work as they do on `@Validation.required`.
+ *
+ * @param subjectOrPatch The field to limit, such as `Contact.email`, or the patch, such as
+ *   `#{ minLength: 9 }`.
+ * @param patchOrCondition The patch, when the first argument is the subject, or the
+ *   condition, such as `Answered<Form.kind>`.
+ * @param condition The condition, such as `Answered<Form.kind>`, when the first two arguments
+ *   are the subject and the patch.
  */
 extern dec constraints(
   target: Model | ModelProperty,
-  first:
+  subjectOrPatch:
     | ModelProperty
     | Path<ModelProperty[]>
     | (valueof ValidationConstraints),
-  second?: unknown | (valueof ValidationConstraints),
-  third?: unknown
+  patchOrCondition?: unknown | (valueof ValidationConstraints),
+  condition?: unknown
 );
 
 /**
@@ -52,11 +59,17 @@ extern dec atLeastOneOf(target: Model, ...properties: ModelProperty[]);
  *
  * A subject is required only while the object that contains it is present: requiring
  * `Contact.email` on `contact` doesn't require `contact`.
+ *
+ * @param subjectOrCondition The field to require, such as `Contact.email`, or the
+ *   condition, such as `Answered<Form.kind>`. One argument is the subject when it's a field
+ *   inside the property's type, and the condition otherwise.
+ * @param condition The condition, such as `Answered<Form.kind>`, when the first argument is
+ *   the subject.
  */
 extern dec required(
   target: Model | ModelProperty,
-  first?: unknown,
-  second?: unknown
+  subjectOrCondition?: unknown,
+  condition?: unknown
 );
 
 /** Require this date to be the same as or later than a sibling date. */
