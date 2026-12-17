@@ -122,12 +122,13 @@ model Count<Items extends Expression> {}
  *
  * Without `As`, values of different JSON types are never equal or in order: `"5"` isn't `5`.
  * With `As`, both sides are read as that type before they're compared, and with `in`, `Left`
- * and each item of `Right` are. A value that can't be read as `As`, `null` included, is an
- * error, and a missing item of `Right` matches nothing. A literal that can't be read as `As`,
- * or a field whose type allows one, such as a `boolean` read `As.decimal`, is a compile error.
- * A `string` field isn't: its answers are checked when they're compared. A `DecimalString`
- * side makes `As` `decimal` when it isn't given, and any other `As` an error. Compared with
- * only `null`, `""`, or `[]`, as in `Answered<>`, it's compared as JSON.
+ * and each item of `Right` are. A `null` side makes `Is` false, as a missing side does, and a
+ * missing or `null` item of `Right` matches nothing. Any other value that can't be read as `As` is an
+ * error. A literal that can't be read as `As`, or a field whose type allows one, such as a
+ * `boolean` read `As.decimal`, is a compile error. A `string` field isn't: its answers are
+ * checked when they're compared. A `DecimalString` side makes `As` `decimal` when it isn't
+ * given, and any other `As` an error. Compared with only `null`, `""`, or `[]`, as in
+ * `Answered<>`, it's compared as JSON.
  *
  * ```typespec
  * // { "$is": { "left": …, "operator": "lt", "right": …, "as": "decimal" } }
@@ -239,7 +240,8 @@ model Lookup<
 //
 // Arithmetic reads a number or a decimal string, such as "1234.50". An absent value gives no
 // value and `null` gives `null`, except where a word below skips them. Any other value, such
-// as `""`, "hello", `true`, or a list, is an error, and so is division by 0.
+// as `""`, "hello", `true`, or a list, is an error, and so is division by 0. Math is exact
+// decimal math, so 0.1 + 0.2 is 0.3, and each result keeps 28 significant digits.
 
 /**
  * `$sum`: the sum of the values, skipping missing and `null` ones. `Values` is a tuple or a
@@ -264,8 +266,8 @@ model Multiply<Values extends Expression> {}
 model Divide<Value extends Expression, By extends Expression> {}
 
 /**
- * `$round`: `Value` rounded to `Places` decimal places, with halves rounded away from zero:
- * 2.5 is 3 and -2.5 is -3.
+ * `$round`: `Value` rounded to `Places` decimal places, 0 or more, with halves rounded away
+ * from zero: 2.5 is 3 and -2.5 is -3.
  */
 model Round<Value extends Expression, Places extends valueof int32 = 0> {}
 

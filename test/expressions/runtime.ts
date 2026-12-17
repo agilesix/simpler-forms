@@ -1,11 +1,14 @@
 import { readAs, type ReadValue } from "../../src/expressions/read-as.js";
 import type { ComparisonType } from "../../src/expressions/types.js";
+import * as decimal from "./decimal.js";
+import { Decimal, decimalOf } from "./decimal.js";
 
 /**
  * A reference evaluator for the `$`-JSON in `cases/expressions`, to check each case's expected
  * output: the value of `expression` read against `input`, with each list entry that has no
  * value written as `null`. `undefined` is no value. An object that isn't one `$` word is a
- * document: each key is evaluated, and keys with no value are left out. Throws for an
+ * document: each key is evaluated, keys with no value are left out, and a document with no
+ * keys left has no value. Math is exact decimal math (`decimal.ts`). Throws for an
  * expression that is an error. It registers no transforms: `$transform` gives no value for a
  * blank input and throws for any other.
  */
@@ -34,12 +37,12 @@ function valueOf(
     return expression.map((e) => orMissing(run(e)));
   if (expression === null || typeof expression !== "object") return expression;
   const entries = Object.entries(expression);
-  if (entries.length !== 1 || !entries[0][0].startsWith("$"))
-    return Object.fromEntries(
-      entries
-        .map(([key, value]) => [key, run(value)])
-        .filter(([, value]) => value !== undefined),
-    );
+  if (entries.length !== 1 || !entries[0][0].startsWith("$")) {
+    const kept = entries
+      .map(([key, value]) => [key, run(value)])
+      .filter(([, value]) => value !== undefined);
+    return kept.length ? Object.fromEntries(kept) : undefined;
+  }
   const [word, arg] = entries[0] as [string, any];
   switch (word) {
     case "$get": {
@@ -79,7 +82,7 @@ function valueOf(
           ? undefined
           : run(arg.else);
     case "$lookup": {
-      const [value, table] = [run(arg.value), run(arg.in)];
+      const [value, table] = [serialize(run(arg.value)), run(arg.in)];
       if (value !== null && typeof value === "object")
         throw new Error("lookup value is an object or list");
       if (table != null && (typeof table !== "object" || Array.isArray(table)))
@@ -99,13 +102,13 @@ function valueOf(
       const values = (list(run(arg)) ?? []).filter(
         (v) => v !== MISSING && v !== null,
       );
-      return values.map(amount).reduce((total, value) => total + value, 0);
+      return values.map(amount).reduce(decimal.add, new Decimal(0n, 0));
     }
     case "$multiply": {
       const values = list(run(arg));
       if (values === undefined || values.includes(MISSING)) return undefined;
       if (values.includes(null)) return null;
-      return values.map(amount).reduce((product, value) => product * value, 1);
+      return values.map(amount).reduce(decimal.multiply, new Decimal(1n, 0));
     }
     case "$subtract": {
       const value = run(arg.value);
@@ -114,19 +117,25 @@ function valueOf(
         .filter((v) => v !== undefined);
       if (value === undefined) return undefined;
       if (value === null || minus.includes(null)) return null;
-      return minus.reduce<number>((a, b) => a - amount(b), amount(value));
+      return minus.reduce<Decimal>(
+        (a, b) => decimal.subtract(a, amount(b)),
+        amount(value),
+      );
     }
     case "$divide": {
       const [value, by] = [run(arg.value), run(arg.by)];
       if (value === undefined || by === undefined) return undefined;
       if (value === null || by === null) return null;
-      if (amount(by) === 0) throw new Error("division by zero");
-      return amount(value) / amount(by);
+      if (amount(by).digits === 0n) throw new Error("division by zero");
+      return decimal.divide(amount(value), amount(by));
     }
     case "$round": {
+      const places = arg.places ?? 0;
+      if (!Number.isInteger(places) || places < 0)
+        throw new Error(`places isn't a whole number: ${places}`);
       const input = run(arg.value);
       if (input == null) return input;
-      return roundExactly(amount(input), arg.places ?? 0);
+      return decimal.round(amount(input), places);
     }
   }
   throw new Error(`unknown word ${word}`);
@@ -155,8 +164,9 @@ function read(scope: unknown, path: string): unknown {
 
 /**
  * Whether `left operator right` holds. Without `as`, values of different JSON types are never
- * equal or in order. With `as`, each value is read as that type first, and a missing list
- * entry on the right of `in` matches nothing.
+ * equal or in order, and numbers compare exactly. With `as`, each value is read as that type
+ * first. False when a side is `null` or missing, and a `null` or missing entry on the right of
+ * `in` matches nothing.
  */
 function compare(
   left: unknown,
@@ -166,33 +176,62 @@ function compare(
 ): boolean {
   if (left === undefined || right === undefined) return false;
   if (as !== undefined) {
+    if (left === null) return false;
     const a = readOrThrow(left, as);
     if (operator === "in")
       return (
         Array.isArray(right) &&
         right.some(
           (entry) =>
-            entry !== MISSING && order(a, readOrThrow(entry, as)) === 0,
+            entry !== MISSING &&
+            entry !== null &&
+            order(a, readOrThrow(entry, as)) === 0,
         )
       );
+    if (right === null) return false;
     return holds(operator, order(a, readOrThrow(right, as)));
   }
-  const equal = (a: unknown, b: unknown) =>
-    JSON.stringify(serialize(a)) === JSON.stringify(serialize(b));
   switch (operator) {
     case "eq":
-      return equal(left, right);
+      return same(left, right);
     case "in":
-      return Array.isArray(right) && right.some((entry) => equal(left, entry));
+      return Array.isArray(right) && right.some((entry) => same(left, entry));
   }
-  if (
-    typeof left !== typeof right ||
-    !["number", "string"].includes(typeof left)
-  )
-    return false;
-  const [a, b] = [left as number, right as number];
-  return holds(operator, a < b ? -1 : a > b ? 1 : 0);
+  if (isNumber(left) && isNumber(right))
+    return holds(operator, decimal.compare(amount(left), amount(right)));
+  if (typeof left === "string" && typeof right === "string")
+    return holds(operator, left < right ? -1 : left > right ? 1 : 0);
+  return false;
 }
+
+/**
+ * Whether two values are equal as JSON, entry by entry: numbers compare exactly, a boolean
+ * never equals a number, and a missing list entry equals `null`.
+ */
+function same(a: unknown, b: unknown): boolean {
+  [a, b] = [a, b].map((v) => (v === MISSING ? null : v));
+  if (isNumber(a) && isNumber(b))
+    return decimal.compare(amount(a), amount(b)) === 0;
+  if (Array.isArray(a) && Array.isArray(b))
+    return a.length === b.length && a.every((entry, i) => same(entry, b[i]));
+  if (isDocument(a) && isDocument(b)) {
+    const keys = Object.keys(a);
+    return (
+      keys.length === Object.keys(b).length &&
+      keys.every((key) => Object.hasOwn(b, key) && same(a[key], b[key]))
+    );
+  }
+  return a === b;
+}
+
+const isNumber = (value: unknown): value is number | Decimal =>
+  typeof value === "number" || value instanceof Decimal;
+
+const isDocument = (value: unknown): value is Record<string, unknown> =>
+  value !== null &&
+  typeof value === "object" &&
+  !Array.isArray(value) &&
+  !(value instanceof Decimal);
 
 /** Whether `operator` holds for two values whose order is `sign`: -1, 0, or 1. */
 function holds(operator: string, sign: number): boolean {
@@ -211,10 +250,19 @@ function holds(operator: string, sign: number): boolean {
   throw new Error(`unknown operator ${operator}`);
 }
 
-/** `value` read as `as`. Throws for a value that can't be read as that type. */
+/**
+ * `value` read as `as`. Read a computed decimal by its digit string for `decimal`, so no digit
+ * is lost. Throws for a value that can't be read as that type.
+ */
 function readOrThrow(value: unknown, as: string): ReadValue {
   if (!TYPES.includes(as)) throw new Error(`unknown as ${as}`);
-  const result = readAs(value, as as ComparisonType);
+  const raw =
+    value instanceof Decimal
+      ? as === "decimal"
+        ? value.toString()
+        : value.toNumber()
+      : value;
+  const result = readAs(raw, as as ComparisonType);
   if (!result)
     throw new Error(`not ${as}: ${JSON.stringify(serialize(value))}`);
   return result;
@@ -239,24 +287,11 @@ function order(a: ReadValue, b: ReadValue): number {
   throw new Error(`can't compare ${a.type} with ${b.type}`);
 }
 
-/** An arithmetic input as a number: a number, or a decimal string. Throws for anything else. */
-/**
- * `value` rounded to `places`, with halves away from zero. Rounds the shortest decimal form,
- * so 2.675 gives 2.68 instead of the 2.67 its binary value gives.
- */
-function roundExactly(value: number, places: number): number {
-  const [whole, fraction = ""] = Math.abs(value).toString().split(".");
-  if (fraction.length <= places) return value;
-  const digits = BigInt(whole + fraction.slice(0, places));
-  const rounded = Number(fraction[places]) >= 5 ? digits + 1n : digits;
-  return (Math.sign(value) * Number(rounded)) / 10 ** places;
-}
-
-function amount(value: unknown): number {
-  if (typeof value === "number") return value;
-  if (typeof value === "string" && /^-?\d+(\.\d+)?$/.test(value.trim()))
-    return Number(value);
-  throw new Error(`not a number: ${JSON.stringify(value)}`);
+/** An arithmetic input as a decimal: a number, or a decimal string. Throws for anything else. */
+function amount(value: unknown): Decimal {
+  const result = decimalOf(value);
+  if (!result) throw new Error(`not a number: ${JSON.stringify(value)}`);
+  return result;
 }
 
 /**
@@ -290,9 +325,13 @@ function conditions(value: unknown): boolean[] {
 /** A list entry's value, or `MISSING` for no value. */
 const orMissing = (value: unknown) => (value === undefined ? MISSING : value);
 
-/** A value with each `MISSING` list entry as `null`, in lists inside documents too. */
+/**
+ * A value as JSON: each `MISSING` list entry as `null`, in lists inside documents too, and
+ * each decimal as the nearest number.
+ */
 function serialize(value: unknown): unknown {
   if (value === MISSING) return null;
+  if (value instanceof Decimal) return value.toNumber();
   if (Array.isArray(value)) return value.map(serialize);
   if (value === null || typeof value !== "object") return value;
   return Object.fromEntries(
