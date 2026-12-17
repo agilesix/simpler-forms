@@ -161,6 +161,9 @@ model Application {
 - A required subject is required only while the object that contains it is present:
   `@Validation.required(Sub.t, …)` requires `sub.t`, and leaves `sub` optional.
 - One rule per decorator and subject. Combine several conditions with `And<[…]>` or `Or<[…]>`.
+- A field can have a `@UI.visible` rule and an enablement rule. It's hidden while the first
+  fails, and shown but disabled while only the second fails. `@UI.enabled` and `@UI.readOnly`
+  rules on one field combine with AND.
 - A comparison with a missing field is false, and `Not<>` of one is true. `null`, `""`, and `[]`
   are values, so `Exists<>` holds for them; `Answered<>` doesn't.
 - `Is<value, "in", list>` with a list field on the right holds when the list contains the value.
@@ -234,12 +237,17 @@ model PointOfContactLayout {
   what changes and keeping the rest in their declared order. References inside it are relative
   to the field, so one entry model can serve several fields.
 - An entry can set a label, help text, a widget, `@UI.omit`, `@UI.flatten` (place a field's
-  children without their group), and one display condition. Its fields are read from the
+  children without their group), and display conditions. Its fields are read from the
   placed field's type, then the field being laid out, then the form.
-- An entry's condition also combines with AND with the conditions of the fields under it. When
-  one shows or hides and the other enables or disables, the field is hidden wherever it would
-  be disabled. Fields inside a list's items keep only their own conditions, because their rules
-  can only refer to the item.
+- An entry's condition replaces the placed field's own condition of the same kind: visibility
+  (`@UI.visible`) or enablement (`@UI.enabled`, `@UI.readOnly`).
+- An entry's condition also combines with AND with the conditions of the same kind on the
+  fields under it. Fields inside a list's items keep only their own conditions, because their
+  rules can only refer to the item.
+- A field with both kinds is hidden while its visibility condition fails, and shown but
+  disabled while only its enablement condition fails. JSON Forms gives an element one rule, so
+  the visibility rule goes on a `VerticalLayout` around the field, and the enablement rule stays
+  on the field.
 - Validation stays on the form, so a `@Validation.*` decorator on a layout entry is an error.
 
 A form has at most one layout.
