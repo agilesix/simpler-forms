@@ -93,7 +93,6 @@ export function mappingDocument(
       const to = shapeOf(prop.type);
       const resolved = resolveMappingProperty(program, prop, from, target, {
         ...(root ? { root } : {}),
-        direct: from === form,
       });
       let value: unknown;
       if (resolved.from) value = valueOf(prop, resolved.from, from, prefix);

@@ -38,10 +38,10 @@ import type {
 
 /**
  * Read `argument`, one of a decorator application's `args`, as an expression whose fields are
- * relative to `inputs`. Each field's path starts at the first input that contains it, directly
- * or below one of the input's object properties, and `Path<[Form.applicant, Applicant.name]>`
- * names each step from there. Inside `Each` and `Filter`, fields are read from the list's
- * item model, or from `inputs` as `$$INPUT` fields when the item model doesn't contain them.
+ * relative to `inputs`. A field is a property of the first input that has it, and a field
+ * below one is named step by step with `Path<[Form.applicant, Applicant.name]>`. Inside `Each`
+ * and `Filter`, fields are read from the list's item model, or from `inputs` as `$$INPUT`
+ * fields when the item model doesn't have them.
  * A `::type` route, such as `Form.applicant::type.name`, is an error.
  *
  * With `options.root`, `inputs` are the item model of a list in `root`, and a field that isn't
@@ -152,10 +152,10 @@ export function resolveExpression(
     // Check the path's first step as well as its last: `Path<[A.person, Person.name]>`
     // doesn't read `B.person.name`.
     const startsAtHead = (path: ModelProperty[]) =>
-      !route || sameProperty(path[path.length - steps.length], route.steps[0]);
-    const found = (models: Model[], direct: boolean, root?: true) => {
+      !route || sameProperty(path[0], route.steps[0]);
+    const found = (models: Model[], root?: true) => {
       for (const input of models) {
-        const path = locate(input, steps, property, startsAtHead, !direct);
+        const path = locate(input, steps, property, startsAtHead);
         if (path)
           return {
             kind: "field" as const,
@@ -168,10 +168,8 @@ export function resolveExpression(
       }
       return undefined;
     };
-    const direct = !!options.direct;
     const result =
-      found(scope.models, !scope.item && direct) ??
-      (scope.item ? found(outer, direct, true) : undefined);
+      found(scope.models) ?? (scope.item ? found(outer, true) : undefined);
     if (!result)
       report("expression-field-unresolved", syntax, {
         field: route ? describePath(route.steps) : describe(property),
@@ -522,12 +520,6 @@ export interface ResolveExpressionOptions {
   /** The model that contains the list of `inputs` items, such as the form. */
   root?: Model;
   /**
-   * Read a field only as a property of `inputs` (or of `root`), or a path from one, and never
-   * from a model inside them. Inside `Each` and `Filter`, a field can be any field in the item's
-   * model.
-   */
-  direct?: boolean;
-  /**
    * Read the expression as a condition, which must be true or false. The string names the
    * condition in a diagnostic, e.g. `@Mapping.from's condition`.
    */
@@ -567,42 +559,19 @@ const WORDS = new Set([
 ]);
 
 /**
- * The properties from `input` to `property`: `steps` from `input` itself, or with `nested`,
- * from an object property below it, depth first. Undefined when neither reaches `property`,
- * or `accept` rejects every path that does.
+ * The properties `steps` name from `input`, or undefined when they don't end at `property` or
+ * `accept` rejects them.
  */
 function locate(
   input: Model,
   steps: string[],
   property: ModelProperty,
   accept: (path: ModelProperty[]) => boolean,
-  nested: boolean,
-  prefix: ModelProperty[] = [],
-  seen: Model[] = [],
 ): ModelProperty[] | undefined {
-  const direct = walk(input, steps);
-  if (
-    direct &&
-    sameProperty(direct.at(-1)!, property) &&
-    accept([...prefix, ...direct])
-  )
-    return [...prefix, ...direct];
-  if (!nested) return undefined;
-  for (const prop of modelProperties(input)) {
-    const inner = objectOf(prop.type);
-    if (!inner || seen.includes(inner) || inner === input) continue;
-    const below = locate(
-      inner,
-      steps,
-      property,
-      accept,
-      true,
-      [...prefix, prop],
-      [...seen, input],
-    );
-    if (below) return below;
-  }
-  return undefined;
+  const path = walk(input, steps);
+  return path && sameProperty(path.at(-1)!, property) && accept(path)
+    ? path
+    : undefined;
 }
 
 /** The properties `steps` name from `model`, through object properties. */

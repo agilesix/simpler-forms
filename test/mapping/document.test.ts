@@ -556,6 +556,24 @@ describe("mappingDocument root reading form", () => {
     },
   );
 
+  it.each([
+    [
+      "object's field",
+      `model WireApplicant { @Mapping.from(Forms.Address.state) state?: string; }
+       model Root { @Mapping.from(F.applicant) applicant?: WireApplicant; }`,
+    ],
+    [
+      "form's field inside list item",
+      `model WireContact { @Mapping.from(Forms.Applicant.name) name?: string; }
+       model Root { @Mapping.from(F.contacts) contacts?: WireContact[]; }`,
+    ],
+  ])("reports field below scope without Path (%s)", async (_, wire) => {
+    const [, diagnostics] = await compile(wire);
+    expectDiagnostics(diagnostics, {
+      code: "simpler-forms/mapping-from-unresolved",
+    });
+  });
+
   it("reads path from form's own field", async () => {
     const { result } = await document(`
       @Mapping.for(xml, Forms.Example)

@@ -308,7 +308,7 @@ export const $lib = createTypeSpecLibrary({
     "expression-field-unresolved": {
       severity: "error",
       messages: {
-        default: paramMessage`${"field"} isn't a field of ${"input"}, or of a model inside it. Start the path from ${"input"}.`,
+        default: paramMessage`${"field"} isn't a field of ${"input"}. Name a field below one of its fields with Path, e.g. Path<[Form.applicant, Applicant.name]>.`,
       },
     },
     "expression-type-route": {

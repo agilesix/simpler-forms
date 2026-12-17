@@ -41,8 +41,10 @@ const WIRE = `
   }
   model Contact {
     @Mapping.from(Forms.KeyContact.name) contactName: Name;
-    @Mapping.from(Forms.ContactInfo.phone) phone?: string;
-    @Mapping.from(Forms.ContactInfo.email) email?: string;
+    @Mapping.from(Path<[Forms.KeyContact.contact, Forms.ContactInfo.phone]>)
+    phone?: string;
+    @Mapping.from(Path<[Forms.KeyContact.contact, Forms.ContactInfo.email]>)
+    email?: string;
   }
   @Mapping.for(Mappings.Target.xml, Forms.ContactsForm)
   model Root {

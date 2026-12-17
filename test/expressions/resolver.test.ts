@@ -85,7 +85,6 @@ describe("expression templates", () => {
       "Path<[Form.applicant, Applicant.address, Address.state]>",
       { $get: "applicant.address.state" },
     ],
-    ["field below input", "Applicant.name", { $get: "applicant.name" }],
     [
       "path through null union",
       "Path<[Form.sponsor, Applicant.name]>",
@@ -458,6 +457,11 @@ describe("malformed expressions", () => {
     ["model that isn't a template", "e: Form;", "expression-invalid"],
     ["scalar", "e: string;", "expression-invalid"],
     ["field outside input", "e: Line.amount;", "expression-field-unresolved"],
+    [
+      "field below input without Path",
+      "e: Applicant.name;",
+      "expression-field-unresolved",
+    ],
     [
       "each map outside item model",
       "e: Each<Form.codes, Line.amount>;",

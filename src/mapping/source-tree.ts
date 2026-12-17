@@ -106,7 +106,6 @@ export function resolveMappingFrom(
       const to = shapeOf(element.type);
       const resolved = resolveMappingProperty(program, element, from, mapping, {
         ...(root ? { root } : {}),
-        direct: from === form,
       });
       problems.push(...resolved.diagnostics);
       if (!resolved.declared) {
