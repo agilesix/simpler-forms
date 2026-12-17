@@ -163,7 +163,7 @@ describe("@Mapping.from condition that can't be true or false", () => {
     namespace Wire {
       @Mapping.for(Mappings.Target.xml, Forms.Example)
       model Root {
-        @Mapping.from(Forms.Example.title, ${condition}) title?: string;
+        @Mapping.from(Forms.Example.title, When<${condition}>) title?: string;
       }
     }
   `;

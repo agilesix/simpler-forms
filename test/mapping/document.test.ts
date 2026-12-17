@@ -149,7 +149,7 @@ describe("mappingDocument", () => {
   it("writes form field in list item's condition as $$INPUT field", async () => {
     const { result } = await document(`
       model WireContact {
-        @Mapping.from(Forms.Contact.phone, Is<F.sameAddress, "eq", true>)
+        @Mapping.from(Forms.Contact.phone, When<Is<F.sameAddress, "eq", true>>)
         phone?: string;
       }
       @Mapping.for(xml, Forms.Example)
@@ -276,7 +276,7 @@ describe("mappingDocument", () => {
     const { result } = await document(`
       @Mapping.for(xml, Forms.Example)
       model Root {
-        @Mapping.from(F.codes, Answered<F.title>) codes?: string[];
+        @Mapping.from(F.codes, When<Answered<F.title>>) codes?: string[];
       }
     `);
     expect(result.document).toEqual({

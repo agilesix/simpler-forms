@@ -12,7 +12,7 @@ own `cases/expressions`.
 | `linter.test.ts`                       |   372 | Every lint rule, via `createLinterRuleTester`                                             |
 | `mapping/document.test.ts`             |   619 | `mappingDocument`: the document a form's mapping writes                                   |
 | `mapping/source-tree.test.ts`          |   541 | `resolveMappingFrom`, `@Mapping.for`, and every mapping diagnostic                        |
-| `mapping/values.test.ts`               |   364 | `Transform`, `Match`, `If`, and conditions in a mapping                                   |
+| `mapping/values.test.ts`               |   430 | `Transform`, `Match`, `If`, and conditions in a mapping                                   |
 | `property-casing.test.ts`              |   276 | The `property-casing` emitter option, end to end                                          |
 | `forms.test.ts`                        |   173 | `@Meta.form`, what it publishes, `$defs`, and `DecimalString` schemas                     |
 | `layout.test.ts`                       |  1189 | `@UI.layout` entries, references, conditions and diagnostics                              |

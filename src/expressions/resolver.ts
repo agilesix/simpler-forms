@@ -217,6 +217,10 @@ export function resolveExpression(
     syntax: Syntax | undefined,
     scope: Scope,
   ): Expression | undefined => {
+    if (isWhen(model)) {
+      report("expression-when-misplaced", syntax, {});
+      return undefined;
+    }
     const namespace = model.namespace && getNamespaceFullName(model.namespace);
     const args = model.templateMapper?.args;
     const word =
@@ -629,6 +633,40 @@ export const isPath = (model: Model) =>
   !!model.templateMapper &&
   !!model.namespace &&
   getNamespaceFullName(model.namespace) === "SimplerForms";
+
+/** Whether a type is an instance of `When<…>`, a decorator's condition. */
+export const isWhen = (type: Type | Value | undefined): boolean =>
+  type?.entityKind === "Type" &&
+  type.kind === "Model" &&
+  type.name === "When" &&
+  !!type.templateMapper &&
+  !!type.namespace &&
+  getNamespaceFullName(type.namespace) === "SimplerForms";
+
+/**
+ * The condition inside a `When<…>` decorator argument, with the syntax of `When`'s argument,
+ * so a diagnostic underlines the condition rather than the whole `When<…>`. Undefined when
+ * the argument isn't a `When`.
+ */
+export function unwrapWhen(
+  program: Program,
+  argument: DecoratorArgument,
+): DecoratorArgument | undefined {
+  const when = argument.value as Model;
+  if (!isWhen(when)) return undefined;
+  const condition = unwrap(when.templateMapper!.args[0]);
+  if (!condition) return undefined;
+  const [syntax] = argumentSyntax(
+    program,
+    when,
+    argument.node && { node: argument.node, bindings: new Map() },
+  );
+  return {
+    value: condition,
+    jsValue: condition,
+    node: syntax?.node ?? argument.node,
+  };
+}
 
 /** The properties of a `Path<[…]>`, in order. */
 interface PathRoute {

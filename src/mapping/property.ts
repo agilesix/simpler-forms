@@ -14,6 +14,7 @@ import {
   type FieldExpression,
   resolveExpression,
   type ResolveExpressionOptions,
+  unwrapWhen,
 } from "../expressions/index.js";
 import { createDiagnostic } from "../lib.js";
 import { allMappingRoots, propMappingFrom } from "../model.js";
@@ -54,9 +55,11 @@ export function resolveMappingProperty(
   let failed: Diagnostic[] | undefined;
   for (const link of links) {
     const value = resolveExpression(program, link.value, scope, options);
+    const when =
+      link.condition && (unwrapWhen(program, link.condition) ?? link.condition);
     const condition =
-      link.condition &&
-      resolveExpression(program, link.condition, scope, {
+      when &&
+      resolveExpression(program, when, scope, {
         ...options,
         condition: "@Mapping.from's condition",
       });

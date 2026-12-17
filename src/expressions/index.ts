@@ -5,7 +5,7 @@
  * An emitter resolves a decorator's argument against the model its fields are read from with
  * `resolveExpression`, then writes it with `expressionJson`.
  */
-export { resolveExpression } from "./resolver.js";
+export { resolveExpression, unwrapWhen } from "./resolver.js";
 export type { ResolveExpressionOptions } from "./resolver.js";
 export { expressionJson } from "./json.js";
 export type { ExpressionJsonOptions } from "./json.js";

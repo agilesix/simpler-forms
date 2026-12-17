@@ -1,8 +1,10 @@
-import type {
-  EnumMember,
-  Model,
-  ModelProperty,
-  Program,
+import {
+  type Diagnostic,
+  type EnumMember,
+  getSourceLocation,
+  type Model,
+  type ModelProperty,
+  type Program,
 } from "@typespec/compiler";
 import { expectDiagnostics } from "@typespec/compiler/testing";
 import { describe, expect, it } from "vitest";
@@ -221,7 +223,7 @@ describe("@Mapping.from condition", () => {
   const condition = async (when: string) => {
     const [{ program }, diagnostics] = await Tester.compileAndDiagnose(
       spec(
-        `@Mapping.from(Forms.Example.explanation, ${when})
+        `@Mapping.from(Forms.Example.explanation, When<${when}>)
          explanation?: string;`,
         form,
       ),
@@ -285,6 +287,70 @@ describe("@Mapping.from condition", () => {
   });
 });
 
+describe("When<> in @Mapping.from", () => {
+  const form =
+    "kind?: string; flag?: boolean; explanation?: string; lines?: string[];";
+  const diagnose = (root: string) => Tester.diagnose(spec(root, form));
+  /** The source text a diagnostic underlines. */
+  const underlined = (d: Diagnostic) => {
+    const { file, pos, end } = getSourceLocation(d.target as never);
+    return file.text.slice(pos, end);
+  };
+
+  it("accepts condition wrapped in When<>", async () => {
+    const diagnostics = await diagnose(
+      `@Mapping.from(Forms.Example.explanation, When<Forms.Example.flag>)
+       explanation?: string;`,
+    );
+    expect(diagnostics).toEqual([]);
+  });
+
+  it("rejects condition without When<>", async () => {
+    const diagnostics = await diagnose(
+      `@Mapping.from(Forms.Example.explanation, Forms.Example.flag)
+       explanation?: string;`,
+    );
+    expectDiagnostics(diagnostics, { code: "invalid-argument" });
+  });
+
+  it.each([
+    ["If", `If<When<Forms.Example.flag>, Forms.Example.kind, "none">`],
+    ["And", `Forms.Example.kind, When<And<[When<Forms.Example.flag>]>>`],
+    ["Filter", `Filter<Forms.Example.lines, When<true>>`],
+    ["value", `When<Forms.Example.flag>`],
+  ])("reports When<> inside expression (%s)", async (_, args) => {
+    const diagnostics = await diagnose(
+      `@Mapping.from(${args}) explanation?: string;`,
+    );
+    expectDiagnostics(diagnostics, {
+      code: "simpler-forms/expression-when-misplaced",
+      message:
+        "Use When<> only for a decorator's condition, such as @Mapping.from(F.name, When<F.flag>). Inside If<>, And<>, and Filter<>, write the condition without When<>.",
+    });
+  });
+
+  it.each([
+    ["condition", "Forms.Example.kind", "Forms.Example.kind"],
+    [
+      "And's entry",
+      "And<[Forms.Example.flag, Forms.Example.kind]>",
+      "Forms.Example.kind",
+    ],
+  ])(
+    "underlines string field inside When<> (%s)",
+    async (_, condition, text) => {
+      const diagnostics = await diagnose(
+        `@Mapping.from(Forms.Example.explanation, When<${condition}>)
+       explanation?: string;`,
+      );
+      expectDiagnostics(diagnostics, {
+        code: "simpler-forms/expression-condition-not-boolean",
+      });
+      expect(diagnostics.map(underlined)).toEqual([text]);
+    },
+  );
+});
+
 describe("@Mapping.from per form", () => {
   const twoForms = (root: string) => `
     import "simpler-forms";
@@ -336,7 +402,7 @@ describe("@Mapping.from per form", () => {
     ["B", { $get: "heading" }, undefined],
   ])("uses each form's own condition (%s)", async (form, from, when) => {
     const result = await resolve(
-      `@Mapping.from(Forms.A.title, Is<Forms.A.kind, "eq", "x">)
+      `@Mapping.from(Forms.A.title, When<Is<Forms.A.kind, "eq", "x">>)
        @Mapping.from(Forms.B.heading)
        conditional?: string;`,
       form,
@@ -351,8 +417,8 @@ describe("@Mapping.from per form", () => {
     ["B", { $get: "heading" }],
   ])("uses topmost @Mapping.from that resolves (%s)", async (form, from) => {
     const result = await resolve(
-      `@Mapping.from(Forms.A.title, Is<Forms.A.kind, "eq", "x">)
-       @Mapping.from(Forms.B.heading, Forms.B.flag)
+      `@Mapping.from(Forms.A.title, When<Is<Forms.A.kind, "eq", "x">>)
+       @Mapping.from(Forms.B.heading, When<Forms.B.flag>)
        @Mapping.from(Forms.A.kind)
        @Mapping.from(Forms.B.flag)
        conditional?: string;`,

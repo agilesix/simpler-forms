@@ -302,9 +302,9 @@ model Root {
 }
 ```
 
-`If` fills the property from one field while a condition holds, and from another while it
-doesn't. An `If` with no else is an error here; pass the condition as `@Mapping.from`'s
-second argument to leave the property out instead. A model-typed property's own properties are read relative to whichever field
+`If` fills the property from one field while a condition is true, and from another while it
+isn't. An `If` with no else is an error here; pass the condition in `When<…>` as
+`@Mapping.from`'s second argument to leave the property out instead. A model-typed property's own properties are read relative to whichever field
 applies:
 
 ```tsp
@@ -320,23 +320,27 @@ model Root {
 
 ### Conditions
 
-`@Mapping.from` takes a condition as its second argument and writes the target property only
-while it holds, so an answer the form keeps after it stops applying, such as an explanation for
-an option the applicant has since changed, isn't written. Combine conditions with `And<[…]>`.
-A target that several forms fill gives each form's `@Mapping.from` its own condition:
+`@Mapping.from` takes a condition in `When<…>` as its second argument and writes the target
+property only while the condition is true, so an answer the form keeps after it stops applying,
+such as an explanation for an option the applicant has since changed, isn't written. Combine
+conditions with `When<And<[…]>>`. A target that several forms fill gives each form's
+`@Mapping.from` its own condition:
 
 ```tsp
 model Root {
   @Mapping.from(
     Forms.Application.revisionExplanation,
-    And<[
+    When<And<[
       Is<Forms.Application.applicationType, "eq", "Revision">,
       Is<"E", "in", Forms.Application.revisionCodes>
-    ]>
+    ]>>
   )
   revisionOtherExplanation?: string;
 }
 ```
+
+`When<>` is only for a decorator's condition. Inside an expression, such as `If<>` or `And<>`,
+write the condition without it.
 
 `Is` compares values of the same JSON type, so `"100.00"` isn't `100`. Pass `As` to read both
 sides as one type first: `string`, `numeric`, `decimal`, `date`, or `datetime`. Compare money,

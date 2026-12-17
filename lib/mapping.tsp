@@ -49,15 +49,16 @@ extern dec for(target: Model, mapping: EnumMember, form: Model);
 
 /**
  * Fill this target property from `expression`: a field, a path such as
- * `Path<[Form.applicant, Applicant.name]>`, or an expression template. With `condition`, write
- * the property only while the condition holds: for an answer the form keeps while it no longer
- * applies, such as an explanation for an option the applicant has since changed. Combine
- * conditions with `And<[…]>`. *
+ * `Path<[Form.applicant, Applicant.name]>`, or an expression template. With a condition in
+ * `When<…>`, write the property only while the condition is true: for an answer the form keeps
+ * after it stops applying, such as an explanation for an option the applicant has since
+ * changed. Combine conditions with `When<And<[…]>>`.
+ *
  * A field is read relative to the field the property's parent is filled from, or the form at
  * the root. Repeatable, once per form, for a target several forms fill: the first
  * `@Mapping.from` whose expression and condition have all their fields in the form is used,
- * and a failed condition leaves the property out rather than trying the next one. An `If` with
- * no else is an error; pass its condition as `condition` instead.
+ * and a false condition leaves the property out rather than trying the next one. An `If` with
+ * no else is an error; pass its condition in `When<…>` instead.
  *
  * ```typespec
  * @Mapping.from(Form.title) title: string;
@@ -68,16 +69,12 @@ extern dec for(target: Model, mapping: EnumMember, form: Model);
  *
  * @Mapping.from(
  *   Form.revisionExplanation,
- *   And<[Is<Form.applicationType, "eq", "Revision">, Is<"E", "in", Form.revisionCodes>]>
+ *   When<And<[Is<Form.applicationType, "eq", "Revision">, Is<"E", "in", Form.revisionCodes>]>>
  * )
  * revisionOtherExplanation?: string;
  * ```
  */
-extern dec from(
-  target: ModelProperty,
-  expression: unknown,
-  condition?: unknown
-);
+extern dec from(target: ModelProperty, expression: unknown, condition?: When);
 
 /** `Item<Source, Index>`, under its name before 0.5.0. */
 #deprecated "Use Item<…> instead of Mapping.Item<…>."

@@ -361,6 +361,12 @@ export const $lib = createTypeSpecLibrary({
         default: paramMessage`${"field"} is a DecimalString, which Is compares as decimal, but it's given As.${"as"}. Remove As, or use As.decimal.`,
       },
     },
+    "expression-when-misplaced": {
+      severity: "error",
+      messages: {
+        default: `Use When<> only for a decorator's condition, such as @Mapping.from(F.name, When<F.flag>). Inside If<>, And<>, and Filter<>, write the condition without When<>.`,
+      },
+    },
     "expression-condition-not-boolean": {
       severity: "error",
       messages: {

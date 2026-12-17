@@ -182,6 +182,21 @@ model Or<Conditions extends Expression[]> {}
 /** `$not`: whether `Condition` isn't true. True when `Condition` has no value. */
 model Not<Condition extends Expression> {}
 
+/**
+ * A decorator's condition: the decorator applies only while `Condition` is true. Use it for
+ * `@Mapping.from`'s condition argument. Inside an expression, such as `If<>`, `And<>`, or
+ * `Filter<>`, write the condition without `When<>`, which is an error there.
+ *
+ * ```typespec
+ * @Mapping.from(Form.revisionExplanation, When<Is<Form.applicationType, "eq", "Revision">>)
+ * revisionOtherExplanation?: string;
+ * ```
+ */
+model When<Condition extends Expression = Expression> {
+  /** The condition. TypeSpec checks a decorator's `When` parameter against this property. */
+  condition: Condition;
+}
+
 // Choice ---------------------------------------------------------------------
 
 /**
