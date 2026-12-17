@@ -743,7 +743,7 @@ describe("@UI.layout", () => {
               payee: {
                 @UI.field(Person.address)
                 address: {
-                  @UI.visible(Is<Address.country, "eq", Country.USA>)
+                  @UI.enabled(Is<Address.country, "eq", Country.CAN>)
                   state: Address.state;
                 };
               };
@@ -757,6 +757,89 @@ describe("@UI.layout", () => {
           message: /state's condition replaces the one state declares itself/,
         },
       );
+    });
+
+    it("applies field's own enablement condition with layout's visibility condition", async () => {
+      const { diagnostics, json } = await emit(`
+        @UI.layout(Contacts)
+        model ContactsLayout {
+          people: {
+            @UI.field(Contacts.payee)
+            payee: {
+              @UI.field(Person.address)
+              address: {
+                @UI.visible(Is<Path<[Contacts.payee, Person.title]>, "eq", "x">)
+                state: Address.state;
+              };
+            };
+            manager: Contacts.manager;
+            contacts: Contacts.contacts;
+          };
+        }
+      `);
+      expectDiagnosticEmpty(diagnostics);
+      const address = `${P}/payee/properties/address/properties`;
+      /** The element whose only child is bound to `scope`. */
+      const parent = (node: Json, scope: string): Json | undefined =>
+        node.elements?.[0]?.scope === scope
+          ? node
+          : (node.elements ?? [])
+              .map((child: Json) => parent(child, scope))
+              .find(Boolean);
+      expect(
+        parent(json("forms/contacts/ui.json"), `${address}/state`),
+      ).toEqual({
+        type: "VerticalLayout",
+        rule: {
+          effect: "SHOW",
+          condition: {
+            scope: `${P}/payee/properties/title`,
+            schema: { const: "x" },
+          },
+        },
+        elements: [
+          {
+            type: "Control",
+            scope: `${address}/state`,
+            rule: {
+              effect: "ENABLE",
+              condition: {
+                scope: `${address}/country`,
+                schema: { const: "USA" },
+              },
+            },
+          },
+        ],
+      });
+    });
+
+    it("writes section's visibility on section Group and enablement on its control", async () => {
+      const layout = await ui(`
+        @UI.layout(Contacts)
+        model ContactsLayout {
+          people: { payee: Contacts.payee; manager: Contacts.manager; };
+          @UI.visible(Is<Path<[Contacts.payee, Person.title]>, "eq", "x">)
+          @UI.enabled(Is<Path<[Contacts.payee, Person.title]>, "eq", "y">)
+          @UI.field(Contacts.contacts)
+          contacts: { role: Contact.role; };
+        }
+      `);
+      const title = (value: string) => ({
+        scope: `${P}/payee/properties/title`,
+        schema: { const: value },
+      });
+      const [, section] = layout.elements;
+      expect(section).toMatchObject({
+        type: "Group",
+        rule: { effect: "SHOW", condition: title("x") },
+        elements: [
+          {
+            type: "Control",
+            scope: `${P}/contacts`,
+            rule: { effect: "ENABLE", condition: title("y") },
+          },
+        ],
+      });
     });
 
     it("rejects a condition read from inside the field it controls", async () => {
@@ -776,22 +859,34 @@ describe("@UI.layout", () => {
       );
     });
 
-    it("rejects two display conditions on one entry", async () => {
-      expectDiagnostics(
-        await diagnose(`
-          @UI.layout(Contacts)
-          model ContactsLayout {
-            people: {
-              payee: Contacts.payee;
-              @UI.visible(Is<Path<[Contacts.payee, Person.title]>, "eq", "x">)
-              @UI.enabled(Is<Path<[Contacts.payee, Person.title]>, "eq", "y">)
-              manager: Contacts.manager;
-              contacts: Contacts.contacts;
-            };
-          }
-        `),
-        { code: "simpler-forms/layout-condition-count" },
-      );
+    it("writes visibility on VerticalLayout and enablement on group", async () => {
+      const layout = await ui(`
+        @UI.layout(Contacts)
+        model ContactsLayout {
+          people: {
+            payee: Contacts.payee;
+            @UI.visible(Is<Path<[Contacts.payee, Person.title]>, "eq", "x">)
+            @UI.enabled(Is<Path<[Contacts.payee, Person.title]>, "eq", "y">)
+            manager: Contacts.manager;
+            contacts: Contacts.contacts;
+          };
+        }
+      `);
+      const title = (value: string) => ({
+        scope: `${P}/payee/properties/title`,
+        schema: { const: value },
+      });
+      const [, wrapper] = layout.elements[0].elements;
+      expect(wrapper).toMatchObject({
+        type: "VerticalLayout",
+        rule: { effect: "SHOW", condition: title("x") },
+        elements: [
+          {
+            type: "Group",
+            rule: { effect: "ENABLE", condition: title("y") },
+          },
+        ],
+      });
     });
 
     it("warns about a condition waiting on an omitted field", async () => {
@@ -901,20 +996,34 @@ describe("conditions combined with And", () => {
     },
   );
 
-  it("rejects display conditions with different effects on one entry", async () => {
-    expectDiagnostics(
-      await EmitTester.diagnose(
-        application(`
-          @UI.visible(Is<Application.applicationType, "eq", ApplicationType.Revision>)
-          @UI.enabled(Is<Application.revisionType, "eq", "E">)
-        `),
-      ),
-      {
-        code: "simpler-forms/layout-condition-count",
-        message:
-          /mixes display conditions with different effects \(@UI.visible, @UI.enabled\)/,
-      },
+  it("writes visibility on VerticalLayout and enablement on control", async () => {
+    const [result, diagnostics] = await EmitTester.emit(
+      "simpler-forms",
+    ).compileAndDiagnose(
+      application(`
+        @UI.visible(Is<Application.applicationType, "eq", ApplicationType.Revision>)
+        @UI.enabled(Is<Application.revisionType, "eq", "E">)
+      `),
     );
+    expectDiagnosticEmpty(diagnostics);
+    const ui = JSON.parse(result.outputs["forms/repro/ui.json"]);
+    expect(ui.elements[0].elements[2]).toEqual({
+      type: "VerticalLayout",
+      rule: {
+        effect: "SHOW",
+        condition: {
+          scope: `${P}/applicationType`,
+          schema: { const: "Revision" },
+        },
+      },
+      elements: [
+        {
+          type: "Control",
+          scope: `${P}/revisionOther`,
+          rule: { effect: "ENABLE", condition: revisionType },
+        },
+      ],
+    });
   });
 
   it.each(["@UI.visible", "@UI.enabled", "@UI.readOnly"])(

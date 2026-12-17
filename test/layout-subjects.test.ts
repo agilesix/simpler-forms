@@ -108,3 +108,75 @@ describe("rule on field inside placed property", () => {
     expect(rules(ui)).toEqual({ [`${P}/sub/properties/t`]: shown });
   });
 });
+
+describe("visibility and enablement rules on one subject", () => {
+  /** Form `F` with `rules` on `sub`, laid out by `layout`. */
+  const ruledUi = async (rules: string, layout: string): Promise<Json> => {
+    const [result, diagnostics] = await EmitTester.emit("simpler-forms")
+      .compileAndDiagnose(`
+      import "simpler-forms";
+      import "@typespec/json-schema";
+      using SimplerForms;
+
+      @JsonSchema.jsonSchema
+      namespace Forms {
+        model Sub { s?: string; t?: string; }
+
+        @Meta.form(#{ id: "f", formName: "F" })
+        model F {
+          flag?: boolean;
+          ready?: boolean;
+          ${rules}
+          sub?: Sub;
+        }
+
+        @UI.layout(F)
+        model L {
+          ${layout}
+        }
+      }
+    `);
+    expectDiagnosticEmpty(diagnostics);
+    return JSON.parse(result.outputs["forms/f/ui.json"]);
+  };
+
+  /** The element around the Control bound to `t`. */
+  const wrapperOfT = (node: Json): Json | undefined =>
+    node.elements?.[0]?.scope === `${P}/sub/properties/t`
+      ? node
+      : (node.elements ?? []).map(wrapperOfT).find(Boolean);
+
+  const t = (rule: Json) => ({
+    type: "VerticalLayout",
+    rule: shown,
+    elements: [{ type: "Control", scope: `${P}/sub/properties/t`, rule }],
+  });
+  const ready = { scope: `${P}/ready`, schema: { const: true } };
+
+  it.each([
+    [
+      "both on property",
+      "@UI.visible(Sub.t, F.flag) @UI.enabled(Sub.t, F.ready)",
+      "a: { flag: F.flag; ready: F.ready; sub: F.sub; };",
+      { effect: "ENABLE", condition: ready },
+    ],
+    [
+      "enablement on flattened entry",
+      "@UI.visible(Sub.t, F.flag)",
+      "a: { flag: F.flag; ready: F.ready; @UI.flatten @UI.readOnly(F.ready) sub: F.sub; };",
+      { effect: "DISABLE", condition: ready },
+    ],
+    [
+      "visibility on entry that places subject",
+      "@UI.enabled(Sub.t, F.ready)",
+      `a: { flag: F.flag; ready: F.ready; @UI.field(F.sub) sub: { s: Sub.s; }; };
+       b: { @UI.visible(F.flag) t: F.sub::type.t; };`,
+      { effect: "ENABLE", condition: ready },
+    ],
+  ])(
+    "writes visibility on VerticalLayout and enablement on control (%s)",
+    async (_, rules, layout, enablement) => {
+      expect(wrapperOfT(await ruledUi(rules, layout))).toEqual(t(enablement));
+    },
+  );
+});

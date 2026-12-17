@@ -97,12 +97,6 @@ export const $lib = createTypeSpecLibrary({
         default: paramMessage`${"name"}'s condition reads ${"source"}, which is inside the field it controls.`,
       },
     },
-    "layout-condition-count": {
-      severity: "error",
-      messages: {
-        default: paramMessage`${"name"} mixes display conditions with different effects (${"decorators"}). JSON Forms gives an element one rule, so use one of them.`,
-      },
-    },
     "layout-duplicate-label": {
       severity: "warning",
       messages: {

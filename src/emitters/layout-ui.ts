@@ -8,7 +8,14 @@ import {
   behind,
   isList,
 } from "../layout.js";
-import { inheritEnablement, mergeRules } from "./rules.js";
+import {
+  addElementRule,
+  inheritEnablement,
+  replaceElementRules,
+  sectionRules,
+  unwrap,
+  wrapVisibility,
+} from "./rules.js";
 import {
   modelLabel,
   modelProperties,
@@ -101,13 +108,8 @@ function build(
         ...(description ? { description } : {}),
         ...(widget ? { widget } : {}),
       };
-    // A layout's condition replaces the field's own for this occurrence.
-    if (node.condition)
-      out.rule = {
-        effect: node.condition.effect,
-        condition: node.condition.condition,
-      };
-    return out;
+    // A layout's condition replaces the field's own of the same kind for this occurrence.
+    return replaceElementRules(out, node.conditions ?? []);
   };
 
   /** The fields of `node`'s type that no entry lists, in their model's order. */
@@ -171,14 +173,12 @@ function build(
     for (const { scope, effect, condition } of node.targets ?? [])
       ui = addRule(ui, scope, { effect, condition });
     if (node.flatten && ui.type === "Group" && !isList(node.prop.type)) {
-      // An element has one rule, so combine the field's rule with each child's own.
-      const rule = ui.rule as Parameters<typeof mergeRules>[1] | undefined;
+      // Add the field's rules to each child's own.
+      const rules = [ui.showRule, ui.rule].filter(Boolean) as Parameters<
+        typeof addElementRule
+      >[1][];
       return (ui.elements ?? []).map((child) =>
-        !rule
-          ? child
-          : child.rule
-            ? { ...child, rule: mergeRules(child.rule as typeof rule, rule) }
-            : { ...child, rule },
+        rules.reduce(addElementRule, child),
       );
     }
     return [ui];
@@ -201,8 +201,9 @@ function build(
     return nodeUi(flat).map((ui) => {
       if (ui.type === "Group" && ui.label) return ui;
       if (ui.type === "Group") return { ...ui, label: node.entry.name };
-      // The section carries the control's rule and description: they are about the section.
-      const { rule, ...control } = ui;
+      // Give the section the control's visibility rule and description, which are about the
+      // section. Leave the enablement rule on a control that has both.
+      const { section: rule, control } = sectionRules(ui);
       const { description, ...options } = control.options ?? {};
       if (control.options)
         if (Object.keys(options).length) control.options = options;
@@ -232,7 +233,7 @@ function build(
   };
 
   // JSON Forms ignores a layout's enablement for a control with its own enable rule.
-  const combined = inheritEnablement(ui);
+  const combined = inheritEnablement(wrapVisibility(ui));
   return { ui: combined, diagnostics: duplicateLabels(layout, combined) };
 }
 
@@ -337,7 +338,7 @@ function duplicateLabels(layout: ResolvedLayout, ui: UiNode): Diagnostic[] {
     node.label ?? (node.scope ? dataPath(node.scope).slice(-1)[0] : undefined);
   const visit = (node: UiNode, where: string) => {
     const seen = new Map<string, UiNode>();
-    for (const child of node.elements ?? []) {
+    for (const child of (node.elements ?? []).map(unwrap)) {
       const label = name(child);
       const first = label === undefined ? undefined : seen.get(label);
       if (label !== undefined && first)

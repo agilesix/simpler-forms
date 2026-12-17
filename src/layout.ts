@@ -53,7 +53,8 @@ export interface FieldNode {
   /** The entries `@UI.field` lists for this field's contents, laid out before the rest. */
   listed?: LayoutNode[];
   flatten: boolean;
-  condition?: LayoutCondition;
+  /** At most one visibility rule, and any number of enablement rules. */
+  conditions?: LayoutCondition[];
   targets?: TargetCondition[];
 }
 
@@ -62,7 +63,7 @@ export interface GroupNode {
   kind: "group";
   entry: ModelProperty;
   children: LayoutNode[];
-  condition?: LayoutCondition;
+  conditions?: LayoutCondition[];
 }
 
 export type LayoutNode = FieldNode | GroupNode;
@@ -247,7 +248,7 @@ function resolve(
     entry: ModelProperty,
     ctx: Context,
     target?: { path: string[]; prop: ModelProperty },
-  ): { condition?: LayoutCondition; targets: TargetCondition[] } => {
+  ): { conditions: LayoutCondition[]; targets: TargetCondition[] } => {
     const targets: TargetCondition[] = [];
     const own: {
       kind: (typeof CONDITIONS)[number];
@@ -336,30 +337,27 @@ function resolve(
           });
       }
     }
-    if (!own.length) return { targets };
-    const kinds = [...new Set(own.map(({ kind }) => kind))];
-    if (kinds.length > 1)
-      report("layout-condition-count", entry, {
-        name: entry.name,
-        decorators: kinds.map((kind) => kind.decorator).join(", "),
-      });
-    // JSON Forms gives an element one rule: use the last one.
-    const chosen = own[own.length - 1];
+    const conditions = own.map(({ kind, condition }) => ({
+      effect: kind.effect,
+      condition,
+    }));
+    if (!target) return { conditions, targets };
 
-    if (target) {
-      const t = key(target.path);
+    const t = key(target.path);
+    const declared = ownConditionKinds(program, target.prop);
+    if (own.some(({ kind }) => declared.has(ruleKind(kind.effect))))
+      report("layout-condition-replaces", entry, {
+        name: entry.name,
+        field: target.prop.name,
+      });
+
+    for (const chosen of own) {
       for (const s of chosen.paths.map(key))
         if (s === t || s.startsWith(`${t}.`))
           report("layout-condition-self", entry, {
             name: entry.name,
             source: s,
           });
-
-      if (ownConditionCount(program, target.prop))
-        report("layout-condition-replaces", entry, {
-          name: entry.name,
-          field: target.prop.name,
-        });
 
       const predicates = conditionPredicates(chosen.expression, (field) =>
         key(
@@ -416,10 +414,7 @@ function resolve(
         }
     }
 
-    return {
-      condition: { effect: chosen.kind.effect, condition: chosen.condition },
-      targets,
-    };
+    return { conditions, targets };
   };
 
   /** One entry of a model of entries. */
@@ -454,7 +449,7 @@ function resolve(
 
     if (!bound) {
       const children = entries(type, ctx);
-      const { condition, targets } = conditionOf(entry, ctx);
+      const { conditions, targets } = conditionOf(entry, ctx);
       if (targets.length)
         report(
           "condition-subject-invalid",
@@ -465,7 +460,12 @@ function resolve(
           },
           "scalar",
         );
-      return { kind: "group", entry, children, condition };
+      return {
+        kind: "group",
+        entry,
+        children,
+        ...(conditions.length ? { conditions } : {}),
+      };
     }
 
     const r = resolveRef(bound.node, bound.field, ctx, entry);
@@ -496,7 +496,7 @@ function resolve(
     const flatten = propFlatten(program, entry);
     if (flatten && (!behind(r.prop.type) || isList(r.prop.type)))
       report("layout-flatten-leaf", entry, { name: entry.name });
-    const { condition, targets } = conditionOf(entry, ctx, r);
+    const { conditions, targets } = conditionOf(entry, ctx, r);
     return {
       kind: "field",
       entry,
@@ -504,7 +504,7 @@ function resolve(
       prop: r.prop,
       scopeBase: ctx.scopeBase,
       flatten,
-      ...(condition ? { condition } : {}),
+      ...(conditions.length ? { conditions } : {}),
       ...(targets.length ? { targets } : {}),
     };
   };
@@ -679,13 +679,23 @@ const startsWith = (path: string[], prefix: string[]) =>
 
 // --- what the form says about a field -------------------------------------
 
-const ownConditionCount = (program: Program, prop: ModelProperty) =>
-  [
-    ...propVisibleRules(program, prop),
-    ...propEnabledRules(program, prop),
-    ...propReadOnlyRules(program, prop),
-  ].filter((declaration) => declaration.condition && !declaration.subject)
-    .length;
+/** A rule's kind: visibility (SHOW) or enablement (ENABLE, DISABLE). */
+const ruleKind = (effect: LayoutCondition["effect"]) =>
+  effect === "SHOW" ? "visibility" : "enablement";
+
+/** The kinds of the conditions a field declares about itself. */
+const ownConditionKinds = (program: Program, prop: ModelProperty) => {
+  const own = (declarations: { condition?: unknown; subject?: unknown }[]) =>
+    declarations.some((d) => d.condition && !d.subject);
+  const kinds = new Set<ReturnType<typeof ruleKind>>();
+  if (own(propVisibleRules(program, prop))) kinds.add("visibility");
+  if (
+    own(propEnabledRules(program, prop)) ||
+    own(propReadOnlyRules(program, prop))
+  )
+    kinds.add("enablement");
+  return kinds;
+};
 
 /**
  * The declarations after the first for each subject: a subject given a rule more than once.

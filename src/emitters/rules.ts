@@ -1,7 +1,8 @@
 /*
   Combine JSON Forms rules. JSON Forms gives an element one rule, and a control with its own
-  enable rule ignores the enablement its layout passes down, so combine every rule that
-  applies to an element into that element's own rule.
+  enable rule ignores the enablement its layout passes down, so combine every enablement rule
+  that applies to an element into that element's own rule. An element with a visibility rule
+  too gets a VerticalLayout around it for that rule.
 */
 
 import type { UiNode } from "./block-ui.js";
@@ -57,6 +58,85 @@ const and = (...conditions: Condition[]): Condition => {
 
 const isEnablement = (rule: Rule | undefined) =>
   rule?.effect === "ENABLE" || rule?.effect === "DISABLE";
+
+/** An element's visibility rule and its enablement rule. */
+type ElementRules = { show?: Rule; enable?: Rule };
+
+function rulesOf(node: UiNode): ElementRules {
+  const rule = node.rule as Rule | undefined;
+  return {
+    show:
+      (node.showRule as Rule | undefined) ??
+      (isEnablement(rule) ? undefined : rule),
+    enable: isEnablement(rule) ? rule : undefined,
+  };
+}
+
+/** Return `node` with `rules`. Store the visibility rule in `showRule` when it has both. */
+function withRules(node: UiNode, { show, enable }: ElementRules): UiNode {
+  const { rule: _rule, showRule: _showRule, ...out } = node;
+  if (show && enable) return { ...out, rule: enable, showRule: show };
+  const rule = show ?? enable;
+  return rule ? { ...out, rule } : out;
+}
+
+const kindOf = (rule: Rule) => (isEnablement(rule) ? "enable" : "show");
+
+/** Add `rule` to the element's rule of the same kind, combined with AND. */
+export function addElementRule(node: UiNode, rule: Rule): UiNode {
+  const rules = rulesOf(node);
+  const kind = kindOf(rule);
+  const own = rules[kind];
+  return withRules(node, {
+    ...rules,
+    [kind]: own ? mergeRules(own, rule) : rule,
+  });
+}
+
+/** Replace the element's rules of each kind `rules` has with `rules`, combined with AND. */
+export function replaceElementRules(node: UiNode, rules: Rule[]): UiNode {
+  const own = rulesOf(node);
+  for (const rule of rules) delete own[kindOf(rule)];
+  return rules.reduce(addElementRule, withRules(node, own));
+}
+
+/**
+ * Split an element's rules for a section: return the visibility rule for the section, and the
+ * element with its enablement rule. Return the only rule of an element with one for the section.
+ */
+export function sectionRules(node: UiNode): {
+  section?: Rule;
+  control: UiNode;
+} {
+  const { show, enable } = rulesOf(node);
+  if (show && enable)
+    return { section: show, control: withRules(node, { enable }) };
+  return { section: show ?? enable, control: withRules(node, {}) };
+}
+
+/**
+ * Write each `showRule` on a VerticalLayout around its element, and leave the enablement rule
+ * on the element. JSON Forms gives an element one rule, and the layout renders no markup.
+ */
+export function wrapVisibility(node: UiNode): UiNode {
+  const { showRule, ...out } = node;
+  if (out.elements) out.elements = out.elements.map(wrapVisibility);
+  const detail = out.options?.detail as UiNode | undefined;
+  if (detail?.type)
+    out.options = { ...out.options, detail: wrapVisibility(detail) };
+  return showRule
+    ? { type: "VerticalLayout", rule: showRule, elements: [out] }
+    : out;
+}
+
+/** The element inside a VerticalLayout that `wrapVisibility` adds, or `node` itself. */
+export const unwrap = (node: UiNode): UiNode =>
+  node.type === "VerticalLayout" &&
+  node.rule &&
+  node.elements?.length === 1 &&
+  !node.label
+    ? node.elements[0]
+    : node;
 
 /**
  * One rule for an element with its own rule and an outer one. Rules of one kind combine with

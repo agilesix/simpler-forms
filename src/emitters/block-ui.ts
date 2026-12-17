@@ -6,7 +6,7 @@ import {
   ownCondition,
   conditionDeclarations,
 } from "../conditions/index.js";
-import { mergeRules } from "./rules.js";
+import { addElementRule, mergeRules } from "./rules.js";
 import {
   Block,
   childBlock,
@@ -30,6 +30,11 @@ export interface UiNode {
   elements?: UiNode[];
   options?: Record<string, unknown>;
   rule?: Record<string, unknown>;
+  /**
+   * The visibility rule of an element whose `rule` is an enablement rule. `wrapVisibility`
+   * writes it on a VerticalLayout around the element.
+   */
+  showRule?: Record<string, unknown>;
 }
 
 /** Re-prefix a rule's condition, and each condition an AND or OR combines, under `propName`. */
@@ -66,12 +71,15 @@ export function rescopeUi(node: UiNode, propName: string): UiNode {
   if (typeof out.scope === "string" && out.scope.startsWith("#/")) {
     out.scope = `#/properties/${propName}/${out.scope.slice(2)}`;
   }
-  const condition = out.rule?.condition as Record<string, unknown> | undefined;
-  if (condition)
-    out.rule = {
-      ...out.rule,
-      condition: rescopeCondition(condition, propName),
-    };
+  for (const key of ["rule", "showRule"] as const) {
+    const condition = out[key]?.condition as
+      Record<string, unknown> | undefined;
+    if (condition)
+      out[key] = {
+        ...out[key],
+        condition: rescopeCondition(condition, propName),
+      };
+  }
   if (out.elements)
     out.elements = out.elements.map((c) => rescopeUi(c, propName));
   return out;
@@ -165,14 +173,14 @@ export interface SubjectRule {
 
 /**
  * A property's or model's display rules as JSON Forms rules, scoped from the model that
- * declares the property, or from the model itself: the property's own rule, the rules on
+ * declares the property, or from the model itself: the property's own rules, the rules on
  * fields inside it, and the scopes of fields it makes read-only without a condition.
  */
 export function propRules(
   program: Program,
   owner: ModelProperty | Model,
-): { own?: Rule; subjects: SubjectRule[]; readOnly: string[] } {
-  let own: Rule | undefined;
+): { own: Rule[]; subjects: SubjectRule[]; readOnly: string[] } {
+  const own: Rule[] = [];
   const subjects: SubjectRule[] = [];
   const readOnly: string[] = [];
   const prefix = owner.kind === "ModelProperty" ? [owner.name] : [];
@@ -205,9 +213,7 @@ export function propRules(
           scope: scopeOf([...prefix, ...condition.subject]),
           rule,
         });
-      // A visibility condition wins over an enabling one, and an enabling one over a
-      // read-only one.
-      else own ??= rule;
+      else own.push(rule);
     }
   return { own, subjects, readOnly };
 }
@@ -240,11 +246,7 @@ const scopeOf = (path: string[]) =>
 
 /** Add `rule` to the element bound to `scope`, combined with any rule it has. */
 export function addRule(node: UiNode, scope: string, rule: Rule): UiNode {
-  if (node.scope === scope)
-    return {
-      ...node,
-      rule: node.rule ? mergeRules(node.rule as Rule, rule) : rule,
-    };
+  if (node.scope === scope) return addElementRule(node, rule);
   if (!node.elements) return node;
   return {
     ...node,
@@ -280,10 +282,10 @@ export function propertyUi(
     // Add the rules after re-scoping the fields: their conditions name fields from the model
     // that declares the property.
     const rules = propRules(program, prop);
-    if (rules.own) group.rule = rules.own;
+    const ruled = rules.own.reduce(addElementRule, group);
     return options.subjectRules === false
-      ? group
-      : applySubjectRules(group, rules);
+      ? ruled
+      : applySubjectRules(ruled, rules);
   }
 
   const node: UiNode = {
@@ -301,10 +303,7 @@ export function propertyUi(
   if (propReadOnly(program, prop))
     node.options = { ...(node.options ?? {}), readonly: true };
 
-  const { own } = propRules(program, prop);
-  if (own) node.rule = own;
-
-  return node;
+  return propRules(program, prop).own.reduce(addElementRule, node);
 }
 
 /**

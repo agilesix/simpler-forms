@@ -5,6 +5,7 @@ import {
   rescopeUi,
   type UiNode,
 } from "../src/emitters/block-ui.js";
+import { inheritEnablement, wrapVisibility } from "../src/emitters/rules.js";
 import { Tester, formMeta } from "./tester.js";
 
 /** Compile a specification and lay out the one form it declares. */
@@ -532,6 +533,159 @@ describe("emitBlockUi", () => {
         "#/properties/place/properties/city",
         "#/properties/place/properties/country",
       ]);
+    });
+  });
+});
+
+describe("visibility and enablement conditions on one field", () => {
+  /** The form's `ui.json` layout, after the emitter's rule passes. */
+  const publishedUi = async (code: string) =>
+    inheritEnablement(wrapVisibility(await formUi(code)));
+
+  const flagged = {
+    effect: "SHOW",
+    condition: { scope: "#/properties/isBusiness", schema: { const: true } },
+  };
+  const named = {
+    scope: "#/properties/contact/properties/name",
+    schema: { const: "Ada" },
+  };
+
+  it.each([
+    ["@UI.enabled", "ENABLE"],
+    ["@UI.readOnly", "DISABLE"],
+  ])(
+    "writes visibility on VerticalLayout around field's control (%s)",
+    async (decorator, effect) => {
+      const ui = await publishedUi(
+        spec(`
+          ${formMeta("both")}
+          model Both {
+            isBusiness?: boolean;
+            isLocked?: boolean;
+            @UI.visible(Is<Both.isBusiness, "eq", true>)
+            ${decorator}(Is<Both.isLocked, "eq", true>)
+            title?: string;
+          }
+        `),
+      );
+
+      expect(ui.elements?.[2]).toEqual({
+        type: "VerticalLayout",
+        rule: flagged,
+        elements: [
+          {
+            type: "Control",
+            scope: "#/properties/title",
+            rule: {
+              effect,
+              condition: {
+                scope: "#/properties/isLocked",
+                schema: { const: true },
+              },
+            },
+          },
+        ],
+      });
+    },
+  );
+
+  it("combines @UI.enabled and @UI.readOnly into one ENABLE rule", async () => {
+    const ui = await publishedUi(
+      spec(`
+        ${formMeta("both")}
+        model Both {
+          isBusiness?: boolean;
+          isLocked?: boolean;
+          @UI.enabled(Is<Both.isBusiness, "eq", true>)
+          @UI.readOnly(Is<Both.isLocked, "eq", true>)
+          title?: string;
+        }
+      `),
+    );
+
+    expect(ui.elements?.[2]).toEqual({
+      type: "Control",
+      scope: "#/properties/title",
+      rule: {
+        effect: "ENABLE",
+        condition: {
+          type: "AND",
+          conditions: [
+            { scope: "#/properties/isBusiness", schema: { const: true } },
+            {
+              scope: "#/properties/isLocked",
+              schema: { not: { const: true } },
+            },
+          ],
+        },
+      },
+    });
+  });
+
+  it("writes visibility on VerticalLayout around subject's control", async () => {
+    const ui = await publishedUi(
+      spec(`
+        ${formMeta("targeted")}
+        model Targeted {
+          isBusiness?: boolean;
+          @UI.visible(QuestionContact.email, Is<Targeted.isBusiness, "eq", true>)
+          @UI.enabled(QuestionContact.email, Is<QuestionContact.name, "eq", "Ada">)
+          contact?: QuestionContact;
+        }
+      `),
+    );
+
+    expect(ui.elements?.[1].elements?.[1]).toEqual({
+      type: "VerticalLayout",
+      rule: flagged,
+      elements: [
+        {
+          type: "Control",
+          scope: "#/properties/contact/properties/email",
+          rule: { effect: "ENABLE", condition: named },
+        },
+      ],
+    });
+  });
+
+  it("writes visibility on VerticalLayout inside list's detail", async () => {
+    const ui = await publishedUi(
+      spec(`
+        model Site {
+          isUS?: boolean;
+          isLocked?: boolean;
+          @UI.visible(Is<Site.isUS, "eq", true>)
+          @UI.enabled(Not<Is<Site.isLocked, "eq", true>>)
+          state?: string;
+        }
+        ${formMeta("sites")}
+        model Sites {
+          sites?: Site[];
+        }
+      `),
+    );
+
+    const detail = ui.elements?.[0].options?.detail as UiNode;
+    expect(detail.elements?.[2]).toEqual({
+      type: "VerticalLayout",
+      rule: {
+        effect: "SHOW",
+        condition: { scope: "#/properties/isUS", schema: { const: true } },
+      },
+      elements: [
+        {
+          type: "Control",
+          scope: "#/properties/state",
+          rule: {
+            effect: "ENABLE",
+            condition: {
+              scope: "#/properties/isLocked",
+              schema: { not: { const: true } },
+            },
+          },
+        },
+      ],
     });
   });
 });
