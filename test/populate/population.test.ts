@@ -435,7 +435,7 @@ describe("$onValidate", () => {
          @Populate.value(Sum<Each<Budget.rows, Other.total>>) total?: Money;
        }`,
       "expression-field-unresolved",
-      "Other.total isn't a field of the items of rows, or of a model inside it. Start the path from the items of rows.",
+      "Other.total isn't a field of the items of rows. Name a field below one of its fields with Path, e.g. Path<[Form.applicant, Applicant.name]>.",
     ],
     [
       "field on a model that doesn't contain the value",
@@ -444,7 +444,7 @@ describe("$onValidate", () => {
          @Populate.value(Sum<[Other.amount]>) total?: Money;
        }`,
       "expression-field-unresolved",
-      "Other.amount isn't a field of Budget or Sources, or of a model inside it. Start the path from Budget or Sources.",
+      "Other.amount isn't a field of Budget or Sources. Name a field below one of its fields with Path, e.g. Path<[Form.applicant, Applicant.name]>.",
     ],
     [
       "values that read each other",
@@ -477,7 +477,7 @@ describe("$onValidate", () => {
        model Copied is Row;
        @@Populate.value(Copied.total, Other.amount);`,
       "expression-field-unresolved",
-      "Other.amount isn't a field of Copied or Sources, or of a model inside it. Start the path from Copied or Sources.",
+      "Other.amount isn't a field of Copied or Sources. Name a field below one of its fields with Path, e.g. Path<[Form.applicant, Applicant.name]>.",
     ],
     [
       "read from outside a list item through another list",
@@ -615,7 +615,7 @@ describe("registrations", () => {
        @Populate.stages(Stage) namespace A {}
        model Applicant { @Populate.value(Organization.uei) uei?: string; }`,
       "expression-field-unresolved",
-      "Organization.uei isn't a field of Applicant, or of a model inside it. Start the path from Applicant.",
+      "Organization.uei isn't a field of Applicant. Name a field below one of its fields with Path, e.g. Path<[Form.applicant, Applicant.name]>.",
     ],
   ])("reports %s", async (_, program, code, message) => {
     expectDiagnostics(await compileProgram(program), {
@@ -626,19 +626,17 @@ describe("registrations", () => {
 });
 
 describe("numbers", () => {
-  const MODEL = `
-    model Amounts {
-      federal?: Money;
-      nonFederal?: Money;
-      rate?: int32;
-      ratio?: float64;
-      label?: string;
-      lines?: Row[];
-    }
-  `;
   const check = (type: string, expr: string) =>
-    diagnose(`${MODEL}
-      model Result { @Populate.value(${expr}) value?: ${type}; amounts?: Amounts; }`);
+    diagnose(`
+      model Amounts {
+        federal?: Money;
+        nonFederal?: Money;
+        rate?: int32;
+        ratio?: float64;
+        label?: string;
+        lines?: Row[];
+        @Populate.value(${expr}) value?: ${type};
+      }`);
 
   it.each([
     ["money sum", "Money", "Sum<[Amounts.federal, Amounts.nonFederal]>"],
