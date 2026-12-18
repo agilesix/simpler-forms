@@ -956,6 +956,54 @@ describe("$onValidate", () => {
     );
   });
 
+  describe("condition-self through nested And and Or", () => {
+    const diagnose = (condition: string) =>
+      Tester.diagnose(
+        form(`
+          ${formMeta("registry")}
+          model Registry {
+            stemCells?: boolean;
+            numbers?: string[];
+            @UI.enabled(When<${condition}>)
+            unavailable?: boolean;
+          }
+        `),
+      );
+    const empty = 'Not<Is<Count<Registry.numbers>, "gte", 1>>';
+
+    it.each([
+      [
+        "And of Or",
+        `And<[Registry.stemCells, Or<[Registry.unavailable, ${empty}]>]>`,
+      ],
+      [
+        "Or of And",
+        `Or<[And<[Registry.stemCells, Registry.unavailable]>, And<[Registry.stemCells, ${empty}]>]>`,
+      ],
+    ])(
+      "accepts condition other fields can make true (%s)",
+      async (_, condition) => {
+        expectDiagnosticEmpty(await diagnose(condition));
+      },
+    );
+
+    it.each([
+      ["And", "And<[Registry.stemCells, Registry.unavailable]>"],
+      [
+        "And of Or",
+        `And<[${empty}, Or<[Registry.unavailable, And<[Registry.stemCells, Registry.unavailable]>]>]>`,
+      ],
+    ])(
+      "rejects condition only field itself can make true (%s)",
+      async (_, condition) => {
+        expectDiagnostics(await diagnose(condition), {
+          code: "simpler-forms/condition-self",
+          message: /on unavailable reads unavailable,/,
+        });
+      },
+    );
+  });
+
   describe("required-but-unreachable", () => {
     it("rejects a field that is always required but only sometimes visible", async () => {
       const diagnostics = await Tester.diagnose(

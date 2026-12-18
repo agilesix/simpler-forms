@@ -566,9 +566,9 @@ function checkCondition(
       "a nested field inside a list item takes a condition on that item's fields",
     );
   if (artifact === "a JSON Forms rule") {
-    // Report a condition whose every Or entry reads a field inside the element it hides or
-    // disables, since an applicant can't change that field. An entry that reads only other
-    // fields, such as `Is<Count<F.items>, "gte", 3>` in an Or on `note`, can make it true.
+    // Report a condition that only fields inside the element it hides or disables can make
+    // true, since an applicant can't change those fields. In `And<[A, Or<[B, C]>]>` on B,
+    // A and C can make it true without B.
     const controlled = [
       ...(owner.kind === "ModelProperty" ? [owner.name] : []),
       ...(condition.nestedField ?? []),
@@ -579,8 +579,14 @@ function checkCondition(
         .find(
           (path) => path && controlled.every((step, i) => path[i] === step),
         );
-    const insides = disjuncts(condition.expression).map(insideOf);
-    const inside = insides.every(Boolean) ? insides[0] : undefined;
+    const outside = (expression: Expression): boolean =>
+      expression.kind === "or"
+        ? expression.conditions.some(outside)
+        : expression.kind === "and"
+          ? expression.conditions.every(outside)
+          : !insideOf(expression);
+    const inside =
+      !outside(condition.expression) && insideOf(condition.expression);
     if (controlled.length && inside)
       return reportDiagnostic(program, {
         code: "condition-self",
