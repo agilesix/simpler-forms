@@ -213,18 +213,22 @@ export function fillProblem(
       sourceShape: shape.array ? items(shape) : word(shape),
     };
   };
-  if (expression.kind !== "if") return branch(expression);
-  const then = branch(expression.then);
-  if (then || !expression.else) return then;
-  const otherwise = branch(expression.else);
-  const field = filledFrom(expression.then).field;
-  return otherwise && "field" in otherwise && field
-    ? {
-        code: "mapping-else-shape-mismatch",
-        field,
-        otherwise: otherwise.field,
-      }
-    : otherwise;
+  // Check each branch of an If, including the branches of a nested If.
+  const check = (e: Expression): FillProblem | undefined => {
+    if (e.kind !== "if") return branch(e);
+    const then = check(e.then);
+    if (then || !e.else) return then;
+    const otherwise = check(e.else);
+    const field = filledFrom(e.then).field;
+    return otherwise && "field" in otherwise && field
+      ? {
+          code: "mapping-else-shape-mismatch",
+          field,
+          otherwise: otherwise.field,
+        }
+      : otherwise;
+  };
+  return check(expression);
 }
 
 /**

@@ -12,7 +12,6 @@ import {
 } from "../expressions/index.js";
 import { modelProperties } from "../model.js";
 import {
-  filledFrom,
   fillProblem,
   mappedFromRoot,
   resolveMappingProperty,
@@ -128,8 +127,6 @@ export function mappingDocument(
     ): unknown {
       if (fillProblem(prop.type, expression)) return undefined;
       const to = shapeOf(prop.type);
-      const { field, otherwise } = filledFrom(expression);
-      if (!field) return json(expression, prefix);
       if (!to.object || stack.includes(to.object))
         return json(expression, prefix);
       const object = to.object;
@@ -159,23 +156,23 @@ export function mappingDocument(
               root,
             );
       };
-      if (expression.kind !== "if") return scoped(field);
-      const then = scoped(field);
-      const otherwiseValue = otherwise
-        ? scoped(otherwise)
-        : expression.else && json(expression.else, prefix);
-      if (
-        then === undefined ||
-        (expression.else && otherwiseValue === undefined)
-      )
-        return undefined;
-      return {
-        $if: {
-          condition: json(expression.condition, prefix),
-          then,
-          ...(expression.else ? { else: otherwiseValue } : {}),
-        },
+      // Write each branch of an If on its own, so a nested If keeps its condition.
+      const branch = (e: Expression): unknown => {
+        if (e.kind === "field") return scoped(e);
+        if (e.kind !== "if") return json(e, prefix);
+        const then = branch(e.then);
+        const otherwise = e.else && branch(e.else);
+        if (then === undefined || (e.else && otherwise === undefined))
+          return undefined;
+        return {
+          $if: {
+            condition: json(e.condition, prefix),
+            then,
+            ...(e.else ? { else: otherwise } : {}),
+          },
+        };
       };
+      return branch(expression);
     }
   };
 

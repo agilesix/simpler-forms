@@ -358,6 +358,44 @@ describe("mappingDocument", () => {
     });
   });
 
+  it.each([
+    [
+      "nested in then",
+      `If<F.sameAddress, If<Is<F.title, "eq", "x">, F.mailing, Path<[F.applicant, Forms.Applicant.address]>>, null>`,
+      (inner: unknown) => ({ then: inner, else: null }),
+    ],
+    [
+      "nested in else",
+      `If<F.sameAddress, null, If<Is<F.title, "eq", "x">, F.mailing, Path<[F.applicant, Forms.Applicant.address]>>>`,
+      (inner: unknown) => ({ then: null, else: inner }),
+    ],
+  ])(
+    "writes object from each branch of nested if (%s)",
+    async (_, expression, branches) => {
+      const { result } = await document(`
+        model WireAddress { @Mapping.from(Forms.Address.state) state?: string; }
+        @Mapping.for(xml, Forms.Example)
+        model Root { @Mapping.from(${expression}) mailing?: WireAddress; }
+      `);
+      expect(result.document).toEqual({
+        mailing: {
+          $if: {
+            condition: { $get: "sameAddress" },
+            ...branches({
+              $if: {
+                condition: {
+                  $is: { left: { $get: "title" }, operator: "eq", right: "x" },
+                },
+                then: { state: { $get: "mailing.state" } },
+                else: { state: { $get: "applicant.address.state" } },
+              },
+            }),
+          },
+        },
+      });
+    },
+  );
+
   it("writes literal else of if on object target", async () => {
     const { result } = await document(`
       model WireAddress { @Mapping.from(Forms.Address.state) state?: string; }
@@ -541,6 +579,16 @@ describe("mappingDocument", () => {
       "else of other shape",
       "@Mapping.from(If<F.sameAddress, Then = F.mailing, Else = F.title>) value?: WireAddress;",
       "mapping-else-shape-mismatch",
+    ],
+    [
+      "nested if of other shapes",
+      '@Mapping.from(If<F.sameAddress, If<Is<F.title, "eq", "x">, F.mailing, F.title>, F.mailing>) value?: WireAddress;',
+      "mapping-else-shape-mismatch",
+    ],
+    [
+      "value field after literal then",
+      "@Mapping.from(If<F.sameAddress, null, F.title>) value?: WireAddress;",
+      "mapping-from-object-mismatch",
     ],
   ])("leaves out and reports %s", async (_, property, code) => {
     const [{ program }, diagnostics] = await Tester.compileAndDiagnose(
