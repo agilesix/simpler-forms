@@ -64,8 +64,8 @@ extern dec stage(target: ModelProperty, stage: EnumMember);
  * @Populate.value(Contact.applicantAddress, When<Not<Exists<Contact.mailingAddress>>>)
  * mailingAddress?: Address;
  *
- * alias Copied = When<Is<Contact.sameAsApplicant, "eq", true>>;
- * @UI.readOnly(Copied) @Populate.value(Contact.applicantAddress, Copied)
+ * @UI.readOnly(When<Is<Contact.sameAsApplicant, "eq", true>>)
+ * @Populate.value(Contact.applicantAddress, When<Is<Contact.sameAsApplicant, "eq", true>>)
  * shippingAddress?: Address;
  * ```
  *
