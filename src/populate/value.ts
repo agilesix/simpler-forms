@@ -1,4 +1,5 @@
 import {
+  type Diagnostic,
   type Enum,
   type EnumMember,
   isTemplateDeclaration,
@@ -11,10 +12,12 @@ import {
   type Expression,
   expressionFields,
   resolveExpression,
+  unwrapWhen,
 } from "../expressions/index.js";
 import { behind } from "../layout.js";
 import { modelProperties } from "../model.js";
 import {
+  declaredCondition,
   declaredValue,
   populationStages,
   populationSources,
@@ -29,11 +32,16 @@ export interface PopulatedValue {
    */
   expression: Expression;
   /**
-   * The stage it runs in: the latest stage among the sources and populated fields it reads,
-   * or the first.
+   * `@Populate.value`'s condition, with the same inputs as `expression`. Write the value only
+   * when it's true.
+   */
+  when?: Expression;
+  /**
+   * The stage it runs in: the latest stage among the sources and populated fields in
+   * `expression` and `when`, or the first.
    */
   stage: EnumMember;
-  /** The properties of the `@Populate.sources` model it reads, in the order it reads them. */
+  /** The `@Populate.sources` properties in `expression` and `when`, in order. */
   sources: ModelProperty[];
 }
 
@@ -63,21 +71,43 @@ function populatedValue(
     declarationInputs(p, prop.model),
   );
   if (!expression) return undefined;
-  const sources = sourcesRead(p, expression);
+  const condition = resolveCondition(p, prop, declarationInputs(p, prop.model));
+  if (condition && !condition.expression) return undefined;
+  const when = condition?.expression;
+  const read = [expression, ...(when ? [when] : [])];
+  const sources = sourcesRead(p, read);
   const members = [...stages.members.values()];
   let stage = inferStage(p, stages, sources);
   // Run in the latest stage among the populated fields it reads, too.
-  for (const field of expressionFields(expression)) {
+  for (const field of read.flatMap((e) => expressionFields(e))) {
     if (field.input === populationSources(p)) continue;
     // Each step can be populated: `Path<[F.org, Organization.uei]>` reads a populated `org`.
-    for (const read of field.path) {
-      if (path.includes(read)) continue;
-      const other = populatedValue(p, read, [...path, prop]);
+    for (const step of field.path) {
+      // Skip the field itself. A condition such as `Not<Exists<…>>` reads its answer before
+      // the write.
+      if (step === prop || path.includes(step)) continue;
+      const other = populatedValue(p, step, [...path, prop]);
       if (other && members.indexOf(other.stage) > members.indexOf(stage))
         stage = other.stage;
     }
   }
-  return { expression, stage, sources };
+  return { expression, ...(when ? { when } : {}), stage, sources };
+}
+
+/**
+ * Resolve a field's `@Populate.value` condition against `inputs`. Return undefined when it has
+ * none.
+ */
+export function resolveCondition(
+  p: Program,
+  prop: ModelProperty,
+  inputs: Model[],
+): { expression?: Expression; diagnostics: Diagnostic[] } | undefined {
+  const argument = declaredCondition(p, prop);
+  if (!argument) return undefined;
+  return resolveExpression(p, unwrapWhen(p, argument) ?? argument, inputs, {
+    condition: "@Populate.value's condition",
+  });
 }
 
 /** The inputs a declaration's paths start at: its model, the models that contain it, then the sources. */
@@ -87,14 +117,14 @@ export function declarationInputs(p: Program, model: Model): Model[] {
   return [model, ...outer, ...(sources ? [sources] : [])];
 }
 
-/** The `@Populate.sources` properties an expression reads, each once. */
+/** The `@Populate.sources` properties in `expressions`, each once. */
 export function sourcesRead(
   p: Program,
-  expression: Expression,
+  expressions: Expression[],
 ): ModelProperty[] {
   const sources = populationSources(p);
   const out: ModelProperty[] = [];
-  for (const field of expressionFields(expression))
+  for (const field of expressions.flatMap((e) => expressionFields(e)))
     if (field.input === sources && !out.includes(field.path[0]))
       out.push(field.path[0]);
   return out;

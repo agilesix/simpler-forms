@@ -494,6 +494,96 @@ describe("resolvePopulation", () => {
   });
 });
 
+describe("condition", () => {
+  const CONTACT = `
+    model Contact {
+      @Populate.value(Exists<Path<[Sources.organization, Organization.uei]>>)
+      isOrganization?: boolean;
+      @Populate.value(
+        Path<[Sources.organization, Organization.name]>,
+        When<Is<Contact.isOrganization, "eq", true>>
+      )
+      organizationName?: string;
+      applicantName?: string;
+      @Populate.value(Contact.applicantName, When<Not<Exists<Contact.preferredName>>>)
+      preferredName?: string;
+      notes?: string;
+    }
+  `;
+
+  it("returns the condition and its $-JSON", async () => {
+    const p = await compile(CONTACT);
+    const all = populations(p, "Contact");
+    expect(all.organizationName.when?.json).toEqual({
+      $is: { left: { $get: "isOrganization" }, operator: "eq", right: true },
+    });
+    expect(all.isOrganization.when).toBeUndefined();
+    expect(
+      propPopulation(p, resolve(p, "Contact.organizationName"))!.when?.kind,
+    ).toBe("is");
+  });
+
+  it("allows a condition on the field's own answer", async () => {
+    const p = await compile(CONTACT);
+    const all = populations(p, "Contact");
+    expect(all.preferredName.when?.json).toEqual({
+      $not: { $exists: { $get: "preferredName" } },
+    });
+    expect(all.preferredName.dependsOn).toEqual([]);
+    expect(all.preferredName.order).toBe(1);
+  });
+
+  it("orders value after populated fields in its condition", async () => {
+    const p = await compile(CONTACT);
+    const all = populations(p, "Contact");
+    expect(all.organizationName.dependsOn).toEqual([all.isOrganization]);
+    expect(all.organizationName.order).toBe(2);
+  });
+
+  it("runs in latest stage of sources in its condition", async () => {
+    const p = await compile(`
+      model Signature {
+        name?: string;
+        @Populate.value(
+          Signature.name,
+          When<Exists<Path<[Sources.submission, Submission.date]>>>
+        )
+        signedBy?: string;
+      }
+    `);
+    const { signedBy } = populations(p, "Signature");
+    expect(signedBy.stage.name).toBe("post");
+    expect(signedBy.sources.map((s) => s.name)).toEqual(["submission"]);
+  });
+
+  it.each([
+    [
+      "condition that isn't true or false",
+      `model Contact {
+         name?: string;
+         @Populate.value(Contact.name, When<Contact.name>) copy?: string;
+       }`,
+      "expression-condition-not-boolean",
+      "@Populate.value's condition must be true or false, but name is a string.",
+    ],
+    [
+      "loop through a condition",
+      `model Loop {
+         x?: string;
+         @Populate.value(Loop.x, When<Exists<Loop.b>>) a?: string;
+         @Populate.value(Loop.a) b?: string;
+       }`,
+      "populate-cycle",
+      "a reads itself through Loop.a -> Loop.b -> Loop.a. Remove one of the values in the loop.",
+    ],
+  ])("reports %s", async (_, body, code, message) => {
+    expectDiagnostics(await diagnose(body), {
+      code: `simpler-forms/${code}`,
+      message,
+    });
+  });
+});
+
 describe("$onValidate", () => {
   it("reports populated values inside list of lists", async () => {
     expectDiagnostics(

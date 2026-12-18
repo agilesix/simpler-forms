@@ -51,10 +51,22 @@ extern dec stage(target: ModelProperty, stage: EnumMember);
  * `expr` starts at this field's model, at a model that contains it, or at the
  * `@Populate.sources` model. Add `@UI.readOnly` to keep the applicant from editing it.
  *
+ * With a `condition`, write the value only when the condition is true; otherwise leave the
+ * answer unchanged. The condition uses the same inputs as `expr`. It reads this field's answer
+ * before the write, so `When<Not<Exists<…>>>` fills a blank field and keeps the applicant's
+ * edits.
+ *
  * ```typespec
  * @Populate.value(Sum<[Budget.federal, Budget.nonFederal]>) total?: Money;
  * @Populate.value(Multiply<[Budget.total, Budget.rate, 0.01]>) share?: Money;
  * @Populate.value(Path<[Sources.submission, Submission.date]>) dateSigned?: string;
+ *
+ * @Populate.value(Contact.applicantAddress, When<Not<Exists<Contact.mailingAddress>>>)
+ * mailingAddress?: Address;
+ *
+ * alias Copied = When<Is<Contact.sameAsApplicant, "eq", true>>;
+ * @UI.readOnly(Copied) @Populate.value(Contact.applicantAddress, Copied)
+ * shippingAddress?: Address;
  * ```
  *
  * The result field's type decides how a number is written. A money field, whose scalar
@@ -63,4 +75,4 @@ extern dec stage(target: ModelProperty, stage: EnumMember);
  * values are all money, such as a menu of amounts, counts as money. A list field takes a list,
  * such as `Each<…>`, and each item follows the same rules.
  */
-extern dec value(target: ModelProperty, expr: unknown);
+extern dec value(target: ModelProperty, expr: unknown, condition?: When);

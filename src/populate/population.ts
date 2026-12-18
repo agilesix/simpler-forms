@@ -23,7 +23,7 @@ import {
   populationStages,
   populationSources,
 } from "./registrations.js";
-import { inferStage, sourcesRead } from "./value.js";
+import { inferStage, resolveCondition, sourcesRead } from "./value.js";
 
 /** A `@Populate.value` at one place in a form. */
 export interface Population {
@@ -49,13 +49,18 @@ export interface Population {
    */
   json: unknown;
   /**
-   * The stage it runs in: the latest stage among the sources and populated fields it reads,
-   * or the first.
+   * `@Populate.value`'s condition, with fields read like `expression`'s, and its `$`-JSON. Write
+   * the value only when the condition is true.
+   */
+  when?: { expression: Expression; json: unknown };
+  /**
+   * The stage it runs in: the latest stage among the sources and populated fields in
+   * `expression` and `when`, or the first.
    */
   stage: EnumMember;
-  /** The properties of the `@Populate.sources` model it reads, in the order it reads them. */
+  /** The `@Populate.sources` properties in `expression` and `when`, in order. */
   sources: ModelProperty[];
-  /** The populated fields that this value reads in this form. Each runs before it. */
+  /** The other populated fields in `expression` and `when`. Each runs before this value. */
   dependsOn: Population[];
   /** 1 when it reads no populated field, otherwise one more than the highest of `dependsOn`. */
   order: number;
@@ -107,8 +112,12 @@ export function resolvePopulation(
       ...(sources ? [sources] : []),
     ];
     const resolved = resolveExpression(p, argument, inputs);
-    if (!resolved.expression) {
-      diagnostics.push(...resolved.diagnostics);
+    const condition = resolveCondition(p, prop, inputs);
+    if (!resolved.expression || (condition && !condition.expression)) {
+      diagnostics.push(
+        ...resolved.diagnostics,
+        ...(condition?.diagnostics ?? []),
+      );
       return;
     }
     const scopeOf = new Map(scopes.map((s) => [s.model, s]));
@@ -145,6 +154,7 @@ export function resolvePopulation(
       };
     };
     const expression = mapFields(resolved.expression, reroot);
+    const when = condition && mapFields(condition.expression!, reroot);
     if (problem) return;
     const absolute = (field: FieldExpression) =>
       field.input === sources
@@ -152,7 +162,8 @@ export function resolvePopulation(
         : field.input === form
           ? field.path
           : [...list!.path, ...field.path];
-    const found = sourcesRead(p, expression);
+    const read = [expression, ...(when ? [when] : [])];
+    const found = sourcesRead(p, read);
     const declared = withoutNull(prop.type);
     const type = isList(declared)
       ? (declared as Model).indexer!.value
@@ -163,6 +174,9 @@ export function resolvePopulation(
       ...(list ? { list } : {}),
       expression,
       json: expressionJson(expression, options),
+      ...(when
+        ? { when: { expression: when, json: expressionJson(when, options) } }
+        : {}),
       stage: inferStage(p, stages, found),
       sources: found,
       dependsOn: [],
@@ -172,10 +186,12 @@ export function resolvePopulation(
     populations.push(population);
     reads.set(
       population,
-      placesRead(expression, absolute).map(({ path, whole }) => ({
-        key: names(path),
-        whole,
-      })),
+      read.flatMap((e) =>
+        placesRead(e, absolute).map(({ path, whole }) => ({
+          key: names(path),
+          whole,
+        })),
+      ),
     );
   };
 

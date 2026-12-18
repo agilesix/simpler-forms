@@ -31,6 +31,13 @@ export const declaredValue = (
 ): DecoratorArgument | undefined =>
   getDecoratorArguments(prop, "SimplerForms.Populate.value")[0]?.[0];
 
+/** A field's `@Populate.value` condition: the `When<…>` argument, if it has one. */
+export const declaredCondition = (
+  _p: Program,
+  prop: ModelProperty,
+): DecoratorArgument | undefined =>
+  getDecoratorArguments(prop, "SimplerForms.Populate.value")[0]?.[1];
+
 /** Whether a property has a `@Populate.value`. */
 export const propPopulated = (p: Program, prop: ModelProperty): boolean =>
   declaredValue(p, prop) !== undefined;

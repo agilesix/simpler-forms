@@ -240,10 +240,14 @@ model Budget {
   a list, such as `Each<…>`, and each item follows the same rules.
 - **Editability is the author's choice.** `@Populate.value` writes nothing to the JSON Schema
   or the UI schema. Add `@UI.readOnly` to keep the applicant from editing a value.
+- **A condition decides when the value is written.** `@Populate.value(expr, When<…>)` writes
+  the value only when the condition is true, and leaves the answer unchanged otherwise. Give
+  `@UI.readOnly` the same condition to lock a copied answer only when it's copied, or use
+  `When<Not<Exists<…>>>` for a default the applicant can change.
 
 An emitter reads a form's values with `resolvePopulation`, which gives each one's path, the
-list it runs once per item of, its expression and `$`-JSON, its stage, the sources it reads,
-and its order. Read the expression to tell a form field from a source: each field's `input` is
+list it runs once per item of, its expression and `$`-JSON, its condition, its stage, the
+sources it reads, and its order. Read the expression to tell a form field from a source: each field's `input` is
 the form, the list's item, or the sources model. The `$`-JSON writes a source field and a form
 field with the same path the same way, such as `submission.date`.
 

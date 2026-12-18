@@ -28,6 +28,7 @@ import {
   declarationInputs,
   type PopulatedValue,
   propPopulation,
+  resolveCondition,
 } from "./value.js";
 
 /**
@@ -58,13 +59,15 @@ export function checkPopulation(p: Program): void {
       continue;
     }
     if (!prop.model) continue;
-    const resolved = resolveExpression(
-      p,
-      argument,
-      declarationInputs(p, prop.model),
-    );
-    if (!resolved.expression) {
-      if (!repeated) p.reportDiagnostics(resolved.diagnostics);
+    const inputs = declarationInputs(p, prop.model);
+    const resolved = resolveExpression(p, argument, inputs);
+    const condition = resolveCondition(p, prop, inputs);
+    if (!resolved.expression || (condition && !condition.expression)) {
+      if (!repeated)
+        p.reportDiagnostics([
+          ...resolved.diagnostics,
+          ...(condition?.diagnostics ?? []),
+        ]);
       continue;
     }
     values.set(prop, propPopulation(p, prop)!);
@@ -180,10 +183,17 @@ function checkCycles(
 ): void {
   // A value reads each property on its path in the model it starts from, so a path on a
   // copy's own model reads the copy's property, and Path<[F.b, X.y]> reads a populated b.
-  const reads = (prop: ModelProperty) =>
-    expressionFields(values.get(prop)!.expression).flatMap((f) =>
-      f.path.filter((step) => values.has(step)),
-    );
+  // Skip the field in its own condition, which reads the answer before the write.
+  const reads = (prop: ModelProperty) => {
+    const { expression, when } = values.get(prop)!;
+    const fromCondition = when
+      ? expressionFields(when).flatMap((f) => f.path.filter((s) => s !== prop))
+      : [];
+    return [
+      ...expressionFields(expression).flatMap((f) => f.path),
+      ...fromCondition,
+    ].filter((step) => values.has(step));
+  };
   const reported = new Set<string>();
   const done = new Set<ModelProperty>();
   const visit = (

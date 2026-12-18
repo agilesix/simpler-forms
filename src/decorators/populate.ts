@@ -46,13 +46,15 @@ export const $populateStage = (
 const reportedDuplicates = new WeakMap<object, WeakSet<object>>();
 
 /**
- * Mark the field, and report a second `@Populate.value` on it. `declaredValue` reads the
- * expression from the decorator's application, which TypeSpec keeps with its syntax.
+ * Mark the field, and report a second `@Populate.value` on it. `declaredValue` and
+ * `declaredCondition` read the arguments from the decorator's application, which TypeSpec
+ * keeps with its syntax.
  */
 export function $populateValue(
   ctx: Ctx,
   target: ModelProperty,
   _expr: Type,
+  _condition?: Type,
 ): void {
   const populated = ctx.program.stateSet(stateKeys.populateValue);
   if (populated.has(target)) {
