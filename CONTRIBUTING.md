@@ -34,6 +34,7 @@ src/            the library implementation
   model.ts        typed accessors over decorator state
   mapping/        mappingDocument: a form's mapping in one target, shaped like the target
   expressions/    expression templates read as a typed tree and written as $-JSON
+  conditions/     condition decorators as JSON Forms rules and JSON Schema if/then
   forms.ts        which @Meta.form models are published, and with which layout
   layout.ts       resolves a @UI.layout's references, placements and conditions
   validate.ts     $onValidate: cross-cutting checks reported as diagnostics

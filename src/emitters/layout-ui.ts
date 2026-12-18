@@ -1,4 +1,4 @@
-import type { Diagnostic, Program } from "@typespec/compiler";
+import type { Diagnostic, Model, Program } from "@typespec/compiler";
 import { getDoc } from "@typespec/compiler";
 import { createDiagnostic } from "../lib.js";
 import {
@@ -8,20 +8,36 @@ import {
   behind,
   isList,
 } from "../layout.js";
-import { inheritEnablement, mergeRules } from "./rules.js";
 import {
-  type AtomicCondition,
+  addElementRule,
+  dropReadOnlyEnablement,
+  inheritEnablement,
+  replaceElementRules,
+  sectionRules,
+  unwrap,
+  wrapVisibility,
+} from "./rules.js";
+import {
   modelLabel,
+  modelProperties,
   propHelpText,
   propLabel,
+  propReadOnly,
   propWidget,
   readBlock,
 } from "../model.js";
 import {
+  type NestedFieldRule,
   type UiNode,
+  type UiOptions,
+  addRule,
+  applyNestedFieldRules,
   emitBlockUi,
-  jsonFormsCondition,
+  itemReadOnly,
   layoutSource,
+  markAllReadOnly,
+  markReadOnly,
+  propRules,
   propertyUi,
   rescopeUi,
 } from "./block-ui.js";
@@ -56,6 +72,63 @@ function build(
   const excludedUnder = (path: string[]) =>
     excluded.filter((k) => k.startsWith(`${key(path)}.`));
 
+  const placedRules = nestedFieldRules(program, layout.presented);
+  /**
+   * Outside a list, a layout adds the rules properties and models set on fields inside them
+   * itself, wherever it places each field. Inside a list, the item's own layout adds them.
+   */
+  const placesNestedFields = (node: FieldNode) =>
+    !node.scopeBase.length && !isList(node.prop.type);
+  const uiOptions = (node: FieldNode): UiOptions =>
+    placesNestedFields(node) ? { nestedFieldRules: false } : {};
+  /** The rules on fields in `node`'s subtree, except the subtrees of entries it lists. */
+  const rulesFor = (node: FieldNode) => {
+    const listed = fieldPaths(node.listed ?? []);
+    const inside = (path: string[]) =>
+      startsWith(path, node.path) &&
+      !listed.some((child) => startsWith(path, child));
+    return {
+      nestedFields: placedRules.nestedFields.filter((r) =>
+        inside(dataPath(r.scope)),
+      ),
+      // Include read-only objects that contain the field, which a layout can place elsewhere.
+      readOnly: placedRules.readOnly.filter(
+        (scope) =>
+          inside(dataPath(scope)) || startsWith(node.path, dataPath(scope)),
+      ),
+    };
+  };
+
+  /** Each node's enclosing field entry path, or `[]` at the top level. */
+  const enclosing = new Map<LayoutNode, string[]>();
+  const mark = (nodes: LayoutNode[], path: string[]) => {
+    for (const node of nodes) {
+      enclosing.set(node, path);
+      if (node.kind === "field") mark(node.listed ?? [], node.path);
+      else mark(node.children, path);
+    }
+  };
+  mark(layout.sections, []);
+  /**
+   * Rules on the objects between `node` and its enclosing field entry. The layout renders no
+   * element for these objects, so add their rules to `node`.
+   */
+  const skippedRules = (node: FieldNode) => {
+    const outer = enclosing.get(node) ?? [];
+    const base = startsWith(node.path, outer) ? outer.length : 0;
+    const skipped = (scope: string) => {
+      const path = dataPath(scope);
+      return (
+        path.length > base &&
+        path.length < node.path.length &&
+        startsWith(node.path, path)
+      );
+    };
+    return [...placedRules.own, ...placedRules.nestedFields]
+      .filter((r) => skipped(r.scope))
+      .map((r) => r.rule as Parameters<typeof addElementRule>[1]);
+  };
+
   const help = (entry: FieldNode["entry"]) =>
     propHelpText(program, entry) ?? getDoc(program, entry);
 
@@ -76,13 +149,8 @@ function build(
         ...(description ? { description } : {}),
         ...(widget ? { widget } : {}),
       };
-    // A layout's condition replaces the field's own for this occurrence.
-    if (node.condition)
-      out.rule = {
-        effect: node.condition.effect,
-        condition: allOf(node.condition.conditions),
-      };
-    return out;
+    // A layout's condition replaces the field's own of the same kind for this occurrence.
+    return replaceElementRules(out, node.conditions ?? []);
   };
 
   /** The fields of `node`'s type that no entry lists, in their model's order. */
@@ -92,7 +160,11 @@ function build(
     const list = isList(node.prop.type);
     const base = list ? node.path : node.scopeBase;
     const steps = list ? [] : node.path.slice(node.scopeBase.length);
-    const own = emitBlockUi(program, layoutSource(program, inner));
+    const own = emitBlockUi(
+      program,
+      layoutSource(program, inner),
+      uiOptions(node),
+    );
     // A single-value question has no fields to lay out.
     if (!own.elements) return [];
     return own.elements
@@ -103,7 +175,7 @@ function build(
 
   const fieldUi = (node: FieldNode): UiNode[] => {
     const own = rescopeAll(
-      propertyUi(program, node.prop),
+      propertyUi(program, node.prop, uiOptions(node)),
       node.path.slice(node.scopeBase.length, -1),
     );
     let ui: UiNode | undefined;
@@ -114,7 +186,10 @@ function build(
           ...own,
           options: {
             ...(own.options ?? {}),
-            detail: { type: "Group", elements },
+            detail: itemReadOnly(program, node.prop).reduce(markReadOnly, {
+              type: "Group",
+              elements,
+            } as UiNode),
           },
         };
       } else if (own.type === "Group") {
@@ -138,15 +213,25 @@ function build(
     }
     if (!ui) return [];
     ui = present(ui, node);
+    if (
+      ui.type !== "Control" &&
+      !isList(node.prop.type) &&
+      propReadOnly(program, node.prop)
+    )
+      ui = markAllReadOnly(ui);
+    if (placesNestedFields(node)) {
+      ui = applyNestedFieldRules(ui, rulesFor(node));
+      ui = skippedRules(node).reduce(addElementRule, ui);
+    }
+    for (const { scope, effect, condition } of node.targets ?? [])
+      ui = addRule(ui, scope, { effect, condition });
     if (node.flatten && ui.type === "Group" && !isList(node.prop.type)) {
-      // An element has one rule, so combine the field's rule with each child's own.
-      const rule = ui.rule as Parameters<typeof mergeRules>[1] | undefined;
+      // Add the field's rules to each child's own.
+      const rules = [ui.showRule, ui.rule].filter(Boolean) as Parameters<
+        typeof addElementRule
+      >[1][];
       return (ui.elements ?? []).map((child) =>
-        !rule
-          ? child
-          : child.rule
-            ? { ...child, rule: mergeRules(child.rule as typeof rule, rule) }
-            : { ...child, rule },
+        rules.reduce(addElementRule, child),
       );
     }
     return [ui];
@@ -169,8 +254,9 @@ function build(
     return nodeUi(flat).map((ui) => {
       if (ui.type === "Group" && ui.label) return ui;
       if (ui.type === "Group") return { ...ui, label: node.entry.name };
-      // The section carries the control's rule and description: they are about the section.
-      const { rule, ...control } = ui;
+      // Give the section the control's visibility rule and description, which are about the
+      // section. Leave the enablement rule on a control that has both.
+      const { section: rule, control } = sectionRules(ui);
       const { description, ...options } = control.options ?? {};
       if (control.options)
         if (Object.keys(options).length) control.options = options;
@@ -200,15 +286,80 @@ function build(
   };
 
   // JSON Forms ignores a layout's enablement for a control with its own enable rule.
-  const combined = inheritEnablement(ui);
+  const combined = inheritEnablement(
+    wrapVisibility(dropReadOnlyEnablement(ui)),
+  );
   return { ui: combined, diagnostics: duplicateLabels(layout, combined) };
 }
 
-/** One JSON Forms condition that holds while every one of `conditions` holds. */
-const allOf = (conditions: AtomicCondition[]): Record<string, unknown> =>
-  conditions.length === 1
-    ? jsonFormsCondition(conditions[0])
-    : { type: "AND", conditions: conditions.map(jsonFormsCondition) };
+/**
+ * The rules every property and model in `form` sets on fields inside it, scoped from the form:
+ * each rule with its field's scope, and the scopes of fields made read-only without a
+ * condition. Stops at lists, whose items lay out their own.
+ */
+function nestedFieldRules(
+  program: Program,
+  form: Model,
+): {
+  nestedFields: NestedFieldRule[];
+  readOnly: string[];
+  own: NestedFieldRule[];
+} {
+  const nestedFields: NestedFieldRule[] = [];
+  const readOnly: string[] = [];
+  const own: NestedFieldRule[] = [];
+  const add = (rules: ReturnType<typeof propRules>, path: string[]) => {
+    for (const { scope, rule } of rules.nestedFields) {
+      const node = rescopeAll({ type: "Control", scope, rule }, path);
+      nestedFields.push({
+        scope: node.scope!,
+        rule: node.rule as NestedFieldRule["rule"],
+      });
+    }
+    for (const scope of rules.readOnly)
+      readOnly.push(rescopeAll({ type: "Control", scope }, path).scope!);
+  };
+  const visit = (model: Model, path: string[], seen: Set<Model>) => {
+    if (seen.has(model)) return;
+    add(propRules(program, model), path);
+    for (const prop of modelProperties(model)) {
+      const rules = propRules(program, prop);
+      add(rules, path);
+      for (const rule of rules.own) {
+        const node = rescopeAll(
+          { type: "Control", scope: `#/properties/${prop.name}`, rule },
+          path,
+        );
+        own.push({
+          scope: node.scope!,
+          rule: node.rule as NestedFieldRule["rule"],
+        });
+      }
+      if (propReadOnly(program, prop))
+        readOnly.push(
+          rescopeAll(
+            { type: "Control", scope: `#/properties/${prop.name}` },
+            path,
+          ).scope!,
+        );
+      const inner = behind(prop.type);
+      if (inner && !isList(prop.type))
+        visit(inner, [...path, prop.name], new Set([...seen, model]));
+    }
+  };
+  visit(form, [], new Set());
+  return { nestedFields, readOnly, own };
+}
+
+/** The paths of the fields `nodes` place, looking through groups but not into fields. */
+function fieldPaths(nodes: LayoutNode[]): string[][] {
+  return nodes.flatMap((node) =>
+    node.kind === "field" ? [node.path] : fieldPaths(node.children),
+  );
+}
+
+const startsWith = (path: string[], prefix: string[]) =>
+  prefix.every((step, i) => path[i] === step);
 
 /** Re-prefix a node's scopes with each of `steps`, outermost first. */
 function rescopeAll(node: UiNode, steps: string[]): UiNode {
@@ -265,7 +416,7 @@ function duplicateLabels(layout: ResolvedLayout, ui: UiNode): Diagnostic[] {
     node.label ?? (node.scope ? dataPath(node.scope).slice(-1)[0] : undefined);
   const visit = (node: UiNode, where: string) => {
     const seen = new Map<string, UiNode>();
-    for (const child of node.elements ?? []) {
+    for (const child of (node.elements ?? []).map(unwrap)) {
       const label = name(child);
       const first = label === undefined ? undefined : seen.get(label);
       if (label !== undefined && first)

@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
 import type { UiNode } from "../src/emitters/block-ui.js";
 import {
+  addElementRule,
   inheritEnablement,
   mergeRules,
   negate,
+  wrapVisibility,
 } from "../src/emitters/rules.js";
 
 const MISSING = {
@@ -173,5 +175,132 @@ describe("inheritEnablement", () => {
     },
   ])("leaves $ui unchanged", ({ node }) => {
     expect(inheritEnablement(node as UiNode)).toEqual(node);
+  });
+});
+
+describe("addElementRule", () => {
+  const state: UiNode = { type: "Control", scope: "#/properties/state" };
+
+  it.each([
+    {
+      rules: "two SHOW rules",
+      own: { effect: "SHOW", condition: notUsa },
+      added: { effect: "SHOW", condition: unchecked },
+      ruled: {
+        rule: {
+          effect: "SHOW",
+          condition: { type: "AND", conditions: [notUsa, unchecked] },
+        },
+      },
+    },
+    {
+      rules: "ENABLE rule and DISABLE rule",
+      own: { effect: "ENABLE", condition: isUsa },
+      added: { effect: "DISABLE", condition: checked },
+      ruled: {
+        rule: {
+          effect: "ENABLE",
+          condition: { type: "AND", conditions: [isUsa, unchecked] },
+        },
+      },
+    },
+    {
+      rules: "SHOW rule and ENABLE rule",
+      own: { effect: "SHOW", condition: notUsa },
+      added: { effect: "ENABLE", condition: unchecked },
+      ruled: {
+        rule: { effect: "ENABLE", condition: unchecked },
+        showRule: { effect: "SHOW", condition: notUsa },
+      },
+    },
+    {
+      rules: "DISABLE rule and SHOW rule",
+      own: { effect: "DISABLE", condition: checked },
+      added: { effect: "SHOW", condition: notUsa },
+      ruled: {
+        rule: { effect: "DISABLE", condition: checked },
+        showRule: { effect: "SHOW", condition: notUsa },
+      },
+    },
+  ])("combines only rules of one kind ($rules)", ({ own, added, ruled }) => {
+    expect(addElementRule({ ...state, rule: own }, added)).toEqual({
+      ...state,
+      ...ruled,
+    });
+  });
+});
+
+describe("wrapVisibility", () => {
+  const province: UiNode = {
+    type: "Control",
+    scope: "#/properties/province",
+    rule: { effect: "ENABLE", condition: unchecked },
+    showRule: { effect: "SHOW", condition: notUsa },
+  };
+  const wrapped: UiNode = {
+    type: "VerticalLayout",
+    rule: { effect: "SHOW", condition: notUsa },
+    elements: [
+      {
+        type: "Control",
+        scope: "#/properties/province",
+        rule: { effect: "ENABLE", condition: unchecked },
+      },
+    ],
+  };
+
+  it("writes visibility rule on VerticalLayout around element", () => {
+    expect(
+      wrapVisibility({ type: "Group", elements: [province] }).elements,
+    ).toEqual([wrapped]);
+  });
+
+  it("writes visibility rule on VerticalLayout inside list's detail", () => {
+    const list: UiNode = {
+      type: "Control",
+      scope: "#/properties/sites",
+      options: { detail: { type: "Group", elements: [province] } },
+    };
+    expect(wrapVisibility(list).options?.detail).toEqual({
+      type: "Group",
+      elements: [wrapped],
+    });
+  });
+});
+
+describe("inheritEnablement inside visibility wrapper", () => {
+  it("adds layout's enable rule to wrapped control's own enable rule", () => {
+    const ui: UiNode = {
+      type: "Group",
+      rule: { effect: "DISABLE", condition: checked },
+      elements: [
+        {
+          type: "VerticalLayout",
+          rule: { effect: "SHOW", condition: notUsa },
+          elements: [
+            {
+              type: "Control",
+              scope: "#/properties/province",
+              rule: { effect: "ENABLE", condition: isUsa },
+            },
+          ],
+        },
+      ],
+    };
+    const [wrapper] = inheritEnablement(ui).elements!;
+    expect(wrapper).toEqual({
+      type: "VerticalLayout",
+      rule: { effect: "SHOW", condition: notUsa },
+      elements: [
+        {
+          type: "Control",
+          scope: "#/properties/province",
+          rule: {
+            effect: "ENABLE",
+            condition: { type: "AND", conditions: [isUsa, unchecked] },
+          },
+        },
+      ],
+    });
   });
 });

@@ -2,7 +2,7 @@ import { createTester, expectDiagnostics } from "@typespec/compiler/testing";
 import { fileURLToPath } from "url";
 import { describe, expect, it } from "vitest";
 import { snakeCase } from "../src/casing.js";
-import { Tester, formMeta } from "./tester.js";
+import { formMeta } from "./tester.js";
 
 /** The emitter composes `@typespec/json-schema`, so these fixtures load it as well. */
 const EmitTester = createTester(fileURLToPath(new URL("..", import.meta.url)), {
@@ -55,11 +55,13 @@ const spec = `
     enum ContactKind { individual, organization }
 
     ${formMeta("contact-form")}
-    @Validation.requiredPaths("primaryContact.name.firstName")
+    @Validation.required(
+      Path<[ContactForm.primaryContact, KeyContact.name, PersonName.firstName]>
+    )
     model ContactForm {
       contactKind?: ContactKind;
-      @UI.visibleWhen(ContactForm.contactKind, ContactKind.organization)
-      @Validation.requiredWhen(ContactForm.contactKind, ContactKind.organization)
+      @UI.visible(When<Is<ContactForm.contactKind, "eq", ContactKind.organization>>)
+      @Validation.required(When<Is<ContactForm.contactKind, "eq", ContactKind.organization>>)
       organizationName?: string;
       primaryContact?: KeyContact;
       keyContacts?: KeyContact[];
@@ -123,8 +125,6 @@ describe("snake property casing", () => {
   it("renames required paths resolved from TypeSpec names", async () => {
     const artifact = await emit(spec, "snake");
     const schema = artifact("forms/contact-form/schema.json");
-    expect(schema.required).toEqual(["primary_contact"]);
-    expect(schema.properties.primary_contact.required).toEqual(["name"]);
     expect(schema.properties.primary_contact.properties.name.required).toEqual([
       "first_name",
     ]);
@@ -233,25 +233,7 @@ describe("snake property casing", () => {
   });
 });
 
-describe("string paths under snake casing", () => {
-  it("reject a snake case path with the authored name", async () => {
-    const diagnostics = await Tester.diagnose(`
-      import "simpler-forms";
-      using SimplerForms;
-      namespace Forms {
-        ${formMeta("path-check")}
-        @Validation.requiredPaths("first_name")
-        model PathCheck { firstName?: string; }
-      }
-    `);
-    expectDiagnostics(diagnostics, {
-      code: "simpler-forms/cardinality-path-unresolved",
-      message: /"first_name"/,
-    });
-  });
-});
-
-describe("@Validation.requiredPaths on a model", () => {
+describe("@Validation.required on a model", () => {
   it("adds to what the model already requires", async () => {
     const read = await emit(`
       import "simpler-forms";
@@ -265,7 +247,7 @@ describe("@Validation.requiredPaths on a model", () => {
 
         /** A contact whose email is required too. */
         @Meta.question(#{ id: "person/contact/emailed" })
-        @Validation.requiredPaths("email")
+        @Validation.required(EmailedContact.email)
         model EmailedContact { ...Contact; role: string; }
       }
     `);

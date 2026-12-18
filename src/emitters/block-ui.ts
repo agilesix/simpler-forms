@@ -1,91 +1,26 @@
 import type { Model, ModelProperty, Program } from "@typespec/compiler";
 import { getDoc } from "@typespec/compiler";
 import {
-  AtomicCondition,
+  ConditionProblem,
+  jsonFormsCondition,
+  ownCondition,
+  conditionDeclarations,
+} from "../conditions/index.js";
+import { addElementRule, mergeRules } from "./rules.js";
+import {
   Block,
-  Condition,
   childBlock,
   modelLabel,
   modelOrder,
   modelProperties,
-  propEnabledWhen,
   propLabel,
   propOmit,
   propReadOnly,
-  propReadOnlyWhen,
-  propVisibleWhen,
   propWidget,
   readBlock,
 } from "../model.js";
 
-/** An answered value: not null, not blank, not an empty list. */
-const answeredSchema = {
-  not: {
-    anyOf: [{ type: "null" }, { const: "" }, { type: "array", maxItems: 0 }],
-  },
-};
-
-/**
- * Matches an unanswered source, including a missing one: Ajv fails every type for a missing
- * value, so a rule without `failWhenUndefined` passes it to `not` every type.
- */
-const unansweredSchema = {
-  anyOf: [
-    {
-      not: {
-        type: ["null", "boolean", "object", "array", "number", "string"],
-      },
-    },
-    { type: "null" },
-    { const: "" },
-    { type: "array", maxItems: 0 },
-  ],
-};
-
-const conditionSchema = (
-  condition: AtomicCondition,
-): Record<string, unknown> =>
-  condition.operator === "in"
-    ? { enum: condition.values }
-    : condition.operator === "countAtLeast"
-      ? { type: "array", minItems: condition.minimum }
-      : condition.operator === "present"
-        ? answeredSchema
-        : condition.operator === "notEquals"
-          ? condition.requiresAnswer
-            ? { allOf: [answeredSchema, { not: { const: condition.value } }] }
-            : { not: { const: condition.value } }
-          : condition.orUnanswered
-            ? { anyOf: [unansweredSchema, { const: condition.value }] }
-            : { const: condition.value };
-
-/** A condition over the block root, used only for the bounded cross-field disjunction. */
-const rootConditionSchema = (
-  condition: AtomicCondition,
-): Record<string, unknown> => {
-  let schema = conditionSchema(condition);
-  for (const step of [...condition.sourcePath].reverse()) {
-    schema = { properties: { [step]: schema }, required: [step] };
-  }
-  return schema;
-};
-
-export const jsonFormsCondition = (
-  condition: Condition,
-): Record<string, unknown> =>
-  condition.operator === "any"
-    ? {
-        scope: "#",
-        schema: { anyOf: condition.predicates.map(rootConditionSchema) },
-      }
-    : {
-        scope: `#/${condition.sourcePath.map((step) => `properties/${step}`).join("/")}`,
-        schema: conditionSchema(condition),
-        // JSON Forms passes a condition whose source is absent unless told otherwise.
-        ...(condition.operator === "notEquals" && condition.requiresAnswer
-          ? { failWhenUndefined: true }
-          : {}),
-      };
+type Rule = Parameters<typeof mergeRules>[0];
 
 export interface UiNode {
   type: string;
@@ -95,6 +30,11 @@ export interface UiNode {
   elements?: UiNode[];
   options?: Record<string, unknown>;
   rule?: Record<string, unknown>;
+  /**
+   * The visibility rule of an element whose `rule` is an enablement rule. `wrapVisibility`
+   * writes it on a VerticalLayout around the element.
+   */
+  showRule?: Record<string, unknown>;
 }
 
 /** Re-prefix a rule's condition, and each condition an AND or OR combines, under `propName`. */
@@ -131,12 +71,15 @@ export function rescopeUi(node: UiNode, propName: string): UiNode {
   if (typeof out.scope === "string" && out.scope.startsWith("#/")) {
     out.scope = `#/properties/${propName}/${out.scope.slice(2)}`;
   }
-  const condition = out.rule?.condition as Record<string, unknown> | undefined;
-  if (condition)
-    out.rule = {
-      ...out.rule,
-      condition: rescopeCondition(condition, propName),
-    };
+  for (const key of ["rule", "showRule"] as const) {
+    const condition = out[key]?.condition as
+      Record<string, unknown> | undefined;
+    if (condition)
+      out[key] = {
+        ...out[key],
+        condition: rescopeCondition(condition, propName),
+      };
+  }
   if (out.elements)
     out.elements = out.elements.map((c) => rescopeUi(c, propName));
   return out;
@@ -206,24 +149,146 @@ function fieldSource(
   return layoutSource(program, type);
 }
 
+/** The effect each display condition writes while its condition is true. */
+const EFFECTS = [
+  ["SHOW", "@UI.visible"],
+  ["ENABLE", "@UI.enabled"],
+  ["DISABLE", "@UI.readOnly"],
+] as const;
+
+/** How to lay out a property or block. */
+export interface UiOptions {
+  /**
+   * Add the rules that properties and models set on fields inside them. A layout turns this
+   * off and adds them wherever it places each field. Defaults to true.
+   */
+  nestedFieldRules?: boolean;
+}
+
+/** A rule on a field inside a property's type or a model, and that field's scope. */
+export interface NestedFieldRule {
+  scope: string;
+  rule: Rule;
+}
+
 /**
- * The JSON Forms rule for a property's own display condition. A visibility condition wins
- * over an enabling one, and an enabling one over a read-only one.
+ * A property's or model's display rules as JSON Forms rules, scoped from the model that
+ * declares the property, or from the model itself: the property's own rules, the rules on
+ * fields inside it, and the scopes of fields it makes read-only without a condition.
  */
-function propRule(
+export function propRules(
   program: Program,
-  prop: ModelProperty,
-): UiNode["rule"] | undefined {
-  const visible = propVisibleWhen(program, prop);
-  if (visible.length === 1)
-    return { effect: "SHOW", condition: jsonFormsCondition(visible[0]) };
-  const enabled = propEnabledWhen(program, prop);
-  if (enabled.length === 1)
-    return { effect: "ENABLE", condition: jsonFormsCondition(enabled[0]) };
-  const readOnly = propReadOnlyWhen(program, prop);
-  if (readOnly.length === 1)
-    return { effect: "DISABLE", condition: jsonFormsCondition(readOnly[0]) };
-  return undefined;
+  owner: ModelProperty | Model,
+): { own: Rule[]; nestedFields: NestedFieldRule[]; readOnly: string[] } {
+  const own: Rule[] = [];
+  const nestedFields: NestedFieldRule[] = [];
+  const readOnly: string[] = [];
+  const prefix = owner.kind === "ModelProperty" ? [owner.name] : [];
+  for (const [effect, decorator] of EFFECTS)
+    for (const declaration of conditionDeclarations(
+      program,
+      owner,
+      decorator,
+    )) {
+      const { condition, pathOf } = ownCondition(program, owner, declaration);
+      if (!condition) continue;
+      if (!declaration.condition) {
+        // `@UI.readOnly` without a condition is the field's read-only status, not a rule.
+        if (effect === "DISABLE" && condition.nestedField)
+          readOnly.push(scopeOf([...prefix, ...condition.nestedField]));
+        continue;
+      }
+      let rule: Rule;
+      try {
+        rule = {
+          effect,
+          condition: jsonFormsCondition(condition.expression, pathOf),
+        };
+      } catch (error) {
+        if (error instanceof ConditionProblem) continue;
+        throw error;
+      }
+      if (condition.nestedField)
+        nestedFields.push({
+          scope: scopeOf([...prefix, ...condition.nestedField]),
+          rule,
+        });
+      else own.push(rule);
+    }
+  return { own, nestedFields, readOnly };
+}
+
+/** Add each rule to the element bound to its scope, and mark each read-only scope. */
+export function applyNestedFieldRules(
+  node: UiNode,
+  {
+    nestedFields,
+    readOnly,
+  }: { nestedFields: NestedFieldRule[]; readOnly: string[] },
+): UiNode {
+  const ruled = nestedFields.reduce(
+    (out, { scope, rule }) => addRule(out, scope, rule),
+    node,
+  );
+  return readOnly.reduce(markReadOnly, ruled);
+}
+
+/**
+ * The scopes of the fields a list property makes read-only without a condition, relative to
+ * the list's item: `#/properties/name` for `@UI.readOnly(Item.name) items?: Item[]`.
+ */
+export function itemReadOnly(program: Program, prop: ModelProperty): string[] {
+  const prefix = scopeOf([prop.name]);
+  return propRules(program, prop).readOnly.map(
+    (scope) => `#${scope.slice(prefix.length)}`,
+  );
+}
+
+/**
+ * Set `options.readonly` on every Control in `node`, including the controls in a list's
+ * `detail`, for a read-only object or list property.
+ */
+export function markAllReadOnly(node: UiNode): UiNode {
+  if (node.type === "Control") {
+    const detail = node.options?.detail as UiNode | undefined;
+    return {
+      ...node,
+      options: {
+        ...(node.options ?? {}),
+        readonly: true,
+        ...(detail?.type ? { detail: markAllReadOnly(detail) } : {}),
+      },
+    };
+  }
+  if (!node.elements) return node;
+  return { ...node, elements: node.elements.map(markAllReadOnly) };
+}
+
+/**
+ * Set `options.readonly` on the element bound to `scope`, and on each Control inside it when
+ * `scope` is an object's or a list's.
+ */
+export function markReadOnly(node: UiNode, scope: string): UiNode {
+  if (node.scope === scope || node.scope?.startsWith(`${scope}/`))
+    return markAllReadOnly(node);
+  if (!node.elements) return node;
+  return {
+    ...node,
+    elements: node.elements.map((child) => markReadOnly(child, scope)),
+  };
+}
+
+const scopeOf = (path: string[]) =>
+  `#/${path.map((step) => `properties/${step}`).join("/")}`;
+
+/** Add `rule` to the element bound to `scope`, combined with any rule it has. */
+export function addRule(node: UiNode, scope: string, rule: Rule): UiNode {
+  if (node.scope === scope) return addElementRule(node, rule);
+  if (!node.elements) return node;
+  return {
+    ...node,
+    elements: node.elements.map((child) => addRule(child, scope, rule)),
+  };
 }
 
 /**
@@ -233,10 +298,14 @@ function propRule(
  * A Group takes the property's label before the question's, and the property's doc comment
  * as its description, so a question asked in several roles is told apart by role.
  */
-export function propertyUi(program: Program, prop: ModelProperty): UiNode {
+export function propertyUi(
+  program: Program,
+  prop: ModelProperty,
+  options: UiOptions = {},
+): UiNode {
   const child = fieldSource(program, prop);
   if (child) {
-    const group = rescopeUi(emitBlockUi(program, child), prop.name);
+    const group = rescopeUi(emitBlockUi(program, child, options), prop.name);
     const label = propLabel(program, prop);
     if (label) group.label = label;
     const description = getDoc(program, prop);
@@ -247,10 +316,16 @@ export function propertyUi(program: Program, prop: ModelProperty): UiNode {
         ...(description ? { description } : {}),
         ...(widget ? { widget } : {}),
       };
-    // Add the rule after re-scoping the fields: its condition names a sibling of the property.
-    const rule = propRule(program, prop);
-    if (rule) group.rule = rule;
-    return group;
+    // Add the rules after re-scoping the fields: their conditions name fields from the model
+    // that declares the property.
+    const rules = propRules(program, prop);
+    const ruled = rules.own.reduce(
+      addElementRule,
+      propReadOnly(program, prop) ? markAllReadOnly(group) : group,
+    );
+    return options.nestedFieldRules === false
+      ? ruled
+      : applyNestedFieldRules(ruled, rules);
   }
 
   const node: UiNode = {
@@ -261,24 +336,29 @@ export function propertyUi(program: Program, prop: ModelProperty): UiNode {
   if (label) node.label = label;
 
   const detail = itemDetail(program, prop);
-  if (detail) node.options = { ...(node.options ?? {}), detail };
+  if (detail)
+    node.options = {
+      ...(node.options ?? {}),
+      detail: itemReadOnly(program, prop).reduce(markReadOnly, detail),
+    };
 
   const widget = propWidget(program, prop);
   if (widget) node.options = { ...(node.options ?? {}), widget };
-  if (propReadOnly(program, prop))
-    node.options = { ...(node.options ?? {}), readonly: true };
-
-  const rule = propRule(program, prop);
-  if (rule) node.rule = rule;
-
-  return node;
+  return propRules(program, prop).own.reduce(
+    addElementRule,
+    propReadOnly(program, prop) ? markAllReadOnly(node) : node,
+  );
 }
 
 /**
  * The canonical UI artifact for one block. Scopes are relative to this block's own
  * root, so it renders standalone; children are incorporated and re-scoped.
  */
-export function emitBlockUi(program: Program, block: LayoutSource): UiNode {
+export function emitBlockUi(
+  program: Program,
+  block: LayoutSource,
+  options: UiOptions = {},
+): UiNode {
   // A single-value question renders as one Control at its own root.
   if (block.scalar) {
     const node: UiNode = { type: "Control", scope: "#" };
@@ -286,14 +366,17 @@ export function emitBlockUi(program: Program, block: LayoutSource): UiNode {
     return node;
   }
 
-  const nodeForProperty = (prop: ModelProperty) => propertyUi(program, prop);
+  const nodeForProperty = (prop: ModelProperty) =>
+    propertyUi(program, prop, options);
 
   const props =
     block.model.kind === "Model" ? layoutProps(program, block.model) : [];
   const elements = props.map(nodeForProperty);
 
-  const group: UiNode = { type: "Group", elements };
+  let group: UiNode = { type: "Group", elements };
   if (block.label) group.label = block.label;
   else if (block.doc) group.label = block.doc;
+  if (block.model.kind === "Model" && options.nestedFieldRules !== false)
+    group = applyNestedFieldRules(group, propRules(program, block.model));
   return group;
 }

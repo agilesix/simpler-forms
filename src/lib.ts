@@ -97,13 +97,6 @@ export const $lib = createTypeSpecLibrary({
         default: paramMessage`${"name"}'s condition reads ${"source"}, which is inside the field it controls.`,
       },
     },
-    "layout-condition-count": {
-      severity: "error",
-      messages: {
-        default: paramMessage`${"name"} mixes display conditions with different effects (${"decorators"}). Stacked conditions combine with AND only when they share an effect.`,
-        negated: paramMessage`${"name"} stacks ${"decorator"} with another condition. Only @UI.visibleWhen, @UI.enabledWhen, @UI.enabledWhenAny, and @UI.readOnlyWhen combine with AND.`,
-      },
-    },
     "layout-duplicate-label": {
       severity: "warning",
       messages: {
@@ -137,10 +130,16 @@ export const $lib = createTypeSpecLibrary({
         default: paramMessage`${"name"} waits on ${"source"}, which this layout omits, so an applicant can never answer it.`,
       },
     },
+    "layout-read-only-without-condition": {
+      severity: "error",
+      messages: {
+        default: paramMessage`${"name"} uses @UI.readOnly without a condition in a layout. Put it on the form's field, or give it a condition in When<…>.`,
+      },
+    },
     "layout-condition-replaces": {
       severity: "warning",
       messages: {
-        default: paramMessage`${"name"}'s condition replaces the one ${"field"} declares itself. Restate that condition here if both should hold.`,
+        default: paramMessage`${"name"}'s condition replaces the one ${"field"} declares itself. Restate that condition here if both should apply.`,
       },
     },
     "duplicate-block-id": {
@@ -227,34 +226,51 @@ export const $lib = createTypeSpecLibrary({
         default: paramMessage`${"name"} uses widget ${"widget"} from ${"enumName"}, which no namespace declares with @UI.widgets, so no renderer is known to provide it. Declare the program's widgets once, e.g. @UI.widgets(${"enumName"}).`,
       },
     },
-    "condition-path-unresolved": {
+    "condition-stacked": {
       severity: "error",
       messages: {
-        default: paramMessage`Condition path "${"path"}" does not resolve from ${"model"}.`,
+        default: paramMessage`${"decorator"} is applied to ${"name"} more than once for the same nested field. Combine the conditions in one expression with And<[…]> or Or<[…]>.`,
+        model: paramMessage`${"decorator"} on ${"name"} names a field that ${"decorator"} on its model also names. Combine the conditions in one expression with And<[…]> or Or<[…]>.`,
       },
     },
-    "condition-count-source-not-array": {
+    "condition-field-not-nested": {
       severity: "error",
       messages: {
-        default: paramMessage`Count condition source ${"source"} must be an array property.`,
+        default: paramMessage`${"decorator"} on ${"name"} names ${"field"}, which isn't a field in ${"type"}.${"suggestion"}`,
+        scalar: paramMessage`${"decorator"} on ${"name"} names ${"field"}, but ${"name"} is ${"kind"} with no nested fields.${"suggestion"}`,
+        missing: paramMessage`${"decorator"} on model ${"name"} needs a nested field: the field of ${"name"} it applies to.`,
+        section: paramMessage`${"decorator"} on ${"name"} names a nested field, but ${"name"} is a section with no nested fields.`,
       },
     },
-    "condition-count-minimum-invalid": {
+    "condition-argument-extra": {
       severity: "error",
       messages: {
-        default: paramMessage`Count condition minimum must be a positive integer; received ${"minimum"}.`,
+        condition: paramMessage`${"decorator"} takes one condition. Combine the conditions in one When<> with And<[…]> or Or<[…]>.`,
+        patch: paramMessage`${"decorator"} takes one patch. Combine the constraints in one object, such as #{ minLength: 3, maxLength: 5 }.`,
       },
     },
-    "condition-source-not-sibling": {
+    "condition-patch-missing": {
       severity: "error",
       messages: {
-        default: paramMessage`Condition source ${"source"} must be a sibling of target ${"target"} in the same model.`,
+        default: paramMessage`@Validation.constraints on ${"name"} has no constraints. Add a patch after the nested field, such as #{ minLength: 9 }.`,
       },
     },
-    "cardinality-path-unresolved": {
+    "condition-self": {
       severity: "error",
       messages: {
-        default: paramMessage`Cardinality path "${"path"}" does not resolve from ${"model"}: ${"reason"}.`,
+        default: paramMessage`${"decorator"}'s condition on ${"name"} reads ${"source"}, which is inside the field it controls, so an applicant can't change it. Read a field outside ${"name"} instead.`,
+      },
+    },
+    "condition-not-wrapped": {
+      severity: "error",
+      messages: {
+        default: paramMessage`Wrap ${"decorator"}'s condition in When<>, as in ${"example"}.`,
+      },
+    },
+    "condition-unsupported": {
+      severity: "error",
+      messages: {
+        default: paramMessage`${"decorator"} on ${"name"} can't be written as ${"artifact"}: ${"reason"}.`,
       },
     },
     "cardinality-model-not-emitted": {
@@ -279,18 +295,6 @@ export const $lib = createTypeSpecLibrary({
       severity: "error",
       messages: {
         default: paramMessage`@Validation.atLeastOneOf on ${"model"} must name at least two distinct properties owned by that model; received ${"properties"}.`,
-      },
-    },
-    "conditional-at-least-one-path-invalid": {
-      severity: "error",
-      messages: {
-        default: paramMessage`@Validation.atLeastOnePathWhenPresent on ${"model"} must name a source path and at least two distinct target paths; received ${"paths"}.`,
-      },
-    },
-    "positive-decimal-string-target-invalid": {
-      severity: "error",
-      messages: {
-        default: paramMessage`Positive decimal-string condition target "${"path"}" on ${"model"} must resolve to a string scalar; received ${"type"}.`,
       },
     },
     "encoded-checkbox-contract-invalid": {
@@ -463,7 +467,7 @@ export const $lib = createTypeSpecLibrary({
     "required-but-unreachable": {
       severity: "error",
       messages: {
-        default: paramMessage`${"name"} is always required but only sometimes visible, so an applicant can be blocked by a field they cannot see. Make it optional and use @Validation.requiredWhen, or drop the visibility condition.`,
+        default: paramMessage`${"name"} is always required but only sometimes visible, so an applicant can be blocked by a field they cannot see. Make it optional and use @Validation.required with a condition, or drop the visibility condition.`,
       },
     },
     "property-casing-collision": {
@@ -504,19 +508,9 @@ export const $lib = createTypeSpecLibrary({
     order: {},
     readOnly: {},
     omit: {},
-    visibleWhen: {},
-    enabledWhen: {},
-    readOnlyWhen: {},
-    requiredWhen: {},
     notBefore: {},
     validationConstraints: {},
     exclusiveValues: {},
-    validationConstraintsWhen: {},
-    requiredPaths: {},
-    requiredPathWhen: {},
-    atLeastOnePathWhenPresent: {},
-    requiredPathWhenPositiveDecimalString: {},
-    positiveDecimalStringWhenPathPresent: {},
     atLeastOneOf: {},
     formula: {},
     mappingTargets: {},

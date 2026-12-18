@@ -1,5 +1,4 @@
 import type {
-  DecoratorApplication,
   Diagnostic,
   DiagnosticTarget,
   Model,
@@ -10,27 +9,37 @@ import type {
 import { type Node, SyntaxKind } from "@typespec/compiler/ast";
 import { describePath, isPath, pathSteps } from "./expressions/resolver.js";
 import { createDiagnostic } from "./lib.js";
-import { literal } from "./decorators/shared.js";
 import {
-  type AtomicCondition,
-  entryField,
-  modelProperties,
-  propEnabledWhen,
-  propFlatten,
-  propOmit,
-  propReadOnlyWhen,
-  propRequiredWhen,
-  propVisibleWhen,
-} from "./model.js";
+  ConditionProblem,
+  conditionFields,
+  answeredField,
+  disjuncts,
+  jsonFormsCondition,
+  ownCondition,
+  resolveCondition,
+  conditionDeclarations,
+  propVisibleRules,
+  propEnabledRules,
+  propReadOnlyRules,
+  propRequiredRules,
+  resolveNestedField,
+  argumentText,
+} from "./conditions/index.js";
+import type { ConditionDeclaration } from "./conditions/index.js";
+import type { Expression, FieldExpression } from "./expressions/index.js";
+import { entryField, modelProperties, propFlatten, propOmit } from "./model.js";
 
-/** A rule JSON Forms applies to one entry: the effect, while every condition holds. */
+/** A rule JSON Forms applies to one entry, or to a field inside it. */
 export interface LayoutCondition {
   effect: "SHOW" | "ENABLE" | "DISABLE";
-  /**
-   * The entry's stacked conditions, in source order, combined with AND. Each source path is
-   * relative to the entry's scope, as a JSON Forms rule's is.
-   */
-  conditions: AtomicCondition[];
+  /** The JSON Forms condition, scoped like the entry's own scope. */
+  condition: Record<string, unknown>;
+}
+
+/** A rule an entry sets on a field inside the one it places, with `target`. */
+export interface TargetCondition extends LayoutCondition {
+  /** The field's scope. */
+  scope: string;
 }
 
 /** One field placed by a layout. */
@@ -46,7 +55,9 @@ export interface FieldNode {
   /** The entries `@UI.field` lists for this field's contents, laid out before the rest. */
   listed?: LayoutNode[];
   flatten: boolean;
-  condition?: LayoutCondition;
+  /** At most one visibility rule, and any number of enablement rules. */
+  conditions?: LayoutCondition[];
+  targets?: TargetCondition[];
 }
 
 /** A group a layout makes up, holding only what it lists. */
@@ -54,7 +65,7 @@ export interface GroupNode {
   kind: "group";
   entry: ModelProperty;
   children: LayoutNode[];
-  condition?: LayoutCondition;
+  conditions?: LayoutCondition[];
 }
 
 export type LayoutNode = FieldNode | GroupNode;
@@ -82,54 +93,24 @@ interface Context {
   scopeBase: string[];
 }
 
-/** The display conditions an entry can carry, and what each does while it holds. */
-const CONDITIONS: Record<
-  string,
+/** The display conditions an entry can set, and what each does while it's true. */
+const CONDITIONS = [
   {
-    effect: LayoutCondition["effect"];
-    negated: boolean;
-    /** The field is usable only while the predicate holds, rather than only while it does not. */
-    whileTrue: boolean;
-    verb: string;
-  }
-> = {
-  "@visibleWhen": {
     effect: "SHOW",
-    negated: false,
-    whileTrue: true,
-    verb: "shown when",
+    decorator: "@UI.visible",
+    verbs: ["shown when", "hidden when"],
   },
-  "@hiddenWhen": {
-    effect: "SHOW",
-    negated: true,
-    whileTrue: false,
-    verb: "hidden when",
-  },
-  "@enabledWhen": {
+  {
     effect: "ENABLE",
-    negated: false,
-    whileTrue: true,
-    verb: "enabled when",
+    decorator: "@UI.enabled",
+    verbs: ["enabled when", "disabled when"],
   },
-  "@enabledWhenAny": {
-    effect: "ENABLE",
-    negated: false,
-    whileTrue: true,
-    verb: "enabled when",
-  },
-  "@disabledWhen": {
-    effect: "ENABLE",
-    negated: true,
-    whileTrue: false,
-    verb: "disabled when",
-  },
-  "@readOnlyWhen": {
+  {
     effect: "DISABLE",
-    negated: false,
-    whileTrue: false,
-    verb: "read-only when",
+    decorator: "@UI.readOnly",
+    verbs: ["read-only when", "editable when"],
   },
-};
+] as const;
 
 const key = (path: string[]) => path.join(".");
 
@@ -262,115 +243,142 @@ function resolve(
   };
 
   /**
-   * The display conditions an entry sets, if any, with each source resolved like a reference.
-   * Stacked conditions of one effect combine with AND.
+   * The display conditions an entry sets, if any, with each field read like a reference: from
+   * the placed field's type, the field being laid out, or the presented model.
    */
   const conditionOf = (
     entry: ModelProperty,
     ctx: Context,
     target?: { path: string[]; prop: ModelProperty },
-  ): LayoutCondition | undefined => {
-    // Read the decorators in source order: the compiler lists them last first.
-    let apps = entry.decorators
-      .filter(
-        (app) =>
-          app.definition?.namespace.name === "UI" &&
-          app.definition.name in CONDITIONS,
-      )
-      .reverse();
-    if (!apps.length) return undefined;
-    const kindOf = (app: DecoratorApplication) =>
-      CONDITIONS[app.definition!.name];
-    const named = (app: DecoratorApplication) =>
-      `@UI.${app.definition!.name.slice(1)}`;
-    if (apps.length > 1) {
-      const mixed = new Set(apps.map((app) => kindOf(app).effect)).size > 1;
-      const negated = apps.find((app) => kindOf(app).negated);
-      if (mixed)
-        report("layout-condition-count", entry, {
-          name: entry.name,
-          decorators: [...new Set(apps.map(named))].join(", "),
-        });
-      else if (negated)
-        report(
-          "layout-condition-count",
-          entry,
-          { name: entry.name, decorator: named(negated) },
-          "negated",
-        );
-      // Emit only the last condition of a stack that cannot combine.
-      if (mixed || negated) apps = apps.slice(-1);
-    }
-
-    const conditions: AtomicCondition[] = [];
-    const predicates: {
-      kind: (typeof CONDITIONS)[string];
-      source: string;
-      values: unknown[];
+  ): { conditions: LayoutCondition[]; targets: TargetCondition[] } => {
+    const targets: TargetCondition[] = [];
+    const own: {
+      kind: (typeof CONDITIONS)[number];
+      expression: Expression;
+      paths: string[][];
+      condition: Record<string, unknown>;
     }[] = [];
-    for (const app of apps) {
-      const kind = kindOf(app);
-      const source = resolveRef(
-        sourceNode(app),
-        app.args[0]?.value as Type,
-        ctx,
-        entry,
-      );
-      if (!source) return undefined;
-      // Only @enabledWhenAny takes more than one value; @enabledWhen's third argument is options.
-      const any = app.definition!.name === "@enabledWhenAny";
-      const values = (any ? app.args.slice(1) : app.args.slice(1, 2)).map(
-        (arg) => literal(arg.jsValue),
-      );
-      const options = any
-        ? undefined
-        : (app.args[2]?.jsValue as { whileUnanswered?: boolean } | undefined);
-      sourcesRead.push({ entry, source: source.path });
-      predicates.push({ kind, source: key(source.path), values });
-
-      const sourceIsArray =
-        source.prop.type.kind === "Model" && !!source.prop.type.indexer;
-      const sourcePath = source.path.slice(ctx.scopeBase.length);
-      const [value] = values;
-      conditions.push(
-        any
-          ? { operator: "in", sourcePath, sourceIsArray, values }
-          : kind.negated
-            ? {
-                operator: "notEquals",
-                sourcePath,
-                sourceIsArray,
-                value,
-                ...(app.definition!.name === "@hiddenWhen"
-                  ? { requiresAnswer: true }
-                  : {}),
-              }
-            : {
-                operator: "equals",
-                sourcePath,
-                sourceIsArray,
-                value,
-                ...(options?.whileUnanswered ? { orUnanswered: true } : {}),
-              },
-      );
+    const inner = target ? behind(target.prop.type) : undefined;
+    for (const kind of CONDITIONS) {
+      const all = conditionDeclarations(program, entry, kind.decorator);
+      // Report an always read-only entry. A layout can't change the JSON Schema.
+      if (kind.effect === "DISABLE" && all.some((d) => !d.condition))
+        report("layout-read-only-without-condition", entry, {
+          name: entry.name,
+        });
+      const declarations = all.filter((declaration) => declaration.condition);
+      for (const declaration of stacked(program, entry, declarations))
+        report("condition-stacked", entry, {
+          decorator: declaration.decorator,
+          name: entry.name,
+        });
+      for (const declaration of declarations) {
+        const inputs = [
+          ...(inner ? [inner] : []),
+          ...(ctx.model && ctx.model !== inner ? [ctx.model] : []),
+          presented,
+        ];
+        const resolved = resolveCondition(
+          program,
+          declaration,
+          entry,
+          inner,
+          inputs.slice(inner ? 1 : 0),
+        );
+        diagnostics.push(...resolved.diagnostics);
+        const condition = resolved.condition;
+        if (!condition) continue;
+        // Each field's path from the presented model.
+        const fullPath = (field: FieldExpression) => {
+          const steps = field.path.map((p) => p.name);
+          if (field.input === inner && target)
+            return [...target.path, ...steps];
+          if (field.input === ctx.model) return [...ctx.path, ...steps];
+          return steps;
+        };
+        const paths = conditionFields(condition.expression).map(fullPath);
+        const outside = paths.find((p) => !startsWith(p, ctx.scopeBase));
+        if (outside) {
+          report(
+            "layout-ref-root",
+            entry,
+            { ref: key(outside), list: key(ctx.scopeBase) },
+            "list",
+          );
+          continue;
+        }
+        for (const path of paths) sourcesRead.push({ entry, source: path });
+        let json: Record<string, unknown>;
+        try {
+          json = jsonFormsCondition(condition.expression, (field) =>
+            fullPath(field).slice(ctx.scopeBase.length),
+          );
+        } catch (error) {
+          if (!(error instanceof ConditionProblem)) throw error;
+          report("condition-unsupported", entry, {
+            decorator: declaration.decorator,
+            name: entry.name,
+            artifact: "a JSON Forms rule",
+            reason: error.message,
+          });
+          continue;
+        }
+        if (condition.nestedField && target)
+          targets.push({
+            effect: kind.effect,
+            condition: json,
+            scope: `#/${[...target.path, ...condition.nestedField]
+              .slice(ctx.scopeBase.length)
+              .map((step) => `properties/${step}`)
+              .join("/")}`,
+          });
+        else if (!condition.nestedField)
+          own.push({
+            kind,
+            expression: condition.expression,
+            paths,
+            condition: json,
+          });
+      }
     }
+    const conditions = own.map(({ kind, condition }) => ({
+      effect: kind.effect,
+      condition,
+    }));
+    if (!target) return { conditions, targets };
 
-    if (target) {
-      const t = key(target.path);
-      for (const { source: s } of predicates)
+    const t = key(target.path);
+    const declared = ownConditionKinds(program, target.prop);
+    if (own.some(({ kind }) => declared.has(ruleKind(kind.effect))))
+      report("layout-condition-replaces", entry, {
+        name: entry.name,
+        field: target.prop.name,
+      });
+
+    for (const chosen of own) {
+      for (const s of chosen.paths.map(key))
         if (s === t || s.startsWith(`${t}.`))
           report("layout-condition-self", entry, {
             name: entry.name,
             source: s,
           });
 
-      if (ownConditionCount(program, target.prop))
-        report("layout-condition-replaces", entry, {
-          name: entry.name,
-          field: target.prop.name,
-        });
-
-      const required = requiredness(program, target.prop, target.path);
+      const predicates = conditionPredicates(chosen.expression, (field) =>
+        key(
+          field.input === inner
+            ? [...target.path, ...field.path.map((p) => p.name)]
+            : field.input === ctx.model
+              ? [...ctx.path, ...field.path.map((p) => p.name)]
+              : field.path.map((p) => p.name),
+        ),
+      );
+      const verb = (negated: boolean) => chosen.kind.verbs[negated ? 1 : 0];
+      const required = requiredness(
+        program,
+        presented,
+        target.prop,
+        target.path,
+      );
       if (required === "always")
         report(
           "layout-condition-hides-required",
@@ -379,19 +387,20 @@ function resolve(
             name: entry.name,
             condition: predicates
               .map(
-                ({ kind, source, values }) =>
-                  `${kind.verb} ${source} = ${values.map(String).join(" or ")}`,
+                ({ negated, source, values }) =>
+                  `${verb(negated)} ${source} = ${values.map(String).join(" or ")}`,
               )
               .join(" and "),
           },
           "always",
         );
       else
-        for (const { kind, source: s, values } of predicates) {
+        for (const { negated, source: s, values } of predicates) {
+          const whileTrue = (chosen.kind.effect !== "DISABLE") !== negated;
           const shown = `${s} = ${values.map(String).join(" or ")}`;
           const same = (r: { source: string; value: unknown }) =>
             r.source === s && values.includes(r.value);
-          if (kind.whileTrue && required.some((r) => !same(r)))
+          if (whileTrue && required.some((r) => !same(r)))
             report(
               "layout-condition-hides-required",
               entry,
@@ -404,7 +413,7 @@ function resolve(
               },
               "narrower",
             );
-          else if (!kind.whileTrue && required.some(same))
+          else if (!whileTrue && required.some(same))
             report(
               "layout-condition-hides-required",
               entry,
@@ -414,7 +423,7 @@ function resolve(
         }
     }
 
-    return { effect: kindOf(apps[0]).effect, conditions };
+    return { conditions, targets };
   };
 
   /** One entry of a model of entries. */
@@ -449,11 +458,22 @@ function resolve(
 
     if (!bound) {
       const children = entries(type, ctx);
+      const { conditions, targets } = conditionOf(entry, ctx);
+      if (targets.length)
+        report(
+          "condition-field-not-nested",
+          entry,
+          {
+            decorator: "A display condition",
+            name: entry.name,
+          },
+          "section",
+        );
       return {
         kind: "group",
         entry,
         children,
-        condition: conditionOf(entry, ctx),
+        ...(conditions.length ? { conditions } : {}),
       };
     }
 
@@ -485,6 +505,7 @@ function resolve(
     const flatten = propFlatten(program, entry);
     if (flatten && (!behind(r.prop.type) || isList(r.prop.type)))
       report("layout-flatten-leaf", entry, { name: entry.name });
+    const { conditions, targets } = conditionOf(entry, ctx, r);
     return {
       kind: "field",
       entry,
@@ -492,7 +513,8 @@ function resolve(
       prop: r.prop,
       scopeBase: ctx.scopeBase,
       flatten,
-      condition: conditionOf(entry, ctx, r),
+      ...(conditions.length ? { conditions } : {}),
+      ...(targets.length ? { targets } : {}),
     };
   };
 
@@ -566,10 +588,6 @@ const refNode = (entry: ModelProperty): Node | undefined => {
   const node = entry.node;
   return node?.kind === SyntaxKind.ModelProperty ? node.value : undefined;
 };
-
-/** The syntax of a condition decorator's source argument. */
-const sourceNode = (app: DecoratorApplication): Node | undefined =>
-  app.node && "arguments" in app.node ? app.node.arguments[0] : undefined;
 
 interface Segment {
   selector: "" | "." | "::";
@@ -670,26 +688,175 @@ const startsWith = (path: string[], prefix: string[]) =>
 
 // --- what the form says about a field -------------------------------------
 
-const ownConditionCount = (program: Program, prop: ModelProperty) =>
-  propVisibleWhen(program, prop).length +
-  propEnabledWhen(program, prop).length +
-  propReadOnlyWhen(program, prop).length;
+/** A rule's kind: visibility (SHOW) or enablement (ENABLE, DISABLE). */
+const ruleKind = (effect: LayoutCondition["effect"]) =>
+  effect === "SHOW" ? "visibility" : "enablement";
+
+/** The kinds of the conditions a field declares about itself. */
+const ownConditionKinds = (program: Program, prop: ModelProperty) => {
+  const own = (
+    declarations: { condition?: unknown; nestedField?: unknown }[],
+  ) => declarations.some((d) => d.condition && !d.nestedField);
+  const kinds = new Set<ReturnType<typeof ruleKind>>();
+  if (own(propVisibleRules(program, prop))) kinds.add("visibility");
+  if (
+    own(propEnabledRules(program, prop)) ||
+    own(propReadOnlyRules(program, prop))
+  )
+    kinds.add("enablement");
+  return kinds;
+};
+
+/**
+ * The declarations after the first for each nested field, which give one field a rule twice.
+ * A rule without a condition and one with a condition don't stack.
+ */
+export function stacked<T extends ConditionDeclaration>(
+  program: Program,
+  owner: Model | ModelProperty,
+  declarations: T[],
+): T[] {
+  const seen = new Set<string>();
+  return declarations.filter((declaration) => {
+    const id = stackKey(program, owner, declaration);
+    if (seen.has(id)) return true;
+    seen.add(id);
+    return false;
+  });
+}
+
+/**
+ * A key that is the same for two rules that stack: the nested field's resolved path after
+ * `prefix`, and whether the rule has a condition. Uses the argument's text for a nested field
+ * that doesn't resolve.
+ */
+export function stackKey(
+  program: Program,
+  owner: Model | ModelProperty,
+  declaration: ConditionDeclaration,
+  prefix: string[] = [],
+): string {
+  const nestedField = declaration.nestedField;
+  const path = nestedField
+    ? (resolveNestedField(program, nestedField, owner).path ?? [
+        `?${argumentText(nestedField)}`,
+      ])
+    : [];
+  return `${[...prefix, ...path].join(".")}${declaration.condition ? "" : " always"}`;
+}
 
 /** When the form requires a field: always, or under each of these conditions. */
 function requiredness(
   program: Program,
+  presented: Model,
   prop: ModelProperty,
   path: string[],
 ): "always" | { source: string; value: unknown }[] {
-  if (!prop.optional) return "always";
-  return propRequiredWhen(program, prop).flatMap((c) =>
-    c.operator === "equals"
-      ? [
-          {
-            source: key([...path.slice(0, -1), ...c.sourcePath]),
-            value: c.value,
-          },
-        ]
-      : [],
-  );
+  if (!prop.optional || requiredByRule(program, presented, path))
+    return "always";
+  return propRequiredRules(program, prop).flatMap((declaration) => {
+    if (declaration.nestedField || !declaration.condition) return [];
+    const { condition, pathOf } = ownCondition(program, prop, declaration);
+    if (!condition) return [];
+    return disjuncts(condition.expression).flatMap((expression) =>
+      conditionPredicates(expression, (field) =>
+        key([...path.slice(0, -1), ...(pathOf(field) ?? [])]),
+      ).flatMap(({ negated, source, values }) =>
+        negated ? [] : values.map((value) => ({ source, value })),
+      ),
+    );
+  });
+}
+
+/**
+ * Whether `@Validation.required` without a condition requires the field at `path` from `model`
+ * as a nested field of a model or property along the path: `@Validation.required(Sub.t)` on
+ * `sub` for `["sub", "t"]`.
+ */
+export function requiredByRule(
+  program: Program,
+  model: Model,
+  path: string[],
+): boolean {
+  const names = (owner: Model | ModelProperty, rest: string[]) =>
+    propRequiredRules(program, owner).some(
+      (declaration) =>
+        !declaration.condition &&
+        declaration.nestedField &&
+        key(
+          resolveNestedField(program, declaration.nestedField, owner).path ??
+            [],
+        ) === key(rest),
+    );
+  let current: Model | undefined = model;
+  for (let i = 0; i < path.length && current; i++) {
+    if (names(current, path.slice(i))) return true;
+    const prop = modelProperties(current).find((p) => p.name === path[i]);
+    if (!prop) return false;
+    if (i + 1 < path.length && names(prop, path.slice(i + 1))) return true;
+    current = behind(prop.type);
+  }
+  return false;
+}
+
+/** A condition on one field's value: it is one of `values`, or with `negated`, none of them. */
+interface Predicate {
+  negated: boolean;
+  source: string;
+  values: unknown[];
+}
+
+/**
+ * The conditions an expression ANDs together, each as a predicate on one field. Skips a
+ * condition that isn't one: a count, a comparison with `As`, or an OR of different fields.
+ */
+function conditionPredicates(
+  expression: Expression,
+  sourceOf: (field: FieldExpression) => string,
+): Predicate[] {
+  const atom = (e: Expression): Predicate | undefined => {
+    if (e.kind === "not") {
+      const inner = atom(e.condition);
+      return inner && !inner.negated ? { ...inner, negated: true } : undefined;
+    }
+    if (e.kind === "or") {
+      // Ignore `Not<Exists<…>>` and `Not<Answered<…>>` beside a comparison of the same field:
+      // they widen the condition.
+      const atoms = e.conditions
+        .filter(
+          (c) =>
+            !(
+              c.kind === "not" &&
+              (c.condition.kind === "exists" || answeredField(c.condition))
+            ),
+        )
+        .map(atom);
+      const [first] = atoms;
+      if (
+        !first ||
+        atoms.some((a) => !a || a.negated || a.source !== first.source)
+      )
+        return undefined;
+      return {
+        negated: false,
+        source: first.source,
+        values: atoms.flatMap((a) => a!.values),
+      };
+    }
+    if (e.kind !== "is" || e.left.kind !== "field" || e.as) return undefined;
+    const right = e.right;
+    const values =
+      e.operator === "in" && right.kind === "list"
+        ? right.items.map((item) =>
+            item.kind === "literal" ? item.value : undefined,
+          )
+        : right.kind === "literal" && e.operator === "eq"
+          ? [right.value]
+          : undefined;
+    if (!values) return undefined;
+    return { negated: false, source: sourceOf(e.left), values };
+  };
+  return (expression.kind === "and" ? expression.conditions : [expression])
+    .map(atom)
+    .filter((p): p is Predicate => !!p);
 }

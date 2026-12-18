@@ -117,8 +117,76 @@ schema that uses it, as before.
 labeled group.
 
 Validation lives on the form and its questions, in the `@Validation.*` decorators:
-conditional requiredness (`@Validation.requiredPaths`, `@Validation.requiredWhen`), constraints
-that apply under a condition, and more. See `lib/validation.tsp` for the full set.
+requiredness (`@Validation.required`), constraints (`@Validation.constraints`), and more. See
+`lib/validation.tsp` for the full set.
+
+### Conditions
+
+`@UI.visible`, `@UI.enabled`, `@UI.readOnly`, `@Validation.required`, and
+`@Validation.constraints` each take an optional condition in `When<…>`, written with the
+expression templates in `lib/expressions.tsp`: `Is`, `Exists`, `Answered`, `Count`, `And`, `Or`,
+and `Not`. A boolean field is a condition on its own: `When<Form.isUS>`.
+
+```tsp
+model Application {
+  applicationType?: ApplicationType;
+
+  @Validation.required(When<Or<[
+    Is<Application.applicationType, "eq", ApplicationType.Revision>,
+    Is<Application.applicationType, "eq", ApplicationType.Continuation>
+  ]>>)
+  @UI.enabled(When<Is<Application.applicationType, "in", [
+    ApplicationType.Revision,
+    ApplicationType.Continuation
+  ]>>)
+  revision?: Revision;
+
+  // Applies to a field inside a shared model, in this form only.
+  @Validation.required(StateReview.date, When<Is<StateReview.status, "eq", Yes>>)
+  stateReview?: StateReview;
+}
+```
+
+- On a property, a decorator takes `(When<condition>?)` for the property itself, or
+  `(field, When<condition>?)` for a nested field: a field inside the property's type. On a model
+  it takes `(field, When<condition>?)`, where the field is a field of the model or a path such
+  as `Path<[Form.applicant, Applicant.name]>`. An argument in `When<…>` is the condition, and
+  any other argument is the nested field, so `@UI.visible(Form.isUS)` on a string property is an
+  error that suggests `@UI.visible(When<Form.isUS>)`.
+- A rule on a nested field applies to that field here only, and leaves its shared model unchanged.
+- A nested field can't be a field inside a list's items: `Path<[F.contacts, Contact.email]>` is
+  `expression-path-through-list`. Put `@Validation.required` on the list property instead
+  (`@Validation.required(Contact.email, When<…>) contacts?: Contact[]`), and a UI rule on the item
+  model. Either way, the condition reads only the item's fields.
+- A condition reads fields from the decorated property's type first, then from the model that
+  declares the property.
+- Without a condition, `@Validation.required` requires its nested field, `@UI.readOnly` makes the
+  field read-only, and `@Validation.constraints` applies its constraints. `@UI.visible` and
+  `@UI.enabled` need a condition.
+- A required nested field is required only while the object that contains it is present:
+  `@Validation.required(Sub.t, When<…>)` requires `sub.t`, and leaves `sub` optional.
+- One rule per decorator and nested field, counting a model's rule on a path to the field. Each
+  decorator takes one condition, and `@Validation.constraints` one patch. Combine several
+  conditions with `And<[…]>` or `Or<[…]>`.
+- A UI condition can't depend only on fields inside the element it hides or disables:
+  `@UI.visible(When<Contact.isUS>) contact?: Contact` is `condition-self`.
+- A field can have a `@UI.visible` rule and an enablement rule. It's hidden while the first
+  fails, and shown but disabled while only the second fails. `@UI.enabled` and `@UI.readOnly`
+  rules on one field combine with AND. `@UI.readOnly` without a condition makes a field read-only
+  even with an enablement rule.
+- A comparison with a missing field is false, and `Not<>` of one is true. `null`, `""`, and `[]`
+  are values, so `Exists<>` is true for them; `Answered<>` isn't.
+- `Is<value, "in", list>` with a list field on the right is true when the list contains the
+  value.
+- Name a condition you use more than once with an alias. Declare it after the models it reads:
+  TypeSpec checks an alias where it is declared, so an alias above a model whose properties use
+  it is `circular-alias-type`. A templated alias, such as
+  `alias Flag<F extends Expression> = Is<F, "eq", true>;`, works anywhere.
+- The UI conditions are written as JSON Forms rules, and the validation ones as JSON Schema
+  `if`/`then`. A condition that neither can express, such as a comparison of two fields, is a
+  compile error.
+- A comparison with `As` is a compile error, except a decimal compared `"gt"` 0, such as
+  `Is<Budget.requested, "gt", 0>` on a `DecimalString` field. It's written as a pattern.
 
 ### Formulas
 
@@ -182,13 +250,21 @@ model PointOfContactLayout {
   what changes and keeping the rest in their declared order. References inside it are relative
   to the field, so one entry model can serve several fields.
 - An entry can set a label, help text, a widget, `@UI.omit`, `@UI.flatten` (place a field's
-  children without their group) and display conditions. Stacked `@UI.visibleWhen`,
-  `@UI.enabledWhen`, `@UI.enabledWhenAny`, or `@UI.readOnlyWhen` combine with AND when they
-  share an effect.
-- An entry's condition also combines with AND with the conditions of the fields under it. When
-  one shows or hides and the other enables or disables, the field is hidden wherever it would
-  be disabled. Fields inside a list's items keep only their own conditions, because their rules
-  can only refer to the item.
+  children without their group), and display conditions. Its fields are read from the
+  placed field's type, then the field being laid out, then the form.
+- An entry's condition replaces the placed field's own condition of the same kind: visibility
+  (`@UI.visible`) or enablement (`@UI.enabled`, `@UI.readOnly`).
+  `@UI.readOnly` in a layout needs a condition. A field that's always read-only says so on the
+  form, which also marks it read-only in the JSON Schema.
+- An entry's condition also combines with AND with the conditions of the same kind on the
+  fields under it. Fields inside a list's items keep only their own conditions, because their
+  rules can only refer to the item.
+- An object's conditions also apply to each of its fields that a layout places in another
+  section, combined with AND with the field's own.
+- A field with both kinds is hidden while its visibility condition fails, and shown but
+  disabled while only its enablement condition fails. JSON Forms gives an element one rule, so
+  the visibility rule goes on a `VerticalLayout` around the field, and the enablement rule stays
+  on the field.
 - Validation stays on the form, so a `@Validation.*` decorator on a layout entry is an error.
 
 A form has at most one layout.
@@ -386,8 +462,7 @@ Set under `options: simpler-forms:` in `tspconfig.yaml`.
 | `base-uri`        | none       | Makes every `$id` and cross-block `$ref` absolute            |
 | `property-casing` | `preserve` | `snake` writes `firstName` as `first_name` in every artifact |
 
-With `snake`, specifications are still written in TypeSpec names, including string paths such as
-`@Validation.requiredPaths("contact.name.firstName")`. A run of capitals is one word
+With `snake`, specifications are still written in TypeSpec names. A run of capitals is one word
 (`OMBNumber` becomes `omb_number`), and digits stay with the word before them (`street1` is
 unchanged). For a name the rule converts badly, set `@encodedName("application/json", "...")`
 on every property with that name.

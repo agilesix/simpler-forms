@@ -39,17 +39,26 @@ export {
 } from "./model.js";
 
 // --- conditions -----------------------------------------------------------
+// Each condition decorator stores its arguments: an optional nested field and an optional
+// condition. An emitter resolves them against the decorated property's type and model, then
+// writes the condition as a rule or an `if`.
 export {
-  /** The model a `countAtLeast` condition's source property belongs to. */
-  conditionSourceModel,
-  type Condition,
-  type AnyCondition,
-  type AtomicCondition,
-  type EqualsCondition,
-  type InCondition,
-  type CountAtLeastCondition,
-  type PresentCondition,
-} from "./model.js";
+  /** A rule's condition and nested field, read from the property's type, then `outer`. */
+  resolveCondition,
+  /** The JSON Forms rule condition an expression writes. */
+  jsonFormsCondition,
+  /** The JSON Schema `if` an expression writes. */
+  schemaCondition,
+  /** Each condition decorator's rules on a property or model, with nested field and condition. */
+  propVisibleRules,
+  propEnabledRules,
+  propReadOnlyRules,
+  propRequiredRules,
+  propConstraintsRules,
+  type ConditionDeclaration,
+  type ConditionDecorator,
+  type ResolvedCondition,
+} from "./conditions/index.js";
 
 // --- model-level state ----------------------------------------------------
 export {
@@ -76,25 +85,10 @@ export {
   propOmit,
   propReadOnly,
   propResponseRole,
-  propVisibleWhen,
-  propEnabledWhen,
-  propReadOnlyWhen,
-  propRequiredWhen,
   propValidationConstraints,
-  propValidationConstraintsWhen,
   propExclusiveValues,
   propNotBefore,
   type ResponseRole,
-} from "./model.js";
-
-// --- cardinality ----------------------------------------------------------
-// Conditional-requiredness declarations, resolved against the type graph.
-export {
-  cardinalityRequiredWhen,
-  cardinalityRequiredPaths,
-  cardinalityAtLeastOnePathWhenPresent,
-  cardinalityRequiredPathWhenPositiveDecimalString,
-  cardinalityPositiveDecimalStringWhenPathPresent,
 } from "./model.js";
 
 // --- formulas -------------------------------------------------------------

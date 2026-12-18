@@ -1,14 +1,31 @@
-import type { Model, ModelProperty } from "@typespec/compiler";
+import type { Model, ModelProperty, Type } from "@typespec/compiler";
 import { reportDiagnostic, stateKeys } from "../lib.js";
-import { type Ctx, condition, literal, plain, push, set } from "./shared.js";
+import { type Ctx, literal, plain, push, set } from "./shared.js";
 
 // --- constraints ----------------------------------------------------------
 
+/**
+ * Store only `@Validation.constraints(patch)` on a property. `propConstraintsRules` reads the
+ * forms with a nested field or a condition from the decorator's application.
+ */
 export const $validationConstraints = (
   ctx: Ctx,
-  target: ModelProperty,
-  patch: unknown,
-) => set(ctx, stateKeys.validationConstraints, target, plain(ctx, patch));
+  target: Model | ModelProperty,
+  fieldOrPatch: unknown,
+  patchOrCondition?: unknown,
+) => {
+  if (
+    target.kind === "ModelProperty" &&
+    patchOrCondition === undefined &&
+    !isType(fieldOrPatch)
+  )
+    set(ctx, stateKeys.validationConstraints, target, plain(ctx, fieldOrPatch));
+};
+
+const isType = (value: unknown) =>
+  !!value &&
+  typeof value === "object" &&
+  (value as { entityKind?: string }).entityKind === "Type";
 
 export const $exclusiveValues = (
   ctx: Ctx,
@@ -19,90 +36,15 @@ export const $exclusiveValues = (
     ...new Set(values.map(literal)),
   ]);
 
-export const $validationConstraintsWhen = (
-  ctx: Ctx,
-  target: ModelProperty,
-  source: ModelProperty,
-  equals: unknown,
-  patch: unknown,
-) =>
-  push(ctx, stateKeys.validationConstraintsWhen, target, {
-    condition: condition(source, equals),
-    patch: plain(ctx, patch),
-  });
-
 // --- conditional requiredness ---------------------------------------------
 
-export const $requiredWhen = (
-  ctx: Ctx,
-  target: ModelProperty,
-  source: ModelProperty,
-  equals: unknown,
-) => push(ctx, stateKeys.requiredWhen, target, condition(source, equals));
-
-export const $requiredWhenPath = (
-  ctx: Ctx,
-  target: ModelProperty,
-  sourcePath: unknown,
-  equals: unknown,
-) =>
-  push(ctx, stateKeys.requiredWhen, target, {
-    operator: "equals",
-    sourcePath: String(literal(sourcePath)).split("."),
-    sourceIsArray: false,
-    value: literal(equals),
-  });
-
-export const $requiredPaths = (
-  ctx: Ctx,
-  target: Model | ModelProperty,
-  ...paths: unknown[]
-) =>
-  set(
-    ctx,
-    stateKeys.requiredPaths,
-    target,
-    paths.map((path) => String(literal(path))),
-  );
-
-export const $requiredPathWhen = (
-  ctx: Ctx,
-  target: Model | ModelProperty,
-  targetPath: unknown,
-  sourcePath: unknown,
-  equals: unknown,
-) =>
-  push(ctx, stateKeys.requiredPathWhen, target, {
-    targetPath: String(literal(targetPath)),
-    sourcePath: String(literal(sourcePath)),
-    value: literal(equals),
-  });
-
-/** Record a bounded conditional choice over descendant paths. */
-export const $atLeastOnePathWhenPresent = (
-  ctx: Ctx,
-  target: Model | ModelProperty,
-  sourcePath: unknown,
-  ...targetPaths: unknown[]
-) => {
-  const source = String(literal(sourcePath));
-  const paths = [...new Set(targetPaths.map((path) => String(literal(path))))];
-  if (!source || paths.length < 2 || paths.some((path) => !path)) {
-    reportDiagnostic(ctx.program, {
-      code: "conditional-at-least-one-path-invalid",
-      target,
-      format: {
-        model: target.name || "an anonymous model",
-        paths: paths.join(", ") || "none",
-      },
-    });
-    return;
-  }
-  push(ctx, stateKeys.atLeastOnePathWhenPresent, target, {
-    sourcePath: source,
-    targetPaths: paths,
-  });
-};
+/** Store nothing: `propRequiredRules` reads the decorator's application. */
+export const $required = (
+  _ctx: Ctx,
+  _owner: Model | ModelProperty,
+  _fieldOrCondition?: Type,
+  _condition?: Type,
+) => {};
 
 /** Record a portable JSON Schema any-of-required constraint on sibling properties. */
 export const $atLeastOneOf = (
@@ -133,29 +75,3 @@ export const $notBefore = (
   target: ModelProperty,
   source: ModelProperty,
 ) => set(ctx, stateKeys.notBefore, target, source);
-
-// --- the positive-decimal-string pair -------------------------------------
-// A Grants.gov budget convention: an amount is carried as a string, and presence of
-// one path makes another required (or requires it to be a positive decimal).
-
-export const $requiredPathWhenPositiveDecimalString = (
-  ctx: Ctx,
-  target: Model | ModelProperty,
-  targetPath: unknown,
-  sourcePath: unknown,
-) =>
-  push(ctx, stateKeys.requiredPathWhenPositiveDecimalString, target, {
-    targetPath: String(literal(targetPath)),
-    sourcePath: String(literal(sourcePath)),
-  });
-
-export const $positiveDecimalStringWhenPathPresent = (
-  ctx: Ctx,
-  target: Model | ModelProperty,
-  targetPath: unknown,
-  sourcePath: unknown,
-) =>
-  push(ctx, stateKeys.positiveDecimalStringWhenPathPresent, target, {
-    targetPath: String(literal(targetPath)),
-    sourcePath: String(literal(sourcePath)),
-  });

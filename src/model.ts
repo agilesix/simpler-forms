@@ -19,77 +19,6 @@ import {
 import type { Node } from "@typespec/compiler/ast";
 import { stateKeys } from "./lib.js";
 
-interface ConditionBase {
-  sourcePath: string[];
-  sourceIsArray: boolean;
-}
-export interface EqualsCondition extends ConditionBase {
-  operator: "equals";
-  value: string | number | boolean | null;
-  /**
-   * Also hold while the source is unanswered, for a field that comes before its source:
-   * State stays usable until Country is answered.
-   */
-  orUnanswered?: boolean;
-}
-/**
- * The negation of `equals`, and the only negated operator.
- *
- * It exists because some source rules are stated against the complement of a value rather
- * than the value -- "active unless the country is the US" -- and expressing those by
- * enumerating every other member of a code list produces a condition no reviewer can check
- * against the source sentence it came from.
- */
-export interface NotEqualsCondition extends ConditionBase {
-  operator: "notEquals";
-  value: string | number | boolean | null;
-  /**
-   * Hold only once the source is answered. An unanswered source is not a different value:
-   * "Province applies to a non-US country" does not apply before a country is chosen.
-   */
-  requiresAnswer?: boolean;
-}
-export interface InCondition extends ConditionBase {
-  operator: "in";
-  values: (string | number | boolean | null)[];
-}
-export interface CountAtLeastCondition extends ConditionBase {
-  operator: "countAtLeast";
-  minimum: number;
-}
-export interface PresentCondition extends ConditionBase {
-  operator: "present";
-}
-export type AtomicCondition =
-  | EqualsCondition
-  | NotEqualsCondition
-  | InCondition
-  | CountAtLeastCondition
-  | PresentCondition;
-
-const conditionSourceModels = new WeakMap<AtomicCondition, Model>();
-
-/** Retain compiler identity out-of-band so declarative conditions remain JSON-serializable. */
-export function rememberConditionSourceModel(
-  condition: AtomicCondition,
-  model: Model | undefined,
-): void {
-  if (model) conditionSourceModels.set(condition, model);
-}
-
-export const conditionSourceModel = (
-  condition: AtomicCondition,
-): Model | undefined => conditionSourceModels.get(condition);
-/**
- * The only compound predicate currently authored by the library. Keeping this to a flat
- * disjunction avoids introducing a general expression language for one source-backed use case.
- */
-export interface AnyCondition {
-  operator: "any";
-  predicates: AtomicCondition[];
-}
-export type Condition = AtomicCondition | AnyCondition;
-
 /** Everything the emitters need about one block, read out of decorator state. */
 export interface Block {
   /**
@@ -277,16 +206,8 @@ export const typeResponseRole = (p: Program, type: Model | Scalar | Enum) =>
   g(p, stateKeys.responseRole, type) as ResponseRole | undefined;
 export const typeTags = (p: Program, type: Model | Scalar | Enum) =>
   (g(p, stateKeys.tags, type) as string[]) ?? [];
-export const propReadOnlyWhen = (p: Program, prop: ModelProperty) =>
-  (g(p, stateKeys.readOnlyWhen, prop) as Condition[]) ?? [];
 export const propOmit = (p: Program, prop: ModelProperty) =>
   g(p, stateKeys.omit, prop) === true;
-export const propVisibleWhen = (p: Program, prop: ModelProperty) =>
-  (g(p, stateKeys.visibleWhen, prop) as Condition[]) ?? [];
-export const propEnabledWhen = (p: Program, prop: ModelProperty) =>
-  (g(p, stateKeys.enabledWhen, prop) as Condition[]) ?? [];
-export const propRequiredWhen = (p: Program, prop: ModelProperty) =>
-  (g(p, stateKeys.requiredWhen, prop) as Condition[]) ?? [];
 /**
  * The sibling date `prop` must not precede. A spread or `OptionalProperties<>` copy repeats the
  * decorator with the original sibling, so resolve it by name in the copy's own model. Returns
@@ -411,61 +332,6 @@ export const propValidationConstraints = (p: Program, prop: ModelProperty) =>
 export const propExclusiveValues = (p: Program, prop: ModelProperty) =>
   (g(p, stateKeys.exclusiveValues, prop) as
     (string | number | boolean | null)[] | undefined) ?? [];
-export const propValidationConstraintsWhen = (
-  p: Program,
-  prop: ModelProperty,
-) =>
-  (g(p, stateKeys.validationConstraintsWhen, prop) as
-    | {
-        condition: Condition;
-        patch: Record<string, unknown>;
-      }[]
-    | undefined) ?? [];
-export const cardinalityRequiredPaths = (
-  p: Program,
-  target: Model | ModelProperty,
-) => (g(p, stateKeys.requiredPaths, target) as string[] | undefined) ?? [];
-export const cardinalityRequiredWhen = (
-  p: Program,
-  target: Model | ModelProperty,
-) =>
-  (g(p, stateKeys.requiredPathWhen, target) as
-    | {
-        targetPath: string;
-        sourcePath: string;
-        value: string | number | boolean | null;
-      }[]
-    | undefined) ?? [];
-export const cardinalityAtLeastOnePathWhenPresent = (
-  p: Program,
-  target: Model | ModelProperty,
-) =>
-  (g(p, stateKeys.atLeastOnePathWhenPresent, target) as
-    | {
-        sourcePath: string;
-        targetPaths: string[];
-      }[]
-    | undefined) ?? [];
-export const cardinalityRequiredPathWhenPositiveDecimalString = (
-  p: Program,
-  target: Model | ModelProperty,
-) =>
-  (g(p, stateKeys.requiredPathWhenPositiveDecimalString, target) as
-    | {
-        targetPath: string;
-        sourcePath: string;
-      }[]
-    | undefined) ?? [];
-export const cardinalityPositiveDecimalStringWhenPathPresent = (
-  p: Program,
-  target: Model | ModelProperty,
-) =>
-  (g(p, stateKeys.positiveDecimalStringWhenPathPresent, target) as
-    | {
-        targetPath: string;
-        sourcePath: string;
-      }[]
-    | undefined) ?? [];
 export const modelAtLeastOneOf = (p: Program, model: Model) =>
   (g(p, stateKeys.atLeastOneOf, model) as string[][] | undefined) ?? [];
 /** `@UI.label` for any model, block or not. */

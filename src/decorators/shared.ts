@@ -2,15 +2,12 @@ import type {
   DecoratorContext,
   Enum,
   Model,
-  ModelProperty,
   Scalar,
   Type,
   Value,
 } from "@typespec/compiler";
-import { isArrayModelType, serializeValueAsJson } from "@typespec/compiler";
+import { serializeValueAsJson } from "@typespec/compiler";
 import { $id as $jsonSchemaId } from "@typespec/json-schema";
-import { reportDiagnostic } from "../lib.js";
-import { rememberConditionSourceModel } from "../model.js";
 
 export type Ctx = DecoratorContext;
 
@@ -29,19 +26,6 @@ export function plain(ctx: DecoratorContext, value: unknown): unknown {
     return serializeValueAsJson(ctx.program, v, (v as any).type);
   }
   return value;
-}
-
-export function resolvedArgumentProperty(
-  ctx: Ctx,
-  index: number,
-): ModelProperty | undefined {
-  const target = ctx.getArgumentTarget(index);
-  if (!target || (target as any).entityKind) return undefined;
-  const node = target as Parameters<
-    typeof ctx.program.checker.getTypeForNode
-  >[0];
-  const resolved = ctx.program.checker.getTypeForNode(node);
-  return resolved.kind === "ModelProperty" ? resolved : undefined;
 }
 
 /** Store a single value keyed by target. */
@@ -123,98 +107,4 @@ export function literal(v: unknown): string | number | boolean | null {
   if ("value" in u) return literal(u.value);
   if ("name" in u) return String(u.name);
   return String(u);
-}
-
-// --- conditions -----------------------------------------------------------
-// Shared by UI (visibleWhen, enabledWhen, readOnlyWhen) and Validation
-// (requiredWhen, constraintsWhen), so neither namespace owns them.
-
-/**
- * `source` is a ModelProperty passed as `Model.prop` at the call site. It is reduced
- * to plain data here so no emitter ever handles a compiler object.
- */
-export function condition(source: ModelProperty | Model, equals: unknown) {
-  const field = sourceProperty(source);
-  const t = (field.kind === "ModelProperty" ? field.type : field) as any;
-  return {
-    operator: "equals" as const,
-    sourcePath: [field.name],
-    sourceIsArray: t?.kind === "Model" && !!t.indexer,
-    value: literal(equals),
-  };
-}
-
-/**
- * A condition source as a property: the field itself, or the last step of a `Path<[…]>`, as
- * `Form.payee::type.name` resolves to `Person.name`. Layouts check the path's steps.
- */
-function sourceProperty(source: ModelProperty | Model): ModelProperty | Model {
-  if (source.kind === "ModelProperty") return source;
-  const steps = source.templateMapper?.args[0];
-  const last =
-    steps && "kind" in steps && steps.kind === "Tuple"
-      ? steps.values[steps.values.length - 1]
-      : undefined;
-  return last?.kind === "ModelProperty" ? last : source;
-}
-
-/** `condition`, negated. The source and value are resolved identically. */
-export function negatedCondition(
-  source: ModelProperty | Model,
-  equals: unknown,
-  { requiresAnswer = false }: { requiresAnswer?: boolean } = {},
-) {
-  return {
-    ...condition(source, equals),
-    operator: "notEquals" as const,
-    ...(requiresAnswer ? { requiresAnswer } : {}),
-  };
-}
-
-export function countCondition(
-  ctx: Ctx,
-  target: ModelProperty,
-  source: ModelProperty,
-  minimum: number,
-) {
-  let valid = true;
-  const resolvedSource = resolvedArgumentProperty(ctx, 0) ?? source;
-  if (
-    resolvedSource.model &&
-    target.model &&
-    resolvedSource.model !== target.model
-  ) {
-    reportDiagnostic(ctx.program, {
-      code: "condition-source-not-sibling",
-      target,
-      format: { source: resolvedSource.name, target: target.name },
-    });
-    valid = false;
-  }
-  if (source.type.kind !== "Model" || !isArrayModelType(source.type)) {
-    reportDiagnostic(ctx.program, {
-      code: "condition-count-source-not-array",
-      target,
-      format: { source: source.name },
-    });
-    valid = false;
-  }
-  const normalizedMinimum = Number(literal(minimum));
-  if (!Number.isInteger(normalizedMinimum) || normalizedMinimum <= 0) {
-    reportDiagnostic(ctx.program, {
-      code: "condition-count-minimum-invalid",
-      target,
-      format: { minimum: String(normalizedMinimum) },
-    });
-    valid = false;
-  }
-  if (!valid) return undefined;
-  const result = {
-    operator: "countAtLeast" as const,
-    sourcePath: [source.name],
-    sourceIsArray: true,
-    minimum: normalizedMinimum,
-  };
-  rememberConditionSourceModel(result, resolvedSource.model);
-  return result;
 }

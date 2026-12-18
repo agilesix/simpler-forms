@@ -1,20 +1,25 @@
 import type { Model, ModelProperty, Program, Type } from "@typespec/compiler";
 import {
+  ConditionProblem,
+  always as isAlways,
+  disjuncts,
+  ownCondition,
+  pathInInput,
+  requireNestedField,
+  schemaCondition,
+  propReadOnlyRules,
+  propRequiredRules,
+  propConstraintsRules,
+} from "../conditions/index.js";
+import {
   Block,
-  cardinalityAtLeastOnePathWhenPresent,
-  cardinalityPositiveDecimalStringWhenPathPresent,
-  cardinalityRequiredPaths,
-  cardinalityRequiredPathWhenPositiveDecimalString,
-  cardinalityRequiredWhen,
   modelAtLeastOneOf,
   orderedProps,
   propHelpText,
   propEncodedCheckboxGroup,
   propExclusiveValues,
   propReadOnly,
-  propRequiredWhen,
   propValidationConstraints,
-  propValidationConstraintsWhen,
   readBlock,
 } from "../model.js";
 
@@ -166,47 +171,11 @@ function cardinalityAnnotations(
   if (seen.has(model)) return undefined;
   seen.add(model);
 
-  let own: Record<string, unknown> = requiredPathPatch(
-    cardinalityRequiredPaths(program, model),
-  );
-  own = merge(
-    own,
-    conditionalPathPatch(cardinalityRequiredWhen(program, model)),
-  );
-  own = merge(
-    own,
-    conditionalAtLeastOnePathPatch(
-      cardinalityAtLeastOnePathWhenPresent(program, model),
-    ),
-  );
-  own = merge(
-    own,
-    positiveDecimalStringPathPatch(
-      cardinalityRequiredPathWhenPositiveDecimalString(program, model),
-      cardinalityPositiveDecimalStringWhenPathPresent(program, model),
-    ),
-  );
+  let own = nestedFieldAnnotations(program, model);
 
   const properties: Record<string, unknown> = {};
   for (const property of model.properties.values()) {
-    let patch = requiredPathPatch(cardinalityRequiredPaths(program, property));
-    patch = merge(
-      patch,
-      conditionalPathPatch(cardinalityRequiredWhen(program, property)),
-    );
-    patch = merge(
-      patch,
-      conditionalAtLeastOnePathPatch(
-        cardinalityAtLeastOnePathWhenPresent(program, property),
-      ),
-    );
-    patch = merge(
-      patch,
-      positiveDecimalStringPathPatch(
-        cardinalityRequiredPathWhenPositiveDecimalString(program, property),
-        cardinalityPositiveDecimalStringWhenPathPresent(program, property),
-      ),
-    );
+    let patch = nestedFieldAnnotations(program, property);
     const child = childModel(property.type);
     // The paths of a list's own decorators name fields of its items, so its patch
     // constrains each item, as its nested patch below does.
@@ -235,96 +204,83 @@ function cardinalityAnnotations(
   return Object.keys(own).length ? own : undefined;
 }
 
-// The intersected source schema owns precision, scale, and length. This portable pattern adds
-// only the strict > 0 predicate: an unsigned decimal lexical form containing a non-zero digit.
-const POSITIVE_DECIMAL_STRING_PATTERN = "^(?=.*[1-9])\\d+(?:\\.\\d+)?$";
-
-function positiveDecimalStringPathPatch(
-  requiredTargets: { targetPath: string; sourcePath: string }[],
-  positiveTargets: { targetPath: string; sourcePath: string }[],
+/**
+ * What the rules with a nested field say inside the decorated property's type or model: the
+ * nested fields `@Validation.required` always requires, the constraints and read-only status that
+ * always apply, then an `if` for each condition that reads only fields inside it. A condition
+ * that reads fields outside the type is written on the model that declares the property.
+ */
+function nestedFieldAnnotations(
+  program: Program,
+  owner: Model | ModelProperty,
 ): Record<string, unknown> {
-  const conditions = [
-    ...requiredTargets.map((entry) => ({
-      if: constrainPath(entry.sourcePath.split(".").filter(Boolean), {
-        pattern: POSITIVE_DECIMAL_STRING_PATTERN,
-      }),
-      then: requirePath(entry.targetPath.split(".").filter(Boolean)),
-    })),
-    ...positiveTargets.map((entry) => ({
-      if: requirePath(entry.sourcePath.split(".").filter(Boolean)),
-      then: constrainPath(entry.targetPath.split(".").filter(Boolean), {
-        pattern: POSITIVE_DECIMAL_STRING_PATTERN,
-      }),
-    })),
-  ];
-  return conditions.length ? { allOf: conditions } : {};
-}
-
-function constrainPath(
-  [head, ...rest]: string[],
-  constraint: Record<string, unknown>,
-): Record<string, unknown> {
-  if (!head) return constraint;
-  return {
-    required: [head],
-    properties: {
-      [head]: rest.length ? constrainPath(rest, constraint) : constraint,
-    },
-  };
-}
-
-function conditionalAtLeastOnePathPatch(
-  entries: { sourcePath: string; targetPaths: string[] }[],
-): Record<string, unknown> {
-  if (!entries.length) return {};
-  return {
-    allOf: entries.map((entry) => ({
-      if: requirePath(entry.sourcePath.split(".").filter(Boolean)),
-      then: {
-        anyOf: entry.targetPaths.map((path) =>
-          requirePath(path.split(".").filter(Boolean)),
+  let always: Record<string, unknown> = {};
+  const conditionals: Record<string, unknown>[] = [];
+  const inside = (condition: { insideInner: boolean }) =>
+    condition.insideInner || owner.kind === "Model";
+  for (const declaration of propRequiredRules(program, owner)) {
+    const { condition } = ownCondition(program, owner, declaration);
+    const nestedField = condition?.nestedField;
+    if (!nestedField) continue;
+    if (isAlways(condition.expression))
+      always = merge(always, requireNestedField(nestedField));
+    else if (inside(condition))
+      conditionals.push(
+        ...guarded(() =>
+          disjuncts(condition.expression).map((expression) => ({
+            if: schemaCondition(expression, pathInInput),
+            then: requireNestedField(nestedField),
+          })),
         ),
-      },
-    })),
-  };
-}
-
-function requiredPathPatch(paths: string[]): Record<string, unknown> {
-  let out: Record<string, unknown> = {};
-  for (const path of paths) {
-    const steps = path.split(".").filter(Boolean);
-    if (!steps.length) continue;
-    out = merge(out, requirePath(steps));
+      );
   }
-  return out;
+  for (const declaration of propConstraintsRules(program, owner)) {
+    const { condition } = ownCondition(program, owner, declaration);
+    const nestedField = condition?.nestedField;
+    if (!nestedField) continue;
+    const patch = nestUnder(nestedField, declaration.patch ?? {});
+    if (!declaration.condition) always = merge(always, patch);
+    else if (owner.kind === "Model")
+      conditionals.push(
+        ...guarded(() => [
+          {
+            if: schemaCondition(condition.expression, pathInInput),
+            then: patch,
+          },
+        ]),
+      );
+  }
+  for (const declaration of propReadOnlyRules(program, owner)) {
+    if (declaration.condition) continue;
+    const { condition } = ownCondition(program, owner, declaration);
+    if (condition?.nestedField)
+      always = merge(
+        always,
+        nestUnder(condition.nestedField, { readOnly: true }),
+      );
+  }
+  return conditionals.length ? merge(always, { allOf: conditionals }) : always;
 }
 
-function conditionalPathPatch(
-  entries: {
-    targetPath: string;
-    sourcePath: string;
-    value: string | number | boolean | null;
-  }[],
+/** `patch` at `path` inside an object's schema. */
+function nestUnder(
+  path: string[],
+  patch: Record<string, unknown>,
 ): Record<string, unknown> {
-  if (!entries.length) return {};
-  return {
-    allOf: entries.map((entry) => ({
-      if: conditionSchema(
-        entry.sourcePath.split(".").filter(Boolean),
-        false,
-        entry.value,
-      ),
-      then: requirePath(entry.targetPath.split(".").filter(Boolean)),
-    })),
-  };
+  let nested = patch;
+  for (const step of [...path].reverse())
+    nested = { properties: { [step]: nested } };
+  return nested;
 }
 
-function requirePath([head, ...rest]: string[]): Record<string, unknown> {
-  if (!head) return {};
-  return {
-    required: [head],
-    ...(rest.length ? { properties: { [head]: requirePath(rest) } } : {}),
-  };
+/** The result of `write`, or nothing for a condition validation reports. */
+function guarded<T>(write: () => T[]): T[] {
+  try {
+    return write();
+  } catch (error) {
+    if (error instanceof ConditionProblem) return [];
+    throw error;
+  }
 }
 
 /** Carry the declarative choice-to-wire mapping beside the enum it governs. */
@@ -440,23 +396,38 @@ function conditionalValidation(
 ): Record<string, unknown> | undefined {
   const conditionals: Record<string, unknown>[] = [];
   for (const prop of properties) {
-    for (const c of propRequiredWhen(program, prop)) {
-      if (c.operator !== "equals") continue;
-      conditionals.push({
-        if: conditionSchema(c.sourcePath, c.sourceIsArray, c.value),
-        then: { required: [prop.name] },
-      });
-    }
-    for (const c of propValidationConstraintsWhen(program, prop)) {
-      if (c.condition.operator !== "equals") continue;
-      conditionals.push({
-        if: conditionSchema(
-          c.condition.sourcePath,
-          c.condition.sourceIsArray,
-          c.condition.value,
+    for (const declaration of propRequiredRules(program, prop)) {
+      if (!declaration.condition) continue;
+      const { condition, pathOf } = ownCondition(program, prop, declaration);
+      if (!condition || isAlways(condition.expression)) continue;
+      // A nested field whose condition reads only its own type is written inside the property.
+      if (condition.nestedField && condition.insideInner) continue;
+      const then = requireNestedField([
+        prop.name,
+        ...(condition.nestedField ?? []),
+      ]);
+      conditionals.push(
+        ...guarded(() =>
+          disjuncts(condition.expression).map((expression) => ({
+            if: schemaCondition(expression, pathOf),
+            then,
+          })),
         ),
-        then: { properties: { [prop.name]: c.patch } },
-      });
+      );
+    }
+    for (const declaration of propConstraintsRules(program, prop)) {
+      if (!declaration.condition) continue;
+      const { condition, pathOf } = ownCondition(program, prop, declaration);
+      if (!condition) continue;
+      const patch = nestUnder(
+        [prop.name, ...(condition.nestedField ?? [])],
+        declaration.patch ?? {},
+      );
+      conditionals.push(
+        ...guarded(() => [
+          { if: schemaCondition(condition.expression, pathOf), then: patch },
+        ]),
+      );
     }
   }
   if (!conditionals.length) return undefined;
@@ -475,25 +446,6 @@ function conditionalValidation(
     } else merged.push(c);
   }
   return { allOf: merged };
-}
-
-/** Build a guarded condition at any nested data path. */
-function conditionSchema(
-  path: string[],
-  sourceIsArray: boolean,
-  value: string | number | boolean | null,
-): Record<string, unknown> {
-  let nested: Record<string, unknown> = sourceIsArray
-    ? { contains: { const: value } }
-    : { const: value };
-  for (const step of [...path].reverse()) {
-    nested = {
-      properties: { [step]: nested },
-      // Guard every level so a missing object cannot satisfy the condition vacuously.
-      required: [step],
-    };
-  }
-  return nested;
 }
 
 function merge(

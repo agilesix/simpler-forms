@@ -60,75 +60,52 @@ extern dec encodedCheckboxGroup(
 );
 extern dec order(target: Model, ...props: ModelProperty[]);
 extern dec omit(target: ModelProperty);
-extern dec readOnly(target: ModelProperty);
+/**
+ * Make the property, or a field inside it, read-only. Without a condition it's always
+ * read-only. With one it's read-only while the condition is true, such as
+ * `@UI.readOnly(When<Is<Form.status, "eq", Status.Final>>)`.
+ *
+ * On a property: `@UI.readOnly(When<condition>?)` for the property itself, or
+ * `@UI.readOnly(field, When<condition>?)` for a field inside its type, such as
+ * `Contact.email`. On a model: `@UI.readOnly(field, When<condition>?)`, where the field is a
+ * field of the model or a path from one, such as `Path<[Form.contact, Contact.email]>`.
+ *
+ * @param fieldOrCondition The nested field to make read-only, such as `Contact.email`, or
+ *   the condition in `When<…>` when there's no nested field.
+ * @param condition The condition, in `When<…>`, such as `When<Answered<Form.kind>>`.
+ */
+extern dec readOnly(
+  target: Model | ModelProperty,
+  fieldOrCondition?: unknown,
+  condition?: When
+);
 
-extern dec visibleWhen(
-  target: ModelProperty,
-  source: ModelProperty | SimplerForms.Path<ModelProperty[]>,
-  equals: valueof unknown
-);
 /**
- * Hide the field until the source is answered with a value other than `equals` -- so while the
- * source equals it, and while the source is still unanswered.
+ * Show the property, or a field inside it, only while the condition is true, such as
+ * `@UI.visible(When<Is<Form.country, "eq", Country.USA>>)`. A bare boolean field, such as
+ * `When<Form.isUS>`, is true while it's `true`. The arguments work as they do on
+ * `@UI.readOnly`, except that a condition is required.
  *
- * The negation of `visibleWhen`, for the reason `disabledWhen` negates `enabledWhen`: a rule
- * stated against the complement of a value -- "Province applies unless Country is the US" --
- * would otherwise have to list every other member of a code list.
+ * @param fieldOrCondition The nested field to show, such as `Contact.email`, or the
+ *   condition in `When<…>` when there's no nested field.
+ * @param condition The condition, in `When<…>`, such as `When<Answered<Form.kind>>`.
  */
-extern dec hiddenWhen(
-  target: ModelProperty,
-  source: ModelProperty | SimplerForms.Path<ModelProperty[]>,
-  equals: valueof unknown
+extern dec visible(
+  target: Model | ModelProperty,
+  fieldOrCondition?: unknown,
+  condition?: When
 );
+
 /**
- * Keep the field visible but enable it only while the predicate holds.
+ * Keep the property, or a field inside it, visible, but enable it only while the condition is
+ * true. The arguments work as they do on `@UI.visible`.
  *
- * With `whileUnanswered`, also enable it while the source is unanswered. Use it for a field
- * that comes before its source, like State before Country, so the field stays in the Tab
- * order until the applicant answers its source.
+ * @param fieldOrCondition The nested field to enable, such as `Contact.email`, or the
+ *   condition in `When<…>` when there's no nested field.
+ * @param condition The condition, in `When<…>`, such as `When<Answered<Form.kind>>`.
  */
-extern dec enabledWhen(
-  target: ModelProperty,
-  source: ModelProperty | SimplerForms.Path<ModelProperty[]>,
-  equals: valueof unknown,
-  options?: valueof SimplerForms.ConditionOptions
-);
-/**
- * Keep the field visible but disable it while the predicate holds.
- *
- * The negation of `enabledWhen`, for source rules stated against the complement of a value
- * -- "Province is inactive when Country is the US, active otherwise". Enumerating every
- * other member of a code list instead would produce a condition no reviewer could check
- * against the sentence it came from.
- */
-extern dec disabledWhen(
-  target: ModelProperty,
-  source: ModelProperty | SimplerForms.Path<ModelProperty[]>,
-  equals: valueof unknown
-);
-/** Enable the field when the source equals any one of the supplied values. */
-extern dec enabledWhenAny(
-  target: ModelProperty,
-  source: ModelProperty | SimplerForms.Path<ModelProperty[]>,
-  ...equals: valueof unknown[]
-);
-/** Enable the field once a sibling list reaches the declared entry count. */
-extern dec enabledWhenCount(
-  target: ModelProperty,
-  source: ModelProperty,
-  minimum: valueof int32
-);
-/**
- * Enable an overflow field at a list threshold or while that field already has a saved value.
- * This preserves access to an existing upload if the list later falls below the threshold.
- */
-extern dec enabledWhenCountOrPresent(
-  target: ModelProperty,
-  source: ModelProperty,
-  minimum: valueof int32
-);
-extern dec readOnlyWhen(
-  target: ModelProperty,
-  source: ModelProperty | SimplerForms.Path<ModelProperty[]>,
-  equals: valueof unknown
+extern dec enabled(
+  target: Model | ModelProperty,
+  fieldOrCondition?: unknown,
+  condition?: When
 );
