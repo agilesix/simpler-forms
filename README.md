@@ -247,7 +247,8 @@ model Budget {
 - **A nested field limits the value to one use of a model.**
   `@Populate.value(Profile.name, expr) director: Profile` writes `director.name`, and leaves
   `name` in other `Profile`s alone. Its expression reads fields from the model that declares `director`, a model that contains
-  it, or the sources.
+  it, or the sources. simpler-forms reports a nested value inside an object with its own value, or
+  inside another nested value, since the two run in either order.
 
 An emitter reads a form's values with `resolvePopulation`, which gives each one's path, the
 list it runs once per item of, its expression and `$`-JSON, its condition, its stage, the

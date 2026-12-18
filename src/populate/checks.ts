@@ -46,9 +46,12 @@ export function checkPopulation(p: Program): void {
   const sources = populationSources(p);
   checkRegistrations(p, stages, sources);
 
-  const values = new Map<ModelProperty, PopulatedValue[]>();
-  const add = (prop: ModelProperty, value: PopulatedValue) =>
-    values.set(prop, [...(values.get(prop) ?? []), value]);
+  const values: Write[] = [];
+  const add = (
+    prop: ModelProperty,
+    value: PopulatedValue,
+    written: ModelProperty[] = [prop],
+  ) => values.push({ prop, value, written });
   for (const target of p.stateSet(stateKeys.populateValue)) {
     const prop = target as ModelProperty;
     const argument = declaredValue(p, prop)!;
@@ -116,6 +119,26 @@ export function checkPopulation(p: Program): void {
           });
         continue;
       }
+      // Report a second value that writes the field: a value on an object above it, or a
+      // nested value inside or above it. The two values run in either order.
+      const above = [owner, ...nested.path.slice(0, -1)].find((step) =>
+        declaredValue(p, step),
+      );
+      const overlap =
+        above?.name ??
+        [...written].find(
+          (other) =>
+            name.startsWith(`${other}.`) || other.startsWith(`${name}.`),
+        );
+      if (overlap) {
+        if (!repeated)
+          reportDiagnostic(p, {
+            code: "populate-nested-overlap",
+            target: at,
+            format: { name, object: overlap },
+          });
+        continue;
+      }
       written.add(name);
       const resolved = resolveExpression(p, declaration.value, inputs);
       const condition = resolveCondition(p, declaration.condition, inputs);
@@ -127,7 +150,10 @@ export function checkPopulation(p: Program): void {
           ]);
         continue;
       }
-      add(prop, declarationValue(p, prop, owner.model, declaration)!);
+      add(prop, declarationValue(p, prop, owner.model, declaration)!, [
+        owner,
+        ...nested.path,
+      ]);
       if (!repeated) checkNumbers(p, prop, resolved.expression, at, name);
     }
   }
@@ -236,67 +262,83 @@ function checkNumbers(
  * Report each loop of values that read each other once, naming the loop. Every value is a
  * node, copies included, so values added to a copy can form a loop.
  */
-function checkCycles(
-  p: Program,
-  values: Map<ModelProperty, PopulatedValue[]>,
-): void {
-  // A value reads each property on its path in the model it starts from, so a path on a
-  // copy's own model reads the copy's property, and Path<[F.b, X.y]> reads a populated b.
-  // Skip the field in its own condition, which reads the answer before the write.
-  const reads = (prop: ModelProperty) =>
-    values.get(prop)!.flatMap(({ expression, when }) => {
-      const fromCondition = when
-        ? expressionFields(when).flatMap((f) =>
-            f.path.filter((s) => s !== prop),
-          )
-        : [];
-      return [
-        ...expressionFields(expression).flatMap((f) => f.path),
-        ...fromCondition,
-      ].filter((step) => values.has(step));
-    });
+/** A populated value and its written path: the field, or the owner and its nested field. */
+interface Write {
+  prop: ModelProperty;
+  value: PopulatedValue;
+  written: ModelProperty[];
+}
+
+function checkCycles(p: Program, values: Write[]): void {
+  /** Whether one path is a prefix of the other. */
+  const compatible = (a: ModelProperty[], b: ModelProperty[]) =>
+    a.slice(0, b.length).every((step, i) => step === b[i]);
+  // Match a path to a write when one of its steps is the first written step and the remaining
+  // steps agree. Also match a path from inside the owner's model at a later written step, such
+  // as `[name]` in a value on Profile.title.
+  const readsWrite = (path: ModelProperty[], write: Write) =>
+    path.some((step, i) =>
+      write.written.some(
+        (written, k) =>
+          step === written &&
+          (k === 0 || i === 0) &&
+          compatible(write.written.slice(k + 1), path.slice(i + 1)),
+      ),
+    );
+  const writesRead = (paths: ModelProperty[][]) =>
+    values.filter((write) => paths.some((path) => readsWrite(path, write)));
+  // Skip the write in its own condition. The condition uses the answer from before the write.
+  const reads = (write: Write) => [
+    ...writesRead(expressionFields(write.value.expression).map((f) => f.path)),
+    ...(write.value.when
+      ? writesRead(
+          expressionFields(write.value.when).map((f) => f.path),
+        ).filter((other) => other !== write)
+      : []),
+  ];
+  const label = ({ written }: Write) =>
+    `${written[0].model?.name}.${written.map((step) => step.name).join(".")}`;
   const reported = new Set<string>();
-  const done = new Set<ModelProperty>();
-  const visit = (
-    prop: ModelProperty,
-    path: ModelProperty[],
-  ): ModelProperty[] | undefined => {
-    const start = path.indexOf(prop);
-    if (start >= 0) return [...path.slice(start), prop];
-    if (done.has(prop)) return undefined;
-    for (const next of reads(prop)) {
-      const cycle = visit(next, [...path, prop]);
+  const done = new Set<Write>();
+  const visit = (write: Write, path: Write[]): Write[] | undefined => {
+    const start = path.indexOf(write);
+    if (start >= 0) return [...path.slice(start), write];
+    if (done.has(write)) return undefined;
+    for (const next of reads(write)) {
+      const cycle = visit(next, [...path, write]);
       if (cycle) return cycle;
     }
-    done.add(prop);
+    done.add(write);
     return undefined;
   };
   // Start from the value declared first, since decorators run in the order references
   // resolve them, not the order they're written.
-  const declaredFirst = [...values.keys()].sort(
-    (a, b) => (a.node?.pos ?? 0) - (b.node?.pos ?? 0),
+  const declaredFirst = [...values].sort(
+    (a, b) => (a.written[0].node?.pos ?? 0) - (b.written[0].node?.pos ?? 0),
   );
-  for (const prop of declaredFirst) {
-    if (done.has(prop)) continue;
-    const cycle = visit(prop, []);
+  for (const write of declaredFirst) {
+    if (done.has(write)) continue;
+    const cycle = visit(write, []);
     if (!cycle) continue;
     for (const member of cycle) done.add(member);
     // A copy repeats its original's loop; report it once.
     const key = cycle
-      .map((f) => {
-        const o = origin(f);
-        return `${o.model?.name}.${o.name}`;
-      })
+      .map(({ written }) =>
+        written
+          .map(origin)
+          .map((o) => `${o.model?.name}.${o.name}`)
+          .join("/"),
+      )
       .sort()
       .join(" ");
     if (reported.has(key)) continue;
     reported.add(key);
     reportDiagnostic(p, {
       code: "populate-cycle",
-      target: cycle[0],
+      target: cycle[0].written[0],
       format: {
-        name: cycle[0].name,
-        cycle: cycle.map((f) => `${f.model?.name}.${f.name}`).join(" -> "),
+        name: cycle[0].written.map((step) => step.name).join("."),
+        cycle: cycle.map(label).join(" -> "),
       },
     });
   }

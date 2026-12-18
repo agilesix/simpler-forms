@@ -628,6 +628,37 @@ describe("nested field", () => {
     expect(all.leadName.order).toBe(2);
   });
 
+  it("copies field from another use of its model", async () => {
+    const p = await compile(`
+      model Profile { name?: string; }
+      model People {
+        @Populate.value(Profile.name, Path<[People.contact, Profile.name]>)
+        lead?: Profile;
+        contact?: Profile;
+      }
+    `);
+    expect(populations(p, "People")["lead.name"].json).toEqual({
+      $get: "contact.name",
+    });
+  });
+
+  it("returns first value of field with two values", async () => {
+    const [{ program }] = await Tester.compileAndDiagnose(
+      source(`
+        model Profile { name?: string; }
+        model People {
+          @Populate.value(Profile.name, "a")
+          @Populate.value(Profile.name, "b")
+          lead?: Profile;
+        }
+      `),
+    );
+    const people = program.resolveTypeReference("Forms.People")[0] as Model;
+    expect(
+      resolvePopulation(program, people).populations.map((x) => x.json),
+    ).toEqual(["a"]);
+  });
+
   it.each([
     [
       "field outside the property's type",
@@ -668,6 +699,54 @@ describe("nested field", () => {
        model People { @Populate.value(Profile.name, "b") lead?: Profile; }`,
       "populate-duplicate",
       "lead.name has more than one @Populate.value. Keep one value for this field.",
+    ],
+    [
+      "loop through conditions of nested fields",
+      `model Profile { name?: string; }
+       model People {
+         x?: string;
+         @Populate.value(Profile.name, People.x, When<Exists<Path<[People.contact, Profile.name]>>>)
+         lead?: Profile;
+         @Populate.value(Profile.name, "b", When<Exists<Path<[People.lead, Profile.name]>>>)
+         contact?: Profile;
+       }`,
+      "populate-cycle",
+      "lead.name reads itself through People.lead.name -> People.contact.name -> People.lead.name. Remove one of the values in the loop.",
+    ],
+    [
+      "loop through value on nested field's model",
+      `model Profile { @Populate.value(Profile.name) title?: string; name?: string; }
+       model People {
+         @Populate.value(Profile.name, Path<[People.lead, Profile.title]>)
+         lead?: Profile;
+       }`,
+      "populate-cycle",
+      "title reads itself through Profile.title -> People.lead.name -> Profile.title. Remove one of the values in the loop.",
+    ],
+    [
+      "nested field inside object with its own value",
+      `model Profile { name?: string; }
+       model People {
+         source?: Profile;
+         @Populate.value(Profile.name, "x")
+         @Populate.value(People.source)
+         lead?: Profile;
+       }`,
+      "populate-nested-overlap",
+      "lead.name and lead each have a @Populate.value, and one is inside the other. Keep one of the two values.",
+    ],
+    [
+      "nested field inside another nested field",
+      `model Address { city?: string; }
+       model Profile { address?: Address; }
+       model People {
+         home?: Address;
+         @Populate.value(Profile.address, People.home)
+         @Populate.value(Path<[Profile.address, Address.city]>, "x")
+         lead?: Profile;
+       }`,
+      "populate-nested-overlap",
+      "lead.address.city and lead.address each have a @Populate.value, and one is inside the other. Keep one of the two values.",
     ],
     [
       "number for a nested money field",

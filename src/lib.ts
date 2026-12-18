@@ -416,6 +416,12 @@ export const $lib = createTypeSpecLibrary({
         default: paramMessage`Transform names ${"transform"} from ${"enumName"}, which no namespace declares with @Mapping.transforms, so no emitter is known to implement it. Declare the program's transformations once, e.g. @Mapping.transforms(${"enumName"}).`,
       },
     },
+    "populate-nested-overlap": {
+      severity: "error",
+      messages: {
+        default: paramMessage`${"name"} and ${"object"} each have a @Populate.value, and one is inside the other. Keep one of the two values.`,
+      },
+    },
     "populate-duplicate": {
       severity: "error",
       messages: {

@@ -116,6 +116,8 @@ export function resolvePopulation(
     scopes: Scope[],
     list: Population["list"],
   ) => {
+    // Keep the first value at a path. `checkPopulation` reports the second.
+    if (populations.some((x) => names(x.path) === names(path))) return;
     const argument = declaration.value;
     const inputs = [
       ...[...scopes].reverse().map((s) => s.model),
