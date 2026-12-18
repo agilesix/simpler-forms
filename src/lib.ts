@@ -422,6 +422,14 @@ export const $lib = createTypeSpecLibrary({
         default: paramMessage`${"name"} has more than one @Populate.value. Keep one value for this field.`,
       },
     },
+    "populate-nested-field": {
+      severity: "error",
+      messages: {
+        unknown: paramMessage`${"field"} isn't a field of ${"name"}'s type, ${"type"}. Name a field of ${"type"}, or a Path<[…]> from it.`,
+        scalar: paramMessage`${"name"} isn't an object, so @Populate.value can't name a field inside it. Leave out the field to write ${"name"} itself.`,
+        list: paramMessage`${"name"} is a list, so @Populate.value can't name a field in its items. Put @Populate.value on the item's field.`,
+      },
+    },
     "populate-registration-duplicate": {
       severity: "error",
       messages: {
@@ -559,6 +567,7 @@ export const $lib = createTypeSpecLibrary({
     populateSources: {},
     populateStage: {},
     populateValue: {},
+    populateNestedValue: {},
     mappingTargets: {},
     mappingFor: {},
     mappingTransformSets: {},

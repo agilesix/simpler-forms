@@ -69,10 +69,30 @@ extern dec stage(target: ModelProperty, stage: EnumMember);
  * shippingAddress?: Address;
  * ```
  *
+ * To write a field inside this property's type, name it first: the value is written there
+ * only where the model is used through this property. The expression and the condition read
+ * fields from this property's model, a model that contains it, or the `@Populate.sources` model.
+ *
+ * ```typespec
+ * @Populate.value(Profile.name, Path<[Sources.common, Common.director, Director.name]>)
+ * director: Profile;
+ * otherPeople?: Profile[];
+ * ```
+ *
  * The result field's type decides how a number is written. A money field, whose scalar
  * extends `DecimalString`, takes money, whole numbers added to money, or a number rounded with
  * `Round<…, 2>`, and an integer field takes a whole number. A field whose enum or literal
  * values are all money, such as a menu of amounts, counts as money. A list field takes a list,
  * such as `Each<…>`, and each item follows the same rules.
+ *
+ * @param fieldOrExpr The field inside this property's type to write, such as `Profile.name`, or
+ *   the expression when there's no nested field.
+ * @param exprOrCondition The expression after a nested field, or the condition in `When<…>`.
+ * @param condition The condition after a nested field and its expression.
  */
-extern dec value(target: ModelProperty, expr: unknown, condition?: When);
+extern dec value(
+  target: ModelProperty,
+  fieldOrExpr: unknown,
+  exprOrCondition?: unknown,
+  condition?: When
+);

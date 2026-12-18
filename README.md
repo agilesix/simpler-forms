@@ -244,6 +244,10 @@ model Budget {
   the value only when the condition is true, and leaves the answer unchanged otherwise. Give
   `@UI.readOnly` the same condition to lock a copied answer only when it's copied, or use
   `When<Not<Exists<…>>>` for a default the applicant can change.
+- **A nested field limits the value to one use of a model.**
+  `@Populate.value(Profile.name, expr) director: Profile` writes `director.name`, and leaves
+  `name` in other `Profile`s alone. Its expression reads fields from the model that declares `director`, a model that contains
+  it, or the sources.
 
 An emitter reads a form's values with `resolvePopulation`, which gives each one's path, the
 list it runs once per item of, its expression and `$`-JSON, its condition, its stage, the

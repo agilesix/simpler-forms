@@ -1,7 +1,9 @@
 import {
+  type DecoratorArgument,
   type Diagnostic,
   type Enum,
   type EnumMember,
+  getSourceLocation,
   isTemplateDeclaration,
   type Model,
   type ModelProperty,
@@ -14,14 +16,16 @@ import {
   resolveExpression,
   unwrapWhen,
 } from "../expressions/index.js";
-import { behind } from "../layout.js";
+import { withoutNull } from "../expressions/comparison-types.js";
+import { behind, isList } from "../layout.js";
+import { createDiagnostic } from "../lib.js";
 import { modelProperties } from "../model.js";
 import {
-  declaredCondition,
-  declaredValue,
   populationStages,
   populationSources,
   sourceStage,
+  type ValueDeclaration,
+  valueDeclarations,
 } from "./registrations.js";
 
 /** A field's `@Populate.value`, read where the field is declared. */
@@ -62,16 +66,28 @@ function populatedValue(
   prop: ModelProperty,
   path: ModelProperty[],
 ): PopulatedValue | undefined {
-  const argument = declaredValue(p, prop);
+  const own = valueDeclarations(prop).find((declaration) => !declaration.field);
+  if (!own || !prop.model) return undefined;
+  return declarationValue(p, prop, prop.model, own, path);
+}
+
+/**
+ * The value of `declaration`, which writes `prop` and reads its fields from `owner`, the
+ * model that declares the decorated property. Undefined when it has a problem.
+ */
+export function declarationValue(
+  p: Program,
+  prop: ModelProperty,
+  owner: Model,
+  declaration: ValueDeclaration,
+  path: ModelProperty[] = [],
+): PopulatedValue | undefined {
   const stages = populationStages(p);
-  if (!argument || !stages || !prop.model) return undefined;
-  const { expression } = resolveExpression(
-    p,
-    argument,
-    declarationInputs(p, prop.model),
-  );
+  if (!stages) return undefined;
+  const inputs = declarationInputs(p, owner);
+  const { expression } = resolveExpression(p, declaration.value, inputs);
   if (!expression) return undefined;
-  const condition = resolveCondition(p, prop, declarationInputs(p, prop.model));
+  const condition = resolveCondition(p, declaration.condition, inputs);
   if (condition && !condition.expression) return undefined;
   const when = condition?.expression;
   const read = [expression, ...(when ? [when] : [])];
@@ -95,19 +111,67 @@ function populatedValue(
 }
 
 /**
- * Resolve a field's `@Populate.value` condition against `inputs`. Return undefined when it has
- * none.
+ * Resolve a `@Populate.value` condition, the `When<…>` argument, against `inputs`. Return
+ * undefined without one.
  */
 export function resolveCondition(
   p: Program,
-  prop: ModelProperty,
+  argument: DecoratorArgument | undefined,
   inputs: Model[],
 ): { expression?: Expression; diagnostics: Diagnostic[] } | undefined {
-  const argument = declaredCondition(p, prop);
   if (!argument) return undefined;
   return resolveExpression(p, unwrapWhen(p, argument) ?? argument, inputs, {
     condition: "@Populate.value's condition",
   });
+}
+
+/**
+ * The path from `owner`'s type to a `@Populate.value`'s nested field, such as `[name]` for
+ * `@Populate.value(Profile.name, …) lead?: Profile`. Without a path, `diagnostics` explains why.
+ */
+export function nestedFieldPath(
+  p: Program,
+  owner: ModelProperty,
+  field: DecoratorArgument,
+): { path?: ModelProperty[]; diagnostics: Diagnostic[] } {
+  const type = withoutNull(owner.type);
+  const inner = behind(type);
+  const problem = (messageId: "unknown" | "scalar" | "list") => ({
+    diagnostics: [
+      createDiagnostic({
+        code: "populate-nested-field",
+        messageId,
+        target: field.node ?? owner,
+        format: {
+          name: owner.name,
+          field: written(field),
+          type: inner?.name ?? "",
+        },
+      }),
+    ],
+  });
+  if (!inner) return problem("scalar");
+  if (isList(type)) return problem("list");
+  const { expression, diagnostics } = resolveExpression(p, field, [inner]);
+  if (
+    expression?.kind === "field" &&
+    expression.input === inner &&
+    !expression.select
+  )
+    return { path: expression.path, diagnostics: [] };
+  // Keep a malformed path's diagnostics, and explain a field from another model.
+  const malformed = diagnostics.filter(
+    (d) => d.code !== "simpler-forms/expression-field-unresolved",
+  );
+  return malformed.length ? { diagnostics: malformed } : problem("unknown");
+}
+
+/** A decorator argument as written, such as `Profile.name`. */
+function written(argument: DecoratorArgument): string {
+  const location = argument.node && getSourceLocation(argument.node);
+  return location
+    ? location.file.text.slice(location.pos, location.end)
+    : "The field";
 }
 
 /** The inputs a declaration's paths start at: its model, the models that contain it, then the sources. */

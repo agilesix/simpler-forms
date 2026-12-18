@@ -1,5 +1,4 @@
 import {
-  type DecoratorArgument,
   type Diagnostic,
   type EnumMember,
   type Model,
@@ -19,11 +18,17 @@ import { createDiagnostic } from "../lib.js";
 import { modelProperties } from "../model.js";
 import { type NumberKind, numberKind } from "./numbers.js";
 import {
-  declaredValue,
   populationStages,
   populationSources,
+  type ValueDeclaration,
+  valueDeclarations,
 } from "./registrations.js";
-import { inferStage, resolveCondition, sourcesRead } from "./value.js";
+import {
+  inferStage,
+  nestedFieldPath,
+  resolveCondition,
+  sourcesRead,
+} from "./value.js";
 
 /** A `@Populate.value` at one place in a form. */
 export interface Population {
@@ -100,19 +105,24 @@ export function resolvePopulation(
   /** The places each population reads, as keys of property names from the form. */
   const reads = new Map<Population, Read[]>();
 
+  /**
+   * Place `declaration`, which writes `prop` at `path`. Its fields are read from `scopes`, the
+   * models that contain the decorated property.
+   */
   const place = (
     prop: ModelProperty,
-    argument: DecoratorArgument,
+    declaration: ValueDeclaration,
     path: ModelProperty[],
     scopes: Scope[],
     list: Population["list"],
   ) => {
+    const argument = declaration.value;
     const inputs = [
       ...[...scopes].reverse().map((s) => s.model),
       ...(sources ? [sources] : []),
     ];
     const resolved = resolveExpression(p, argument, inputs);
-    const condition = resolveCondition(p, prop, inputs);
+    const condition = resolveCondition(p, declaration.condition, inputs);
     if (!resolved.expression || (condition && !condition.expression)) {
       diagnostics.push(
         ...resolved.diagnostics,
@@ -205,7 +215,9 @@ export function resolvePopulation(
     if (seen.has(inner)) return false;
     seen.add(inner);
     return modelProperties(inner).some(
-      (prop) => !!declaredValue(p, prop) || containsPopulated(prop.type, seen),
+      (prop) =>
+        valueDeclarations(prop).length > 0 ||
+        containsPopulated(prop.type, seen),
     );
   };
 
@@ -213,8 +225,22 @@ export function resolvePopulation(
     const scope = scopes.at(-1)!;
     for (const prop of modelProperties(scope.model)) {
       const path = [...scope.path, prop];
-      const argument = declaredValue(p, prop);
-      if (argument) place(prop, argument, path, scopes, list);
+      for (const declaration of valueDeclarations(prop)) {
+        if (!declaration.field) {
+          place(prop, declaration, path, scopes, list);
+          continue;
+        }
+        // `checkPopulation` reports a nested field that doesn't resolve.
+        const nested = nestedFieldPath(p, prop, declaration.field).path;
+        if (nested)
+          place(
+            nested.at(-1)!,
+            declaration,
+            [...path, ...nested],
+            scopes,
+            list,
+          );
+      }
       const type = withoutNull(prop.type);
       if (isListOfLists(type) && containsPopulated(type))
         diagnostics.push(

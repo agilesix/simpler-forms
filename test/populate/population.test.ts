@@ -584,6 +584,106 @@ describe("condition", () => {
   });
 });
 
+describe("nested field", () => {
+  const PEOPLE = `
+    model Profile {
+      name?: string;
+      title?: string;
+    }
+    model People {
+      leadTitle?: string;
+      @Populate.value(Profile.name, Path<[Sources.organization, Organization.name]>)
+      @Populate.value(Profile.title, People.leadTitle, When<Exists<People.leadTitle>>)
+      lead?: Profile;
+      others?: Profile[];
+      @Populate.value(Path<[People.lead, Profile.name]>) leadName?: string;
+    }
+  `;
+
+  it("writes the field only where the property uses its model", async () => {
+    const p = await compile(PEOPLE);
+    expect(Object.keys(populations(p, "People"))).toEqual([
+      "lead.name",
+      "lead.title",
+      "leadName",
+    ]);
+  });
+
+  it("reads fields from the property's model and the sources", async () => {
+    const p = await compile(PEOPLE);
+    const all = populations(p, "People");
+    expect(all["lead.name"].sources.map((s) => s.name)).toEqual([
+      "organization",
+    ]);
+    expect(all["lead.title"].json).toEqual({ $get: "leadTitle" });
+    expect(all["lead.title"].when?.json).toEqual({
+      $exists: { $get: "leadTitle" },
+    });
+  });
+
+  it("orders values that read the field after it", async () => {
+    const p = await compile(PEOPLE);
+    const all = populations(p, "People");
+    expect(all.leadName.dependsOn).toEqual([all["lead.name"]]);
+    expect(all.leadName.order).toBe(2);
+  });
+
+  it.each([
+    [
+      "field outside the property's type",
+      `model Other { x?: string; }
+       model Profile { name?: string; }
+       model People { @Populate.value(Other.x, "a") lead?: Profile; }`,
+      "populate-nested-field",
+      "Other.x isn't a field of lead's type, Profile. Name a field of Profile, or a Path<[…]> from it.",
+    ],
+    [
+      "field inside a scalar",
+      `model Profile { name?: string; }
+       model People { @Populate.value(Profile.name, "a") label?: string; }`,
+      "populate-nested-field",
+      "label isn't an object, so @Populate.value can't name a field inside it. Leave out the field to write label itself.",
+    ],
+    [
+      "field inside a list",
+      `model Profile { name?: string; }
+       model People { @Populate.value(Profile.name, "a") others?: Profile[]; }`,
+      "populate-nested-field",
+      "others is a list, so @Populate.value can't name a field in its items. Put @Populate.value on the item's field.",
+    ],
+    [
+      "second value for a nested field",
+      `model Profile { name?: string; }
+       model People {
+         @Populate.value(Profile.name, "a")
+         @Populate.value(Profile.name, "b")
+         lead?: Profile;
+       }`,
+      "populate-duplicate",
+      "lead.name has more than one @Populate.value. Keep one value for this field.",
+    ],
+    [
+      "nested field with a value of its own",
+      `model Profile { @Populate.value("a") name?: string; }
+       model People { @Populate.value(Profile.name, "b") lead?: Profile; }`,
+      "populate-duplicate",
+      "lead.name has more than one @Populate.value. Keep one value for this field.",
+    ],
+    [
+      "number for a nested money field",
+      `model Profile { amount?: Money; }
+       model People { @Populate.value(Profile.amount, 1.5) lead?: Profile; }`,
+      "populate-money-needs-round",
+      "lead.amount is money, but its value is a number. Round it to cents with Round<…, 2>.",
+    ],
+  ])("reports %s", async (_, body, code, message) => {
+    expectDiagnostics(await diagnose(body), {
+      code: `simpler-forms/${code}`,
+      message,
+    });
+  });
+});
+
 describe("$onValidate", () => {
   it("reports populated values inside list of lists", async () => {
     expectDiagnostics(

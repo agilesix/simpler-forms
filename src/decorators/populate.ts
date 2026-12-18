@@ -6,6 +6,7 @@ import type {
   Namespace,
   Type,
 } from "@typespec/compiler";
+import { isWhen } from "../expressions/resolver.js";
 import { reportDiagnostic, stateKeys } from "../lib.js";
 import { type Ctx, set } from "./shared.js";
 
@@ -46,16 +47,21 @@ export const $populateStage = (
 const reportedDuplicates = new WeakMap<object, WeakSet<object>>();
 
 /**
- * Mark the field, and report a second `@Populate.value` on it. `declaredValue` and
- * `declaredCondition` read the arguments from the decorator's application, which TypeSpec
- * keeps with its syntax.
+ * Mark the field, and report a second `@Populate.value` on it. Mark a property with a nested
+ * field's value separately; `checkPopulation` reports its duplicates. `valueDeclarations` reads
+ * the arguments from the decorator's application, which TypeSpec keeps with its syntax.
  */
 export function $populateValue(
   ctx: Ctx,
   target: ModelProperty,
-  _expr: Type,
-  _condition?: Type,
+  _fieldOrExpr: Type,
+  exprOrCondition?: Type,
+  condition?: Type,
 ): void {
+  if (condition || (exprOrCondition && !isWhen(exprOrCondition))) {
+    ctx.program.stateSet(stateKeys.populateNestedValue).add(target);
+    return;
+  }
   const populated = ctx.program.stateSet(stateKeys.populateValue);
   if (populated.has(target)) {
     // Report once per decorator. A copy made by `is` or a spread reruns its original's.

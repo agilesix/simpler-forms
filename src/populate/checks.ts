@@ -1,4 +1,5 @@
 import {
+  type DiagnosticTarget,
   type Enum,
   type EnumMember,
   type Model,
@@ -18,7 +19,9 @@ import { resolveForms } from "../forms.js";
 import { listItemKind, numberKind, valueKind, valueShape } from "./numbers.js";
 import { resolvePopulation } from "./population.js";
 import {
+  declaredCondition,
   declaredValue,
+  nestedDeclarations,
   populationStages,
   populationSources,
   propPopulated,
@@ -26,6 +29,8 @@ import {
 } from "./registrations.js";
 import {
   declarationInputs,
+  declarationValue,
+  nestedFieldPath,
   type PopulatedValue,
   propPopulation,
   resolveCondition,
@@ -41,7 +46,9 @@ export function checkPopulation(p: Program): void {
   const sources = populationSources(p);
   checkRegistrations(p, stages, sources);
 
-  const values = new Map<ModelProperty, PopulatedValue>();
+  const values = new Map<ModelProperty, PopulatedValue[]>();
+  const add = (prop: ModelProperty, value: PopulatedValue) =>
+    values.set(prop, [...(values.get(prop) ?? []), value]);
   for (const target of p.stateSet(stateKeys.populateValue)) {
     const prop = target as ModelProperty;
     const argument = declaredValue(p, prop)!;
@@ -61,7 +68,7 @@ export function checkPopulation(p: Program): void {
     if (!prop.model) continue;
     const inputs = declarationInputs(p, prop.model);
     const resolved = resolveExpression(p, argument, inputs);
-    const condition = resolveCondition(p, prop, inputs);
+    const condition = resolveCondition(p, declaredCondition(p, prop), inputs);
     if (!resolved.expression || (condition && !condition.expression)) {
       if (!repeated)
         p.reportDiagnostics([
@@ -70,8 +77,59 @@ export function checkPopulation(p: Program): void {
         ]);
       continue;
     }
-    values.set(prop, propPopulation(p, prop)!);
+    add(prop, propPopulation(p, prop)!);
     if (!repeated) checkNumbers(p, prop, resolved.expression);
+  }
+  for (const target of p.stateSet(stateKeys.populateNestedValue)) {
+    const owner = target as ModelProperty;
+    const repeated =
+      owner.sourceProperty !== undefined &&
+      nestedDeclarations(origin(owner)).length > 0;
+    if (!stages) {
+      if (!repeated)
+        reportDiagnostic(p, {
+          code: "populate-stages-missing",
+          target: owner,
+          format: { name: owner.name },
+        });
+      continue;
+    }
+    if (!owner.model) continue;
+    const inputs = declarationInputs(p, owner.model);
+    const written = new Set<string>();
+    for (const declaration of nestedDeclarations(owner)) {
+      const nested = nestedFieldPath(p, owner, declaration.field!);
+      if (!nested.path) {
+        if (!repeated) p.reportDiagnostics(nested.diagnostics);
+        continue;
+      }
+      const prop = nested.path.at(-1)!;
+      const name = [owner, ...nested.path].map((step) => step.name).join(".");
+      const at = declaration.field!.node ?? owner;
+      // Report a second value for the field: another nested one, or the field's own.
+      if (written.has(name) || declaredValue(p, prop)) {
+        if (!repeated)
+          reportDiagnostic(p, {
+            code: "populate-duplicate",
+            target: at,
+            format: { name },
+          });
+        continue;
+      }
+      written.add(name);
+      const resolved = resolveExpression(p, declaration.value, inputs);
+      const condition = resolveCondition(p, declaration.condition, inputs);
+      if (!resolved.expression || (condition && !condition.expression)) {
+        if (!repeated)
+          p.reportDiagnostics([
+            ...resolved.diagnostics,
+            ...(condition?.diagnostics ?? []),
+          ]);
+        continue;
+      }
+      add(prop, declarationValue(p, prop, owner.model, declaration)!);
+      if (!repeated) checkNumbers(p, prop, resolved.expression, at, name);
+    }
   }
   checkCycles(p, values);
 
@@ -140,6 +198,8 @@ function checkNumbers(
   p: Program,
   prop: ModelProperty,
   expression: Expression,
+  target: DiagnosticTarget = prop,
+  name = prop.name,
 ): void {
   const declared = withoutNull(prop.type);
   const listField = isList(declared);
@@ -148,8 +208,8 @@ function checkNumbers(
     return reportDiagnostic(p, {
       code: "populate-shape-mismatch",
       messageId: listField ? "list" : "single",
-      target: prop,
-      format: { name: prop.name },
+      target,
+      format: { name },
     });
   const type = listField ? (declared as Model).indexer!.value : prop.type;
   const field = numberKind(p, type);
@@ -169,8 +229,7 @@ function checkNumbers(
             (kind === "money" || kind === "number" || kind === "rounded")
           ? "populate-not-whole"
           : undefined;
-  if (code)
-    reportDiagnostic(p, { code, target: prop, format: { name: prop.name } });
+  if (code) reportDiagnostic(p, { code, target, format: { name } });
 }
 
 /**
@@ -179,21 +238,23 @@ function checkNumbers(
  */
 function checkCycles(
   p: Program,
-  values: Map<ModelProperty, PopulatedValue>,
+  values: Map<ModelProperty, PopulatedValue[]>,
 ): void {
   // A value reads each property on its path in the model it starts from, so a path on a
   // copy's own model reads the copy's property, and Path<[F.b, X.y]> reads a populated b.
   // Skip the field in its own condition, which reads the answer before the write.
-  const reads = (prop: ModelProperty) => {
-    const { expression, when } = values.get(prop)!;
-    const fromCondition = when
-      ? expressionFields(when).flatMap((f) => f.path.filter((s) => s !== prop))
-      : [];
-    return [
-      ...expressionFields(expression).flatMap((f) => f.path),
-      ...fromCondition,
-    ].filter((step) => values.has(step));
-  };
+  const reads = (prop: ModelProperty) =>
+    values.get(prop)!.flatMap(({ expression, when }) => {
+      const fromCondition = when
+        ? expressionFields(when).flatMap((f) =>
+            f.path.filter((s) => s !== prop),
+          )
+        : [];
+      return [
+        ...expressionFields(expression).flatMap((f) => f.path),
+        ...fromCondition,
+      ].filter((step) => values.has(step));
+    });
   const reported = new Set<string>();
   const done = new Set<ModelProperty>();
   const visit = (
