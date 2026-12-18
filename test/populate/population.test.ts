@@ -891,6 +891,60 @@ describe("numbers", () => {
     });
   });
 
+  describe("field that lists its values", () => {
+    const choose = (type: string, expr: string) =>
+      diagnose(`
+        enum Amount { zero: "0.00", one: "25000.00" }
+        enum Mixed { zero: "0.00", other: "Other" }
+        enum Size { one: 1, two: 2 }
+        model Period {
+          amount?: Amount;
+          mixed?: Mixed;
+          size?: Size;
+          cents?: "0.50" | "1.00";
+          consortium?: Money;
+          @Populate.value(${expr}) value?: ${type};
+        }`);
+
+    it.each([
+      ["enum of money", "Money", "Sum<[Period.amount, Period.consortium]>"],
+      ["copy of enum of money", "Money", "Period.amount"],
+      ["union of money literals", "Money", "Sum<[Period.cents]>"],
+      ["enum of integers", "int32", "Sum<[Period.size, 1]>"],
+    ])("accepts values every choice fits (%s)", async (_, type, expr) => {
+      expectDiagnosticEmpty(await choose(type, expr));
+    });
+
+    it("reports enum with choice that isn't money", async () => {
+      expectDiagnostics(
+        await choose("Money", "Sum<[Period.mixed, Period.consortium]>"),
+        { code: "simpler-forms/populate-not-money" },
+      );
+    });
+  });
+
+  it.each([
+    ["money", "Money", 'If<Is<Amounts.rate, "gt", 0>, Amounts.federal, null>'],
+    ["integer", "int32", 'If<Is<Amounts.rate, "gt", 0>, Amounts.rate, null>'],
+  ])("accepts null branch of if (%s)", async (_, type, expr) => {
+    expectDiagnosticEmpty(await check(type, expr));
+  });
+
+  it.each([
+    ["string into integer", "int32", "Amounts.label"],
+    ["comparison into integer", "int32", 'Is<Amounts.rate, "gt", 0>'],
+    ["string into number", "float64", "Amounts.label"],
+  ])(
+    "reports number field whose value isn't a number (%s)",
+    async (_, type, expr) => {
+      expectDiagnostics(await check(type, expr), {
+        code: "simpler-forms/populate-not-number",
+        message:
+          "value is a number, but its value isn't a number. Calculate it from number fields, or read a number field.",
+      });
+    },
+  );
+
   it.each([
     ["money", "Amounts.federal"],
     ["quotient", "Divide<Amounts.rate, 2>"],

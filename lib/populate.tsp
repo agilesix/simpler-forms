@@ -59,7 +59,8 @@ extern dec stage(target: ModelProperty, stage: EnumMember);
  *
  * The result field's type decides how a number is written. A money field, whose scalar
  * extends `DecimalString`, takes money, whole numbers added to money, or a number rounded with
- * `Round<…, 2>`, and an integer field takes a whole number. A list field takes a list, such as
- * `Each<…>`, and each item follows the same rules.
+ * `Round<…, 2>`, and an integer field takes a whole number. A field whose enum or literal
+ * values are all money, such as a menu of amounts, counts as money. A list field takes a list,
+ * such as `Each<…>`, and each item follows the same rules.
  */
 extern dec value(target: ModelProperty, expr: unknown);

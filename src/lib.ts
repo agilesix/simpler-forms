@@ -489,6 +489,12 @@ export const $lib = createTypeSpecLibrary({
         default: paramMessage`${"name"} is a list of lists, so the populated values inside it can't be filled. Put the inner list in a model field, such as rows?: Row[] with cells?: Cell[] in Row.`,
       },
     },
+    "populate-not-number": {
+      severity: "error",
+      messages: {
+        default: paramMessage`${"name"} is a number, but its value isn't a number. Calculate it from number fields, or read a number field.`,
+      },
+    },
     "populate-not-whole": {
       severity: "error",
       messages: {

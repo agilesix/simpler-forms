@@ -160,10 +160,12 @@ function checkNumbers(
         : kind === "other"
           ? "populate-not-money"
           : undefined
-      : field === "integer" &&
-          (kind === "money" || kind === "number" || kind === "rounded")
-        ? "populate-not-whole"
-        : undefined;
+      : field && kind === "other"
+        ? "populate-not-number"
+        : field === "integer" &&
+            (kind === "money" || kind === "number" || kind === "rounded")
+          ? "populate-not-whole"
+          : undefined;
   if (code)
     reportDiagnostic(p, { code, target: prop, format: { name: prop.name } });
 }

@@ -36,10 +36,11 @@ export function numberKind(p: Program, type: Type): NumberKind | undefined {
 
 /**
  * What an expression produces, for the checks on its result field. `rounded` is a number
- * rounded to at most two places, so it can go into money. `other` isn't a number, and
- * `unknown` can't be told from the types, such as a `Transform`.
+ * rounded to at most two places, so it can go into money. `empty` is `null`, which fits any
+ * field. `other` isn't a number, and `unknown` can't be told from the types, such as a
+ * `Transform`.
  */
-type ValueKind = NumberKind | "rounded" | "other" | "unknown";
+type ValueKind = NumberKind | "rounded" | "empty" | "other" | "unknown";
 
 const NUMERIC: ValueKind[] = ["money", "integer", "number", "rounded"];
 
@@ -103,9 +104,38 @@ export function valueKind(p: Program, e: Expression): ValueKind {
   }
 }
 
-const fieldKind = (p: Program, type: Type): ValueKind =>
-  numberKind(p, type) ??
-  (withoutNull(type).kind === "Union" ? "unknown" : "other");
+/**
+ * The kind of a field's value. A field whose type lists its values, such as an enum of
+ * amounts, has the kind those values share.
+ */
+function fieldKind(p: Program, type: Type): ValueKind {
+  const kind = numberKind(p, type);
+  if (kind) return kind;
+  const inner = withoutNull(type);
+  const values = choices(inner);
+  if (values) return join(values.map(literalKind));
+  return inner.kind === "Union" ? "unknown" : "other";
+}
+
+/** The values a type lists: an enum's members, a literal, or a union of those. */
+function choices(type: Type): LiteralValue[] | undefined {
+  switch (type.kind) {
+    case "Enum":
+      return [...type.members.values()].map((m) => m.value ?? m.name);
+    case "EnumMember":
+      return [type.value ?? type.name];
+    case "String":
+    case "Number":
+    case "Boolean":
+      return [type.value];
+    case "Union": {
+      const all = [...type.variants.values()].map((v) => choices(v.type));
+      return all.every(Boolean) ? (all.flat() as LiteralValue[]) : undefined;
+    }
+    default:
+      return undefined;
+  }
+}
 
 /**
  * Whether an expression gives a list or a single value: `unknown` when the types can't tell,
@@ -172,19 +202,22 @@ function itemKinds(p: Program, values: Expression): ValueKind[] {
 const MONEY_LITERAL = /^-?\d+(\.\d{1,2})?$/;
 
 const literalKind = (value: LiteralValue): ValueKind =>
-  typeof value === "number"
-    ? Number.isInteger(value)
-      ? "integer"
-      : "number"
-    : typeof value === "string" && MONEY_LITERAL.test(value)
-      ? "money"
-      : "other";
+  value === null
+    ? "empty"
+    : typeof value === "number"
+      ? Number.isInteger(value)
+        ? "integer"
+        : "number"
+      : typeof value === "string" && MONEY_LITERAL.test(value)
+        ? "money"
+        : "other";
 
 /**
  * What adding or subtracting values of these kinds produces. Money with whole numbers or
  * numbers rounded to cents is still money, since the result has at most two places.
  */
-function additive(all: ValueKind[]): ValueKind {
+function additive(kinds: ValueKind[]): ValueKind {
+  const all = kinds.filter((k) => k !== "empty");
   if (all.includes("unknown")) return "unknown";
   if (!all.every((k) => NUMERIC.includes(k))) return "other";
   if (all.includes("number")) return "number";
@@ -192,10 +225,12 @@ function additive(all: ValueKind[]): ValueKind {
   return all.includes("rounded") ? "rounded" : "integer";
 }
 
-/** What a choice between values of these kinds produces. */
-function join(all: ValueKind[]): ValueKind {
+/** What a choice between values of these kinds produces. `null` fits with any of them. */
+function join(kinds: ValueKind[]): ValueKind {
+  const all = kinds.filter((k) => k !== "empty");
+  if (!all.length) return kinds.length ? "empty" : "unknown";
   if (all.includes("unknown")) return "unknown";
-  if (all.every((k) => k === all[0])) return all[0] ?? "unknown";
+  if (all.every((k) => k === all[0])) return all[0];
   if (!all.every((k) => NUMERIC.includes(k))) return "other";
   return all.every((k) => k === "integer" || k === "rounded")
     ? "rounded"
