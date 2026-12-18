@@ -259,6 +259,8 @@ model PointOfContactLayout {
 - An entry's condition also combines with AND with the conditions of the same kind on the
   fields under it. Fields inside a list's items keep only their own conditions, because their
   rules can only refer to the item.
+- An object's conditions also apply to each of its fields that a layout places in another
+  section, combined with AND with the field's own.
 - A field with both kinds is hidden while its visibility condition fails, and shown but
   disabled while only its enablement condition fails. JSON Forms gives an element one rule, so
   the visibility rule goes on a `VerticalLayout` around the field, and the enablement rule stays

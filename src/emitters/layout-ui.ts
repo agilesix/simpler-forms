@@ -99,6 +99,36 @@ function build(
     };
   };
 
+  /** Each node's enclosing field entry path, or `[]` at the top level. */
+  const enclosing = new Map<LayoutNode, string[]>();
+  const mark = (nodes: LayoutNode[], path: string[]) => {
+    for (const node of nodes) {
+      enclosing.set(node, path);
+      if (node.kind === "field") mark(node.listed ?? [], node.path);
+      else mark(node.children, path);
+    }
+  };
+  mark(layout.sections, []);
+  /**
+   * Rules on the objects between `node` and its enclosing field entry. The layout renders no
+   * element for these objects, so add their rules to `node`.
+   */
+  const skippedRules = (node: FieldNode) => {
+    const outer = enclosing.get(node) ?? [];
+    const base = startsWith(node.path, outer) ? outer.length : 0;
+    const skipped = (scope: string) => {
+      const path = dataPath(scope);
+      return (
+        path.length > base &&
+        path.length < node.path.length &&
+        startsWith(node.path, path)
+      );
+    };
+    return [...placedRules.own, ...placedRules.nestedFields]
+      .filter((r) => skipped(r.scope))
+      .map((r) => r.rule as Parameters<typeof addElementRule>[1]);
+  };
+
   const help = (entry: FieldNode["entry"]) =>
     propHelpText(program, entry) ?? getDoc(program, entry);
 
@@ -189,8 +219,10 @@ function build(
       propReadOnly(program, node.prop)
     )
       ui = markAllReadOnly(ui);
-    if (placesNestedFields(node))
+    if (placesNestedFields(node)) {
       ui = applyNestedFieldRules(ui, rulesFor(node));
+      ui = skippedRules(node).reduce(addElementRule, ui);
+    }
     for (const { scope, effect, condition } of node.targets ?? [])
       ui = addRule(ui, scope, { effect, condition });
     if (node.flatten && ui.type === "Group" && !isList(node.prop.type)) {
@@ -268,9 +300,14 @@ function build(
 function nestedFieldRules(
   program: Program,
   form: Model,
-): { nestedFields: NestedFieldRule[]; readOnly: string[] } {
+): {
+  nestedFields: NestedFieldRule[];
+  readOnly: string[];
+  own: NestedFieldRule[];
+} {
   const nestedFields: NestedFieldRule[] = [];
   const readOnly: string[] = [];
+  const own: NestedFieldRule[] = [];
   const add = (rules: ReturnType<typeof propRules>, path: string[]) => {
     for (const { scope, rule } of rules.nestedFields) {
       const node = rescopeAll({ type: "Control", scope, rule }, path);
@@ -286,7 +323,18 @@ function nestedFieldRules(
     if (seen.has(model)) return;
     add(propRules(program, model), path);
     for (const prop of modelProperties(model)) {
-      add(propRules(program, prop), path);
+      const rules = propRules(program, prop);
+      add(rules, path);
+      for (const rule of rules.own) {
+        const node = rescopeAll(
+          { type: "Control", scope: `#/properties/${prop.name}`, rule },
+          path,
+        );
+        own.push({
+          scope: node.scope!,
+          rule: node.rule as NestedFieldRule["rule"],
+        });
+      }
       if (propReadOnly(program, prop))
         readOnly.push(
           rescopeAll(
@@ -300,7 +348,7 @@ function nestedFieldRules(
     }
   };
   visit(form, [], new Set());
-  return { nestedFields, readOnly };
+  return { nestedFields, readOnly, own };
 }
 
 /** The paths of the fields `nodes` place, looking through groups but not into fields. */

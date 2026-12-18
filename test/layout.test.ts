@@ -435,6 +435,68 @@ describe("@UI.layout", () => {
       },
     );
 
+    it.each([
+      ["@UI.readOnly", "DISABLE"],
+      ["@UI.enabled", "ENABLE"],
+      ["@UI.visible", "SHOW"],
+    ])(
+      "applies object's %s condition to field placed in another section",
+      async (decorator, effect) => {
+        const layout = await ui(`
+          @${decorator}(Contacts.payee, When<Is<Path<[Contacts.manager, Person.title]>, "eq", "x">>);
+          @UI.layout(Contacts)
+          model ContactsLayout {
+            people: {
+              payee: Contacts.payee;
+              manager: Contacts.manager;
+              contacts: Contacts.contacts;
+            };
+            @UI.label("Where")
+            payee: { county: Contacts.payee::type.address::type.county };
+          }
+        `);
+        expect(layout.elements[1].elements[0].rule).toEqual({
+          effect,
+          condition: {
+            scope: `${P}/manager/properties/title`,
+            schema: { const: "x" },
+          },
+        });
+      },
+    );
+
+    it("combines object's read-only condition with placed field's own enablement", async () => {
+      const layout = await ui(`
+        @@UI.readOnly(Contacts.payee, When<Is<Path<[Contacts.manager, Person.title]>, "eq", "x">>);
+        @UI.layout(Contacts)
+        model ContactsLayout {
+          people: {
+            payee: Contacts.payee;
+            manager: Contacts.manager;
+            contacts: Contacts.contacts;
+          };
+          @UI.label("Where")
+          payee: { state: Contacts.payee::type.address::type.state };
+        }
+      `);
+      expect(layout.elements[1].elements[0].rule).toEqual({
+        effect: "ENABLE",
+        condition: {
+          type: "AND",
+          conditions: [
+            {
+              scope: `${P}/payee/properties/address/properties/country`,
+              schema: { const: "USA" },
+            },
+            {
+              scope: `${P}/manager/properties/title`,
+              schema: { not: { const: "x" } },
+            },
+          ],
+        },
+      });
+    });
+
     it("places a field's children without their group with @UI.flatten", async () => {
       const layout = await ui(`
         @UI.layout(Contacts)
