@@ -254,6 +254,8 @@ model PointOfContactLayout {
   placed field's type, then the field being laid out, then the form.
 - An entry's condition replaces the placed field's own condition of the same kind: visibility
   (`@UI.visible`) or enablement (`@UI.enabled`, `@UI.readOnly`).
+  `@UI.readOnly` in a layout needs a condition. A field that's always read-only says so on the
+  form, which also marks it read-only in the JSON Schema.
 - An entry's condition also combines with AND with the conditions of the same kind on the
   fields under it. Fields inside a list's items keep only their own conditions, because their
   rules can only refer to the item.

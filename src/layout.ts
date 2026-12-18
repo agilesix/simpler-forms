@@ -260,11 +260,13 @@ function resolve(
     }[] = [];
     const inner = target ? behind(target.prop.type) : undefined;
     for (const kind of CONDITIONS) {
-      const declarations = conditionDeclarations(
-        program,
-        entry,
-        kind.decorator,
-      ).filter((declaration) => declaration.condition);
+      const all = conditionDeclarations(program, entry, kind.decorator);
+      // Report an always read-only entry. A layout can't change the JSON Schema.
+      if (kind.effect === "DISABLE" && all.some((d) => !d.condition))
+        report("layout-read-only-without-condition", entry, {
+          name: entry.name,
+        });
+      const declarations = all.filter((declaration) => declaration.condition);
       for (const declaration of stacked(program, entry, declarations))
         report("condition-stacked", entry, {
           decorator: declaration.decorator,

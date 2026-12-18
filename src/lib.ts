@@ -130,6 +130,12 @@ export const $lib = createTypeSpecLibrary({
         default: paramMessage`${"name"} waits on ${"source"}, which this layout omits, so an applicant can never answer it.`,
       },
     },
+    "layout-read-only-without-condition": {
+      severity: "error",
+      messages: {
+        default: paramMessage`${"name"} uses @UI.readOnly without a condition in a layout. Put it on the form's field, or give it a condition in When<…>.`,
+      },
+    },
     "layout-condition-replaces": {
       severity: "warning",
       messages: {

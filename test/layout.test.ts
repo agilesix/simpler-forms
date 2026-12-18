@@ -858,6 +858,31 @@ describe("@UI.layout", () => {
       );
     });
 
+    it.each([
+      ["field", "@UI.readOnly"],
+      ["nested field", "@UI.readOnly(Person.address)"],
+    ])(
+      "reports layout's read-only %s without condition",
+      async (_, readOnly) => {
+        expectDiagnostics(
+          await diagnose(`
+            @UI.layout(Contacts)
+            model ContactsLayout {
+              people: {
+                ${readOnly} payee: Contacts.payee;
+                manager: Contacts.manager;
+                contacts: Contacts.contacts;
+              };
+            }
+          `),
+          {
+            code: "simpler-forms/layout-read-only-without-condition",
+            message: /payee uses @UI.readOnly without a condition in a layout/,
+          },
+        );
+      },
+    );
+
     it("applies field's own enablement condition with layout's visibility condition", async () => {
       const { diagnostics, json } = await emit(`
         @UI.layout(Contacts)
