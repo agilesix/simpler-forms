@@ -165,11 +165,15 @@ model Application {
   `@UI.enabled` need a condition.
 - A required nested field is required only while the object that contains it is present:
   `@Validation.required(Sub.t, When<…>)` requires `sub.t`, and leaves `sub` optional.
-- One rule per decorator and nested field. Combine several conditions with `And<[…]>` or
-  `Or<[…]>`.
+- One rule per decorator and nested field, counting a model's rule on a path to the field. Each
+  decorator takes one condition, and `@Validation.constraints` one patch. Combine several
+  conditions with `And<[…]>` or `Or<[…]>`.
+- A UI condition can't depend only on fields inside the element it hides or disables:
+  `@UI.visible(When<Contact.isUS>) contact?: Contact` is `condition-self`.
 - A field can have a `@UI.visible` rule and an enablement rule. It's hidden while the first
   fails, and shown but disabled while only the second fails. `@UI.enabled` and `@UI.readOnly`
-  rules on one field combine with AND.
+  rules on one field combine with AND. `@UI.readOnly` without a condition makes a field read-only
+  even with an enablement rule.
 - A comparison with a missing field is false, and `Not<>` of one is true. `null`, `""`, and `[]`
   are values, so `Exists<>` is true for them; `Answered<>` isn't.
 - `Is<value, "in", list>` with a list field on the right is true when the list contains the

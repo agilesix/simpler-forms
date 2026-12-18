@@ -10,6 +10,7 @@ import {
 } from "../layout.js";
 import {
   addElementRule,
+  dropReadOnlyEnablement,
   inheritEnablement,
   replaceElementRules,
   sectionRules,
@@ -31,7 +32,9 @@ import {
   addRule,
   applyNestedFieldRules,
   emitBlockUi,
+  itemReadOnly,
   layoutSource,
+  markReadOnly,
   propRules,
   propertyUi,
   rescopeUi,
@@ -147,7 +150,10 @@ function build(
           ...own,
           options: {
             ...(own.options ?? {}),
-            detail: { type: "Group", elements },
+            detail: itemReadOnly(program, node.prop).reduce(markReadOnly, {
+              type: "Group",
+              elements,
+            } as UiNode),
           },
         };
       } else if (own.type === "Group") {
@@ -236,7 +242,9 @@ function build(
   };
 
   // JSON Forms ignores a layout's enablement for a control with its own enable rule.
-  const combined = inheritEnablement(wrapVisibility(ui));
+  const combined = inheritEnablement(
+    wrapVisibility(dropReadOnlyEnablement(ui)),
+  );
   return { ui: combined, diagnostics: duplicateLabels(layout, combined) };
 }
 

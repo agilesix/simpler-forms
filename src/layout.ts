@@ -6,7 +6,6 @@ import type {
   Program,
   Type,
 } from "@typespec/compiler";
-import { getTypeName } from "@typespec/compiler";
 import { type Node, SyntaxKind } from "@typespec/compiler/ast";
 import { describePath, isPath, pathSteps } from "./expressions/resolver.js";
 import { createDiagnostic } from "./lib.js";
@@ -23,7 +22,10 @@ import {
   propEnabledRules,
   propReadOnlyRules,
   propRequiredRules,
+  resolveNestedField,
+  argumentText,
 } from "./conditions/index.js";
+import type { ConditionDeclaration } from "./conditions/index.js";
 import type { Expression, FieldExpression } from "./expressions/index.js";
 import { entryField, modelProperties, propFlatten, propOmit } from "./model.js";
 
@@ -263,7 +265,7 @@ function resolve(
         entry,
         kind.decorator,
       ).filter((declaration) => declaration.condition);
-      for (const declaration of stacked(declarations))
+      for (const declaration of stacked(program, entry, declarations))
         report("condition-stacked", entry, {
           decorator: declaration.decorator,
           name: entry.name,
@@ -369,7 +371,12 @@ function resolve(
         ),
       );
       const verb = (negated: boolean) => chosen.kind.verbs[negated ? 1 : 0];
-      const required = requiredness(program, target.prop, target.path);
+      const required = requiredness(
+        program,
+        presented,
+        target.prop,
+        target.path,
+      );
       if (required === "always")
         report(
           "layout-condition-hides-required",
@@ -702,44 +709,49 @@ const ownConditionKinds = (program: Program, prop: ModelProperty) => {
  * The declarations after the first for each nested field, which give one field a rule twice.
  * A rule without a condition and one with a condition don't stack.
  */
-export function stacked<
-  T extends {
-    nestedField?: { node?: Node; value: unknown };
-    condition?: unknown;
-  },
->(declarations: T[]): T[] {
+export function stacked<T extends ConditionDeclaration>(
+  program: Program,
+  owner: Model | ModelProperty,
+  declarations: T[],
+): T[] {
   const seen = new Set<string>();
   return declarations.filter((declaration) => {
-    const nestedField = declaration.nestedField;
-    const name = nestedField
-      ? getTypeName(nestedFieldType(nestedField.value as Type))
-      : "";
-    const id = `${name}${declaration.condition ? "" : " always"}`;
+    const id = stackKey(program, owner, declaration);
     if (seen.has(id)) return true;
     seen.add(id);
     return false;
   });
 }
 
-/** A nested field's type, reading a one-step `Path<[X.y]>` as `X.y`. */
-function nestedFieldType(type: Type): Type {
-  if (type.kind !== "Model" || !isPath(type)) return type;
-  const arg = type.templateMapper?.args[0];
-  const tuple = arg?.entityKind === "Indeterminate" ? arg.type : arg;
-  return tuple?.entityKind === "Type" &&
-    tuple.kind === "Tuple" &&
-    tuple.values.length === 1
-    ? tuple.values[0]
-    : type;
+/**
+ * A key that is the same for two rules that stack: the nested field's resolved path after
+ * `prefix`, and whether the rule has a condition. Uses the argument's text for a nested field
+ * that doesn't resolve.
+ */
+export function stackKey(
+  program: Program,
+  owner: Model | ModelProperty,
+  declaration: ConditionDeclaration,
+  prefix: string[] = [],
+): string {
+  const nestedField = declaration.nestedField;
+  const path = nestedField
+    ? (resolveNestedField(program, nestedField, owner).path ?? [
+        `?${argumentText(nestedField)}`,
+      ])
+    : [];
+  return `${[...prefix, ...path].join(".")}${declaration.condition ? "" : " always"}`;
 }
 
 /** When the form requires a field: always, or under each of these conditions. */
 function requiredness(
   program: Program,
+  presented: Model,
   prop: ModelProperty,
   path: string[],
 ): "always" | { source: string; value: unknown }[] {
-  if (!prop.optional) return "always";
+  if (!prop.optional || requiredByRule(program, presented, path))
+    return "always";
   return propRequiredRules(program, prop).flatMap((declaration) => {
     if (declaration.nestedField || !declaration.condition) return [];
     const { condition, pathOf } = ownCondition(program, prop, declaration);
@@ -752,6 +764,37 @@ function requiredness(
       ),
     );
   });
+}
+
+/**
+ * Whether `@Validation.required` without a condition requires the field at `path` from `model`
+ * as a nested field of a model or property along the path: `@Validation.required(Sub.t)` on
+ * `sub` for `["sub", "t"]`.
+ */
+export function requiredByRule(
+  program: Program,
+  model: Model,
+  path: string[],
+): boolean {
+  const names = (owner: Model | ModelProperty, rest: string[]) =>
+    propRequiredRules(program, owner).some(
+      (declaration) =>
+        !declaration.condition &&
+        declaration.nestedField &&
+        key(
+          resolveNestedField(program, declaration.nestedField, owner).path ??
+            [],
+        ) === key(rest),
+    );
+  let current: Model | undefined = model;
+  for (let i = 0; i < path.length && current; i++) {
+    if (names(current, path.slice(i))) return true;
+    const prop = modelProperties(current).find((p) => p.name === path[i]);
+    if (!prop) return false;
+    if (i + 1 < path.length && names(prop, path.slice(i + 1))) return true;
+    current = behind(prop.type);
+  }
+  return false;
 }
 
 /** A condition on one field's value: it is one of `values`, or with `negated`, none of them. */

@@ -336,6 +336,28 @@ describe("@UI.layout", () => {
       expect(section.elements[0].options.description).toBeUndefined();
     });
 
+    it("marks list field read-only in detail that lists entries", async () => {
+      const layout = await ui(`
+        @@UI.readOnly(Contacts.contacts, Contact.email);
+        @UI.layout(Contacts)
+        model ContactsLayout {
+          payee: { payee: Contacts.payee; manager: Contacts.manager; };
+          @UI.field(Contacts.contacts)
+          contacts: { name: Contact.name; email: Contact.email; };
+        }
+      `);
+      const detail = layout.elements[1].elements[0].options.detail;
+      expect(detail.elements).toEqual([
+        { type: "Control", scope: `${P}/name` },
+        {
+          type: "Control",
+          scope: `${P}/email`,
+          options: { readonly: true },
+        },
+        { type: "Control", scope: `${P}/role` },
+      ]);
+    });
+
     it("places a field's children without their group with @UI.flatten", async () => {
       const layout = await ui(`
         @UI.layout(Contacts)
@@ -1103,6 +1125,37 @@ describe("conditions that can hide a required field", () => {
       ),
     );
   });
+
+  it.each([
+    ["on property", "", "@Validation.required(Sub.t)"],
+    ["on model", "@Validation.required(Path<[F.sub, Sub.t]>)", ""],
+  ])(
+    "warns about condition on field that a rule always requires (%s)",
+    async (_, onModel, onProperty) => {
+      expectDiagnostics(
+        await Tester.diagnose(`
+          import "simpler-forms";
+          using SimplerForms;
+          namespace Forms {
+            model Sub { s?: string; t?: string; }
+            @Meta.form(#{ id: "f", formName: "F" })
+            ${onModel}
+            model F { flag?: boolean; ${onProperty} sub?: Sub; }
+            @UI.layout(F)
+            model L {
+              main: { flag: F.flag; };
+              @UI.field(F.sub)
+              sub: { s: Sub.s; @UI.visible(When<F.flag>) t: Sub.t; };
+            }
+          }
+        `),
+        {
+          code: "simpler-forms/layout-condition-hides-required",
+          message: /^t is always required, but "shown when flag = true"/,
+        },
+      );
+    },
+  );
 
   it("warns about a condition that differs from when the field is required", async () => {
     expectDiagnostics(

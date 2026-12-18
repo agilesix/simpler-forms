@@ -15,6 +15,7 @@ import {
 } from "@typespec/compiler";
 import { type Node, SyntaxKind } from "@typespec/compiler/ast";
 import { resolveExpression, unwrapWhen } from "../expressions/index.js";
+import { withoutNull } from "../expressions/comparison-types.js";
 import { isPath, pathSteps } from "../expressions/resolver.js";
 import { getDecoratorArguments, entryField } from "../model.js";
 
@@ -41,6 +42,8 @@ export interface ConditionDeclaration {
   unwrapped?: DecoratorArgument;
   /** `@Validation.constraints`'s constraints. */
   patch?: Record<string, unknown>;
+  /** A second condition or a second patch, to report. */
+  extra?: { argument: DecoratorArgument; kind: "condition" | "patch" };
 }
 
 /**
@@ -68,10 +71,15 @@ function split(
     // TypeSpec has already reported an argument that failed to resolve.
     if (isErrorType(arg.value)) continue;
     const condition = unwrapWhen(program, arg);
-    if (condition) declaration.condition ??= condition;
-    else if (decorator === "@Validation.constraints" && isValue(arg.value))
-      declaration.patch ??= jsonOf(program, arg.value as Value);
-    else if (isField(arg) && !declaration.nestedField)
+    if (condition) {
+      if (declaration.condition)
+        declaration.extra ??= { argument: arg, kind: "condition" };
+      else declaration.condition = condition;
+    } else if (decorator === "@Validation.constraints" && isValue(arg.value)) {
+      if (declaration.patch)
+        declaration.extra ??= { argument: arg, kind: "patch" };
+      else declaration.patch = jsonOf(program, arg.value as Value);
+    } else if (isField(arg) && !declaration.nestedField)
       declaration.nestedField = arg;
     else declaration.unwrapped ??= arg;
   }
@@ -179,13 +187,13 @@ export function resolveNestedField(
 
 /**
  * The model a property's nested fields are inside: its type, its list's item model, or for a
- * layout entry, the type of the field it places.
+ * layout entry, the type of the field it places. Ignores `| null`.
  */
 export function nestedFieldModel(
   program: Program,
   prop: ModelProperty,
 ): Model | undefined {
-  const type = placedType(program, prop);
+  const type = withoutNull(placedType(program, prop));
   if (type.kind !== "Model") return undefined;
   if (!type.indexer) return type;
   return type.indexer.value.kind === "Model" ? type.indexer.value : undefined;

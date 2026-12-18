@@ -115,6 +115,27 @@ export function sectionRules(node: UiNode): {
 }
 
 /**
+ * Drop the enablement rule of each element with `options.readonly`. JSON Forms reads an
+ * enablement rule before `options.readonly`, so the rule would make the element editable.
+ */
+export function dropReadOnlyEnablement(node: UiNode): UiNode {
+  let out = node;
+  if (out.options?.readonly === true && isEnablement(out.rule as Rule)) {
+    const { show } = rulesOf(out);
+    out = withRules(out, { show });
+  }
+  if (out.elements)
+    out = { ...out, elements: out.elements.map(dropReadOnlyEnablement) };
+  const detail = out.options?.detail as UiNode | undefined;
+  if (detail?.type)
+    out = {
+      ...out,
+      options: { ...out.options, detail: dropReadOnlyEnablement(detail) },
+    };
+  return out;
+}
+
+/**
  * Write each `showRule` on a VerticalLayout around its element, and leave the enablement rule
  * on the element. JSON Forms gives an element one rule, and the layout renders no markup.
  */

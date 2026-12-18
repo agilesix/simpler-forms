@@ -494,6 +494,27 @@ describe("@Validation.required with nested field and outer condition", () => {
     expect(new Ajv({ strict: false }).validate(schema, data)).toBe(valid);
   });
 
+  it.each([
+    ["parent null", { sub: null }, true],
+    ["parent empty", { sub: {} }, false],
+    ["nested field answered", { sub: { t: "a" } }, true],
+  ])(
+    "validates data with nullable parent as with optional parent (%s)",
+    async (_, data, valid) => {
+      const decorator = `@Validation.required(Sub.t, When<Not<Is<F.flag, "eq", true>>>)`;
+      const { schema } = await emit(
+        sub(decorator).replace("sub?: Sub;", "sub?: Sub | null;"),
+      );
+      expect(schema.allOf).toEqual([
+        {
+          if: flagNotSet,
+          then: { properties: { sub: { required: ["t"] } } },
+        },
+      ]);
+      expect(new Ajv({ strict: false }).validate(schema, data)).toBe(valid);
+    },
+  );
+
   it("accepts missing parent with condition inside it", async () => {
     const { schema } = await emit(
       sub(`@Validation.required(Sub.t, When<Not<Is<Sub.s, "eq", "x">>>)`),
@@ -638,6 +659,44 @@ describe("JSON Forms rule conditions", () => {
   });
 });
 
+describe("field read-only without condition", () => {
+  /** The element bound to `scope`, wherever it's laid out. */
+  const controlOf = (node: Json, scope: string): Json | undefined =>
+    node.scope === scope
+      ? node
+      : (node.elements ?? [])
+          .map((child: Json) => controlOf(child, scope))
+          .find(Boolean);
+
+  it.each([
+    ["@UI.enabled", "@UI.readOnly @UI.enabled(When<F.flag>)", "", `${P}/note`],
+    [
+      "conditional @UI.readOnly",
+      "@UI.readOnly @UI.readOnly(When<F.flag>)",
+      "",
+      `${P}/note`,
+    ],
+    [
+      "nested field",
+      "",
+      `model Contact { email?: string; }`,
+      `${P}/contact/properties/email`,
+    ],
+  ])(
+    "stays read-only with enablement rule (%s)",
+    async (_, decorators, models, scope) => {
+      const contact =
+        "@UI.readOnly(Contact.email) @UI.enabled(Contact.email, When<F.flag>) contact?: Contact;";
+      const { ui } = await emit(
+        form(decorators, models ? contact : "") + models,
+      );
+      const control = controlOf(ui, scope);
+      expect(control?.options?.readonly).toBe(true);
+      expect(control?.rule).toBeUndefined();
+    },
+  );
+});
+
 /**
  * Whether a JSON Forms rule condition holds for `data`: false while a `failWhenUndefined`
  * field is missing, and otherwise whether the field's value matches the schema.
@@ -713,6 +772,44 @@ describe("decimal string compared with 0", () => {
       data,
     );
     expect(holds(ruleOf(ui, `${P}/note`)!.condition, data)).toBe(expected);
+    const ifHolds = new Ajv({ strict: false }).compile(schema.allOf[0].if);
+    expect(ifHolds(data)).toBe(expected);
+  });
+
+  it.each([
+    ["no whole part", ".5"],
+    ["no whole part, two places", ".50"],
+    ["half", "0.5"],
+    ["one cent", "0.01"],
+    ["no fraction after point", "5."],
+    ["point only", "."],
+    ["zero", "0"],
+    ["zero with cents", "0.00"],
+    ["negative, no whole part", "-.5"],
+  ])("schema agrees with expression runtime (%s)", async (_, amount) => {
+    const { schema } = await emit(
+      form(`@Validation.required(When<${positive}>)`, "amount?: Money;") +
+        money,
+    );
+    const data = { amount };
+    // Count text the runtime can't read as a decimal as not above zero.
+    const expected = (() => {
+      try {
+        return evaluate(
+          {
+            $is: {
+              left: { $get: "amount" },
+              operator: "gt",
+              right: 0,
+              as: "decimal",
+            },
+          },
+          data,
+        );
+      } catch {
+        return false;
+      }
+    })();
     const ifHolds = new Ajv({ strict: false }).compile(schema.allOf[0].if);
     expect(ifHolds(data)).toBe(expected);
   });

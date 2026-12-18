@@ -107,7 +107,7 @@ function leaf(expression: Expression, pathOf: PathOf): Leaf {
 }
 
 /** A positive unsigned decimal string: one with a non-zero digit. */
-const POSITIVE_DECIMAL = "^(?=.*[1-9])\\d+(?:\\.\\d+)?$";
+const POSITIVE_DECIMAL = "^(?=.*[1-9])\\d*(?:\\.\\d+)?$";
 
 /**
  * A comparison that reads both sides `as` one type. JSON Schema can't read a string as a

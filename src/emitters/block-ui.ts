@@ -233,8 +233,19 @@ export function applyNestedFieldRules(
   return readOnly.reduce(markReadOnly, ruled);
 }
 
+/**
+ * The scopes of the fields a list property makes read-only without a condition, relative to
+ * the list's item: `#/properties/name` for `@UI.readOnly(Item.name) items?: Item[]`.
+ */
+export function itemReadOnly(program: Program, prop: ModelProperty): string[] {
+  const prefix = scopeOf([prop.name]);
+  return propRules(program, prop).readOnly.map(
+    (scope) => `#${scope.slice(prefix.length)}`,
+  );
+}
+
 /** Set `options.readonly` on the element bound to `scope`. */
-function markReadOnly(node: UiNode, scope: string): UiNode {
+export function markReadOnly(node: UiNode, scope: string): UiNode {
   if (node.scope === scope)
     return { ...node, options: { ...(node.options ?? {}), readonly: true } };
   if (!node.elements) return node;
@@ -299,7 +310,11 @@ export function propertyUi(
   if (label) node.label = label;
 
   const detail = itemDetail(program, prop);
-  if (detail) node.options = { ...(node.options ?? {}), detail };
+  if (detail)
+    node.options = {
+      ...(node.options ?? {}),
+      detail: itemReadOnly(program, prop).reduce(markReadOnly, detail),
+    };
 
   const widget = propWidget(program, prop);
   if (widget) node.options = { ...(node.options ?? {}), widget };

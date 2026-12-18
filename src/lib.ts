@@ -224,6 +224,7 @@ export const $lib = createTypeSpecLibrary({
       severity: "error",
       messages: {
         default: paramMessage`${"decorator"} is applied to ${"name"} more than once for the same nested field. Combine the conditions in one expression with And<[…]> or Or<[…]>.`,
+        model: paramMessage`${"decorator"} on ${"name"} names a field that ${"decorator"} on its model also names. Combine the conditions in one expression with And<[…]> or Or<[…]>.`,
       },
     },
     "condition-field-not-nested": {
@@ -233,6 +234,25 @@ export const $lib = createTypeSpecLibrary({
         scalar: paramMessage`${"decorator"} on ${"name"} names ${"field"}, but ${"name"} is ${"kind"} with no nested fields.${"suggestion"}`,
         missing: paramMessage`${"decorator"} on model ${"name"} needs a nested field: the field of ${"name"} it applies to.`,
         section: paramMessage`${"decorator"} on ${"name"} names a nested field, but ${"name"} is a section with no nested fields.`,
+      },
+    },
+    "condition-argument-extra": {
+      severity: "error",
+      messages: {
+        condition: paramMessage`${"decorator"} takes one condition. Combine the conditions in one When<> with And<[…]> or Or<[…]>.`,
+        patch: paramMessage`${"decorator"} takes one patch. Combine the constraints in one object, such as #{ minLength: 3, maxLength: 5 }.`,
+      },
+    },
+    "condition-patch-missing": {
+      severity: "error",
+      messages: {
+        default: paramMessage`@Validation.constraints on ${"name"} has no constraints. Add a patch after the nested field, such as #{ minLength: 9 }.`,
+      },
+    },
+    "condition-self": {
+      severity: "error",
+      messages: {
+        default: paramMessage`${"decorator"}'s condition on ${"name"} reads ${"source"}, which is inside the field it controls, so an applicant can't change it. Read a field outside ${"name"} instead.`,
       },
     },
     "condition-not-wrapped": {

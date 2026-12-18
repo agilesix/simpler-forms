@@ -13,6 +13,7 @@ import {
   resolveExpression,
 } from "../expressions/index.js";
 import { createDiagnostic } from "../lib.js";
+import { withoutNull } from "../expressions/comparison-types.js";
 import { isPath, pathSteps } from "../expressions/resolver.js";
 import {
   argumentText,
@@ -33,15 +34,18 @@ export interface ResolvedCondition {
   insideInner: boolean;
 }
 
-/** The object a property's type is, or its item model for a list. */
-export function innerModel(type: Type): Model | undefined {
+/** The object a property's type is, or its item model for a list, without `| null`. */
+export function innerModel(nullable: Type): Model | undefined {
+  const type = withoutNull(nullable);
   if (type.kind !== "Model") return undefined;
   if (!type.indexer) return type;
   return type.indexer.value.kind === "Model" ? type.indexer.value : undefined;
 }
 
-export const isListType = (type: Type) =>
-  type.kind === "Model" && !!type.indexer;
+export const isListType = (nullable: Type) => {
+  const type = withoutNull(nullable);
+  return type.kind === "Model" && !!type.indexer;
+};
 
 /**
  * Resolve a declaration's condition against `inner`, the decorated property's type or model,
@@ -70,6 +74,23 @@ export function resolveCondition(
           decorator: declaration.decorator,
           example: wrapInWhen(declaration.decorator, declaration.unwrapped),
         },
+      }),
+    );
+  if (declaration.extra)
+    diagnostics.push(
+      createDiagnostic({
+        code: "condition-argument-extra",
+        messageId: declaration.extra.kind,
+        target: declaration.extra.argument.node ?? owner,
+        format: { decorator: declaration.decorator },
+      }),
+    );
+  if (declaration.decorator === "@Validation.constraints" && !declaration.patch)
+    diagnostics.push(
+      createDiagnostic({
+        code: "condition-patch-missing",
+        target: owner,
+        format: { name: owner.name || "an anonymous model" },
       }),
     );
   let nestedField: string[] | undefined;

@@ -175,6 +175,28 @@ describe("emitBlockUi", () => {
       ]);
     });
 
+    it("marks field read-only in each entry's detail", async () => {
+      const ui = await formUi(
+        spec(`
+          ${formMeta("contacts")}
+          model Contacts {
+            @UI.readOnly(QuestionContact.email)
+            contacts?: QuestionContact[];
+          }
+        `),
+      );
+
+      const detail = ui.elements?.[0]?.options?.detail as UiNode;
+      expect(detail.elements).toEqual([
+        { type: "Control", scope: "#/properties/name" },
+        {
+          type: "Control",
+          scope: "#/properties/email",
+          options: { readonly: true },
+        },
+      ]);
+    });
+
     it("gives a list of scalars no detail, since an entry has no fields", async () => {
       const ui = await formUi(
         spec(`

@@ -636,6 +636,39 @@ describe("$onValidate", () => {
       });
     });
 
+    it.each([
+      ["@UI.visible", "@UI.visible(When<F.flag>, When<F.name>)", "condition"],
+      [
+        "@Validation.required",
+        "@Validation.required(When<F.flag>, When<F.name>)",
+        "condition",
+      ],
+      [
+        "@Validation.constraints",
+        "@Validation.constraints(#{ minLength: 3 }, #{ maxLength: 5 })",
+        "patch",
+      ],
+    ])(
+      "rejects second argument of one kind (%s)",
+      async (name, decorator, kind) => {
+        const diagnostics = await diagnose(`${decorator} amount?: string;`);
+        expectDiagnostics(diagnostics, {
+          code: "simpler-forms/condition-argument-extra",
+          message: new RegExp(`^${name} takes one ${kind}\\.`),
+        });
+      },
+    );
+
+    it("rejects @Validation.constraints without patch", async () => {
+      const diagnostics = await diagnose(
+        "@Validation.constraints(Contact.email, When<F.flag>) contact?: Contact;",
+      );
+      expectDiagnostics(diagnostics, {
+        code: "simpler-forms/condition-patch-missing",
+        message: /^@Validation.constraints on contact has no constraints\./,
+      });
+    });
+
     it("rejects When<> inside condition", async () => {
       const diagnostics = await diagnose(
         "@UI.visible(When<Not<When<F.flag>>>) amount?: string;",
@@ -786,6 +819,61 @@ describe("$onValidate", () => {
       },
     );
 
+    it.each([
+      [
+        "field and path from property",
+        "Details.name",
+        "Path<[Stacked.details, Details.name]>",
+        "Details",
+      ],
+      ["field of model and of its copy", "Details.name", "Copy.name", "Copy"],
+    ])(
+      "reports stacked rules named two ways (%s)",
+      async (_, first, second, type) => {
+        const diagnostics = await Tester.diagnose(
+          form(`
+            model Details { name?: string; }
+            model Copy is Details;
+            ${formMeta("stacked")}
+            model Stacked {
+              flag?: boolean;
+              other?: boolean;
+              @Validation.required(${first}, When<Stacked.flag>)
+              @Validation.required(${second}, When<Stacked.other>)
+              details?: ${type};
+            }
+          `),
+        );
+        expectDiagnostics(diagnostics, {
+          code: "simpler-forms/condition-stacked",
+          message: /^@Validation.required is applied to details more than once/,
+        });
+      },
+    );
+
+    it.each(["@Validation.required", "@UI.visible"])(
+      "reports rule on property stacked with path on model (%s)",
+      async (decorator) => {
+        const diagnostics = await Tester.diagnose(
+          form(`
+            model Details { name?: string; }
+            ${formMeta("stacked")}
+            ${decorator}(Path<[Stacked.details, Details.name]>, When<Stacked.flag>)
+            model Stacked {
+              flag?: boolean;
+              other?: boolean;
+              ${decorator}(Details.name, When<Stacked.other>)
+              details?: Details;
+            }
+          `),
+        );
+        expectDiagnostics(diagnostics, {
+          code: "simpler-forms/condition-stacked",
+          message: `${decorator} on Stacked.details names a field that ${decorator} on its model also names. Combine the conditions in one expression with And<[…]> or Or<[…]>.`,
+        });
+      },
+    );
+
     it("accepts same decorator on different nested fields", async () => {
       expectDiagnosticEmpty(
         await Tester.diagnose(
@@ -827,6 +915,45 @@ describe("$onValidate", () => {
         code: "simpler-forms/condition-unsupported",
       });
     });
+  });
+
+  describe("condition-self", () => {
+    const diagnose = (property: string) =>
+      Tester.diagnose(
+        form(`
+          model Contact { isUS?: boolean; email?: string; }
+          ${formMeta("own")}
+          model Own {
+            ${property}
+            contact?: Contact;
+          }
+        `),
+      );
+
+    it.each([
+      ["@UI.visible(When<Contact.isUS>)", "contact"],
+      ["@UI.enabled(When<Contact.isUS>)", "contact"],
+      ["@UI.readOnly(When<Contact.isUS>)", "contact"],
+      ["@UI.visible(Contact.isUS, When<Contact.isUS>)", "contact.isUS"],
+    ])(
+      "rejects UI condition on field inside element it controls (%s)",
+      async (decorator, name) => {
+        expectDiagnostics(await diagnose(decorator), {
+          code: "simpler-forms/condition-self",
+          message: new RegExp(`on ${name} reads contact\\.isUS,`),
+        });
+      },
+    );
+
+    it.each([
+      "@Validation.required(When<Contact.isUS>)",
+      "@UI.visible(Contact.email, When<Contact.isUS>)",
+    ])(
+      "accepts condition outside element it controls (%s)",
+      async (decorator) => {
+        expectDiagnosticEmpty(await diagnose(decorator));
+      },
+    );
   });
 
   describe("required-but-unreachable", () => {
@@ -881,6 +1008,35 @@ describe("$onValidate", () => {
         );
         expectDiagnostics(diagnostics, {
           code: "simpler-forms/required-but-unreachable",
+        });
+      },
+    );
+
+    it.each([
+      ["on property", "", "@Validation.required(Sub.t)"],
+      ["on model", "@Validation.required(Path<[Hidden.sub, Sub.t]>)", ""],
+    ])(
+      "rejects sometimes visible nested field that a rule always requires (%s)",
+      async (_, onModel, onProperty) => {
+        const diagnostics = await Tester.diagnose(
+          form(`
+            model Sub { s?: string; t?: string; }
+
+            /** A form. */
+            ${formMeta("hidden")}
+            ${onModel}
+            model Hidden {
+              flag?: boolean;
+
+              ${onProperty}
+              @UI.visible(Sub.t, When<Hidden.flag>)
+              sub: Sub;
+            }
+          `),
+        );
+        expectDiagnostics(diagnostics, {
+          code: "simpler-forms/required-but-unreachable",
+          message: /^t is always required/,
         });
       },
     );

@@ -16,6 +16,7 @@ export {
   resolveCondition,
 } from "./resolver.js";
 export {
+  argumentText,
   conditionDeclarations,
   propConstraintsRules,
   propEnabledRules,
@@ -24,6 +25,7 @@ export {
   propVisibleRules,
   nestedFieldModel,
   nestedFieldPath,
+  resolveNestedField,
 } from "./declarations.js";
 export type {
   ConditionDeclaration,

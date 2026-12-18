@@ -21,7 +21,11 @@ import {
 } from "./emitters/overlay.js";
 import { emitBlockUi } from "./emitters/block-ui.js";
 import { emitLayoutUi } from "./emitters/layout-ui.js";
-import { inheritEnablement, wrapVisibility } from "./emitters/rules.js";
+import {
+  dropReadOnlyEnablement,
+  inheritEnablement,
+  wrapVisibility,
+} from "./emitters/rules.js";
 import { resolveLayout } from "./layout.js";
 import { emitBlockIndex } from "./emitters/block-index.js";
 import { Casing, type PropertyCasing } from "./casing.js";
@@ -157,7 +161,9 @@ export async function $onEmit(
       await write(
         `${dir}/ui.json`,
         casing.json(
-          inheritEnablement(wrapVisibility(emitBlockUi(program, block))),
+          inheritEnablement(
+            wrapVisibility(dropReadOnlyEnablement(emitBlockUi(program, block))),
+          ),
         ),
       );
       await write(`${dir}/index.json`, index);
@@ -185,7 +191,11 @@ export async function $onEmit(
 function formUi(program: Program, form: PublishedForm) {
   return form.layout
     ? emitLayoutUi(program, resolveLayout(program, form.layout, form.model)).ui
-    : inheritEnablement(wrapVisibility(emitBlockUi(program, form.block)));
+    : inheritEnablement(
+        wrapVisibility(
+          dropReadOnlyEnablement(emitBlockUi(program, form.block)),
+        ),
+      );
 }
 
 /**

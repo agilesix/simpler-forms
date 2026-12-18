@@ -30,7 +30,7 @@ import {
 } from "./model.js";
 import { resolveMappingFrom } from "./mapping/source-tree.js";
 import { resolveForms } from "./forms.js";
-import { resolveLayout, stacked } from "./layout.js";
+import { requiredByRule, resolveLayout, stackKey, stacked } from "./layout.js";
 import {
   type ConditionDeclaration,
   type ConditionDecorator,
@@ -38,6 +38,7 @@ import {
   conditionDeclarations,
   answeredField,
   always,
+  conditionFields,
   disjuncts,
   isListType,
   jsonFormsCondition,
@@ -465,6 +466,7 @@ function checkConditions(program: Program): void {
         for (const { decorator, artifact } of CONDITION_KINDS) {
           const declarations = conditionDeclarations(program, prop, decorator);
           checkStacked(program, prop, declarations);
+          checkStackedOnModel(program, model, prop, declarations);
           for (const declaration of declarations)
             checkCondition(program, prop, declaration, artifact);
         }
@@ -479,7 +481,7 @@ function checkStacked(
   owner: Model | ModelProperty,
   declarations: ConditionDeclaration[],
 ): void {
-  for (const declaration of stacked(declarations))
+  for (const declaration of stacked(program, owner, declarations))
     reportDiagnostic(program, {
       code: "condition-stacked",
       target: owner,
@@ -488,6 +490,37 @@ function checkStacked(
         name: owner.name || "an anonymous model",
       },
     });
+}
+
+/**
+ * Report a property's rule on a field that a rule of the same decorator on its model names
+ * with a path, such as `Path<[F.contact, Contact.email]>` on `F` and `Contact.email` on
+ * `contact`.
+ */
+function checkStackedOnModel(
+  program: Program,
+  model: Model,
+  prop: ModelProperty,
+  declarations: ConditionDeclaration[],
+): void {
+  const [first] = declarations;
+  if (!first) return;
+  const onModel = new Set(
+    conditionDeclarations(program, model, first.decorator)
+      .filter((declaration) => declaration.nestedField)
+      .map((declaration) => stackKey(program, model, declaration)),
+  );
+  for (const declaration of declarations)
+    if (onModel.has(stackKey(program, prop, declaration, [prop.name])))
+      reportDiagnostic(program, {
+        code: "condition-stacked",
+        messageId: "model",
+        target: prop,
+        format: {
+          decorator: declaration.decorator,
+          name: model.name ? `${model.name}.${prop.name}` : prop.name,
+        },
+      });
 }
 
 function checkCondition(
@@ -532,6 +565,33 @@ function checkCondition(
     return unsupported(
       "a nested field inside a list item takes a condition on that item's fields",
     );
+  if (artifact === "a JSON Forms rule") {
+    // Report a condition whose every Or entry reads a field inside the element it hides or
+    // disables, since an applicant can't change that field. An entry that reads only other
+    // fields, such as `Is<Count<F.items>, "gte", 3>` in an Or on `note`, can make it true.
+    const controlled = [
+      ...(owner.kind === "ModelProperty" ? [owner.name] : []),
+      ...(condition.nestedField ?? []),
+    ];
+    const insideOf = (expression: Expression) =>
+      conditionFields(expression)
+        .map(pathOf)
+        .find(
+          (path) => path && controlled.every((step, i) => path[i] === step),
+        );
+    const insides = disjuncts(condition.expression).map(insideOf);
+    const inside = insides.every(Boolean) ? insides[0] : undefined;
+    if (controlled.length && inside)
+      return reportDiagnostic(program, {
+        code: "condition-self",
+        target: owner,
+        format: {
+          decorator: declaration.decorator,
+          name: controlled.join("."),
+          source: inside.join("."),
+        },
+      });
+  }
   try {
     if (artifact === "a JSON Forms rule")
       jsonFormsCondition(condition.expression, pathOf);
@@ -621,6 +681,7 @@ function checkRequiredButHidden(
     if (!declaration.condition) continue;
     let field: ModelProperty | undefined;
     let fieldName: string;
+    let nested: string[] = [];
     if (!declaration.nestedField) {
       if (owner.kind !== "ModelProperty") continue;
       field = owner;
@@ -631,8 +692,17 @@ function checkRequiredButHidden(
         owner.kind === "Model" ? owner : nestedFieldModel(program, owner);
       field = path && start && walkPath(program, start, path);
       fieldName = path ? path.join(".") : "";
+      nested = path ?? [];
     }
-    if (field && !field.optional)
+    // Find a rule that always requires the field, from the model that declares it.
+    const [model, path] =
+      owner.kind === "Model"
+        ? [owner, nested]
+        : [owner.model, [owner.name, ...nested]];
+    if (
+      field &&
+      (!field.optional || (model && requiredByRule(program, model, path)))
+    )
       reportDiagnostic(program, {
         code: "required-but-unreachable",
         target: owner,
