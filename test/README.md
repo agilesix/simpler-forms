@@ -9,24 +9,24 @@ own `cases/expressions`.
 | -------------------------------------- | ----: | ----------------------------------------------------------------------------------------- |
 | `validate.test.ts`                     |  1150 | Every `$onValidate` diagnostic except population's                                        |
 | `linter.test.ts`                       |   372 | Every lint rule, via `createLinterRuleTester`                                             |
-| `populate/population.test.ts`          |   725 | `@Populate.*`: stages, sources, `resolvePopulation`, numbers, and diagnostics             |
-| `mapping/document.test.ts`             |   619 | `mappingDocument`: the document a form's mapping writes                                   |
-| `mapping/source-tree.test.ts`          |   541 | `resolveMappingFrom`, `@Mapping.for`, and every mapping diagnostic                        |
+| `populate/population.test.ts`          |  1232 | `@Populate.*`: stages, sources, `resolvePopulation`, numbers, and diagnostics             |
+| `mapping/document.test.ts`             |   826 | `mappingDocument`: the document a form's mapping writes                                   |
+| `mapping/source-tree.test.ts`          |   559 | `resolveMappingFrom`, `@Mapping.for`, and every mapping diagnostic                        |
 | `mapping/values.test.ts`               |   444 | `Transform`, `Lookup`, `If`, and conditions in a mapping                                  |
 | `property-casing.test.ts`              |   258 | The `property-casing` emitter option, end to end                                          |
 | `forms.test.ts`                        |   173 | `@Meta.form`, what it publishes, `$defs`, and `DecimalString` schemas                     |
-| `layout.test.ts`                       |  1418 | `@UI.layout` entries, references, conditions and diagnostics                              |
+| `layout.test.ts`                       |  1635 | `@UI.layout` entries, references, conditions and diagnostics                              |
 | `layout-nested-fields.test.ts`         |   185 | Rules on fields inside a property or model, wherever a layout places them                 |
-| `block-ui.test.ts`                     |   731 | A form's own presentation in `ui.json`                                                    |
+| `block-ui.test.ts`                     |   822 | A form's own presentation in `ui.json`                                                    |
 | `rules.test.ts`                        |   306 | Combining JSON Forms rules on one element                                                 |
-| `conditions/schemas.test.ts`           |   927 | Conditions as JSON Forms rules and `if`/`then`, and each removed decorator's rewrite      |
+| `conditions/schemas.test.ts`           |  1059 | Conditions as JSON Forms rules and `if`/`then`, and each removed decorator's rewrite      |
 | `declarations.test.ts`                 |    34 | `@param` docs on the condition decorators' declarations                                   |
 | `catalogue.test.ts`                    |   127 | `@Meta.tags` and `@Meta.entities`, and the catalogue entry                                |
-| `expressions/resolver.test.ts`         |   700 | `resolveExpression` and `expressionJson`: every template, paths, aliases, and diagnostics |
-| `expressions/comparison-types.test.ts` |   297 | `Is` with `As`: compile-time reading checks and `DecimalString` inference                 |
+| `expressions/resolver.test.ts`         |   733 | `resolveExpression` and `expressionJson`: every template, paths, aliases, and diagnostics |
+| `expressions/comparison-types.test.ts` |   349 | `Is` with `As`: compile-time reading checks and `DecimalString` inference                 |
 | `expressions/condition-types.test.ts`  |   204 | Compile-time checks that a condition is true or false                                     |
 | `expressions/cases.test.ts`            |    44 | `cases/expressions`: each case's shape and expected output                                |
-| `expressions/runtime.ts`               |   308 | Reference evaluator for `cases/expressions`                                               |
+| `expressions/runtime.ts`               |   347 | Reference evaluator for `cases/expressions`                                               |
 | `tester.ts`                            |    58 | Shared harness — `Tester`, `form()`, `bank()`, `formMeta()`                               |
 
 ## Tests that were not brought over, and why
