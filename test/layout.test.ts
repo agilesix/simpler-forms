@@ -406,6 +406,35 @@ describe("@UI.layout", () => {
       ]);
     });
 
+    it.each([
+      ["object", "@@UI.readOnly(Contacts.payee);"],
+      ["nested object", "@@UI.readOnly(Contacts.payee, Person.address);"],
+    ])(
+      "marks field of read-only %s placed in another section read-only",
+      async (_, readOnly) => {
+        const layout = await ui(`
+          ${readOnly}
+          @UI.layout(Contacts)
+          model ContactsLayout {
+            people: {
+              payee: Contacts.payee;
+              manager: Contacts.manager;
+              contacts: Contacts.contacts;
+            };
+            @UI.label("Where")
+            payee: { county: Contacts.payee::type.address::type.county };
+          }
+        `);
+        expect(layout.elements[1].elements).toEqual([
+          {
+            type: "Control",
+            scope: `${P}/payee/properties/address/properties/county`,
+            options: { readonly: true },
+          },
+        ]);
+      },
+    );
+
     it("places a field's children without their group with @UI.flatten", async () => {
       const layout = await ui(`
         @UI.layout(Contacts)

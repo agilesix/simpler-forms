@@ -91,7 +91,11 @@ function build(
       nestedFields: placedRules.nestedFields.filter((r) =>
         inside(dataPath(r.scope)),
       ),
-      readOnly: placedRules.readOnly.filter((scope) => inside(dataPath(scope))),
+      // Include read-only objects that contain the field, which a layout can place elsewhere.
+      readOnly: placedRules.readOnly.filter(
+        (scope) =>
+          inside(dataPath(scope)) || startsWith(node.path, dataPath(scope)),
+      ),
     };
   };
 
@@ -283,6 +287,13 @@ function nestedFieldRules(
     add(propRules(program, model), path);
     for (const prop of modelProperties(model)) {
       add(propRules(program, prop), path);
+      if (propReadOnly(program, prop))
+        readOnly.push(
+          rescopeAll(
+            { type: "Control", scope: `#/properties/${prop.name}` },
+            path,
+          ).scope!,
+        );
       const inner = behind(prop.type);
       if (inner && !isList(prop.type))
         visit(inner, [...path, prop.name], new Set([...seen, model]));

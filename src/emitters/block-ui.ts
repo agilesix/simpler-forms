@@ -244,21 +244,33 @@ export function itemReadOnly(program: Program, prop: ModelProperty): string[] {
   );
 }
 
-/** Set `options.readonly` on every Control in `node`, for a read-only object property. */
+/**
+ * Set `options.readonly` on every Control in `node`, including the controls in a list's
+ * `detail`, for a read-only object or list property.
+ */
 export function markAllReadOnly(node: UiNode): UiNode {
-  if (node.type === "Control")
-    return { ...node, options: { ...(node.options ?? {}), readonly: true } };
+  if (node.type === "Control") {
+    const detail = node.options?.detail as UiNode | undefined;
+    return {
+      ...node,
+      options: {
+        ...(node.options ?? {}),
+        readonly: true,
+        ...(detail?.type ? { detail: markAllReadOnly(detail) } : {}),
+      },
+    };
+  }
   if (!node.elements) return node;
   return { ...node, elements: node.elements.map(markAllReadOnly) };
 }
 
 /**
  * Set `options.readonly` on the element bound to `scope`, and on each Control inside it when
- * `scope` is an object's.
+ * `scope` is an object's or a list's.
  */
 export function markReadOnly(node: UiNode, scope: string): UiNode {
   if (node.scope === scope || node.scope?.startsWith(`${scope}/`))
-    return { ...node, options: { ...(node.options ?? {}), readonly: true } };
+    return markAllReadOnly(node);
   if (!node.elements) return node;
   return {
     ...node,
@@ -332,10 +344,10 @@ export function propertyUi(
 
   const widget = propWidget(program, prop);
   if (widget) node.options = { ...(node.options ?? {}), widget };
-  if (propReadOnly(program, prop))
-    node.options = { ...(node.options ?? {}), readonly: true };
-
-  return propRules(program, prop).own.reduce(addElementRule, node);
+  return propRules(program, prop).own.reduce(
+    addElementRule,
+    propReadOnly(program, prop) ? markAllReadOnly(node) : node,
+  );
 }
 
 /**

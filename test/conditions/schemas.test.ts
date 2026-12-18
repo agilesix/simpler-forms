@@ -697,6 +697,41 @@ describe("field read-only without condition", () => {
   );
 });
 
+describe("list read-only without condition", () => {
+  /** The element bound to a scope ending in `end`, looking inside each list's detail. */
+  const find = (node: Json, end: string): Json | undefined =>
+    node.scope?.endsWith(end)
+      ? node
+      : [
+          ...(node.elements ?? []),
+          ...(node.options?.detail ? [node.options.detail] : []),
+        ]
+          .map((child: Json) => find(child, end))
+          .find(Boolean);
+  const models = `
+    model Member {
+      role?: string;
+      @UI.enabled(When<Is<Member.role, "eq", "x">>) name?: string;
+    }
+    model Org { title?: string; members?: Member[]; }
+  `;
+
+  it.each([
+    ["list inside object", "@UI.readOnly org?: Org;"],
+    ["nested list", "@UI.readOnly(Org.members) org?: Org;"],
+    ["list", "@UI.readOnly members?: Member[];"],
+  ])(
+    "makes item field with enablement rule read-only (%s)",
+    async (_, field) => {
+      const { ui } = await emit(form("", field) + models);
+      const list = find(ui, "/members");
+      const name = find(list?.options?.detail, `${P}/name`);
+      expect(name?.options?.readonly).toBe(true);
+      expect(name?.rule).toBeUndefined();
+    },
+  );
+});
+
 /**
  * Whether a JSON Forms rule condition holds for `data`: false while a `failWhenUndefined`
  * field is missing, and otherwise whether the field's value matches the schema.
