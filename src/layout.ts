@@ -8,6 +8,7 @@ import type {
   Type,
 } from "@typespec/compiler";
 import { type Node, SyntaxKind } from "@typespec/compiler/ast";
+import { describePath, isPath, pathSteps } from "./expressions/resolver.js";
 import { createDiagnostic } from "./lib.js";
 import { literal } from "./decorators/shared.js";
 import {
@@ -194,17 +195,26 @@ function resolve(
     ctx: Context,
     target: ModelProperty,
   ): { path: string[]; prop: ModelProperty } | undefined => {
+    let ref: Ref | undefined;
+    if (property.kind === "Model" && isPath(property)) {
+      const result = pathSteps(program, property, undefined);
+      if ("code" in result) {
+        report(result.code, target, result.format);
+        return undefined;
+      }
+      ref = pathRef(result.steps);
+    } else if (property.kind === "ModelProperty" && node) {
+      ref = parseRef(node, property);
+    }
     // A reference the compiler could not resolve is already an error of its own.
-    if (property.kind !== "ModelProperty") return undefined;
-    const ref = node && parseRef(node);
     if (!ref) return undefined;
     if (ctx.model) {
       const found = walk(ctx.model, ref.steps);
-      if (found && sameProperty(found, property))
+      if (found && ref.matches(found))
         return { path: [...ctx.path, ...ref.steps], prop: found };
     }
     const found = walk(presented, ref.steps);
-    if (found && sameProperty(found, property)) {
+    if (found && ref.matches(found)) {
       if (!startsWith(ref.steps, ctx.scopeBase)) {
         report(
           "layout-ref-root",
@@ -416,7 +426,10 @@ function resolve(
     const bound = entryField(program, entry);
     const type = entry.type;
 
-    if (type.kind === "ModelProperty") {
+    if (
+      type.kind === "ModelProperty" ||
+      (type.kind === "Model" && isPath(type))
+    ) {
       const r = resolveRef(refNode(entry), type, ctx, entry);
       if (!r) return undefined;
       checkName(entry, r.path);
@@ -492,9 +505,11 @@ function resolve(
   const root: Context = { path: [], label: layout.name, scopeBase: [] };
   for (const section of layout.properties.values()) {
     // A field left out of every section is the one reference a layout may make at the top.
-    const omittedField =
-      section.type.kind === "ModelProperty" && propOmit(program, section);
-    if (section.type.kind !== "Model" && !omittedField) {
+    const reference =
+      section.type.kind === "ModelProperty" ||
+      (section.type.kind === "Model" && isPath(section.type));
+    const omittedField = reference && propOmit(program, section);
+    if ((section.type.kind !== "Model" || reference) && !omittedField) {
       checkNoValidation(section);
       report("layout-section-not-group", section, {
         layout: layout.name,
@@ -576,13 +591,28 @@ function segments(node: Node): Segment[] | undefined {
   }
 }
 
+/** A field reference: its property steps, the text of what they start from, and its text. */
+interface Ref {
+  steps: string[];
+  root: string;
+  text: string;
+  /** Whether the property a walk of `steps` ends at is the one the reference names. */
+  matches: (found: ModelProperty) => boolean;
+}
+
+/** A `Path<[A.b, B.c]>` reference, which names the property at its last step. */
+const pathRef = (props: ModelProperty[]): Ref => ({
+  steps: props.map((p) => p.name),
+  root: props[0].model?.name ?? "",
+  text: describePath(props),
+  matches: (found) => sameProperty(found, props[props.length - 1]),
+});
+
 /**
  * The property steps of `A.b::type.c`, and the text of what they start from. `::type`
  * navigates to a property's type; it is not a step of its own.
  */
-function parseRef(
-  node: Node,
-): { steps: string[]; root: string; text: string } | undefined {
+function parseRef(node: Node, property: ModelProperty): Ref | undefined {
   const segs = segments(node);
   if (!segs) return undefined;
   const first = segs.findIndex(
@@ -601,6 +631,7 @@ function parseRef(
       .map((s) => s.name),
     root: text(segs.slice(0, first)),
     text: text(segs),
+    matches: (found) => sameProperty(found, property),
   };
 }
 

@@ -108,3 +108,66 @@ describe("@Meta.form", () => {
     expect(schema.properties.name.title).toEqual("Name");
   });
 });
+
+describe("form schema $defs", () => {
+  it("includes scalars from namespaces without @jsonSchema with inlined models", async () => {
+    const { json } = await emit(`
+      import "simpler-forms";
+      import "@typespec/json-schema";
+      using SimplerForms;
+      namespace Codes { scalar Code extends string; }
+      @JsonSchema.jsonSchema
+      namespace Forms {
+        model Address { street?: string; }
+        ${formMeta("contact-form")}
+        model ContactForm { code?: Codes.Code; address?: Address; }
+      }
+    `);
+    const schema = json("forms/contact-form/schema.json");
+    expect(schema.properties).toEqual({
+      code: { $ref: "#/$defs/Code" },
+      address: { $ref: "#/$defs/Address" },
+    });
+    expect(Object.keys(schema.$defs).sort()).toEqual(["Address", "Code"]);
+  });
+});
+
+describe("money scalar that extends DecimalString", () => {
+  it("emits same JSON Schema as one that extends string", async () => {
+    const schemaFor = async (base: string) => {
+      const { json } = await emit(
+        emitted(`
+          /** Enter the amount in dollars. */
+          @pattern("^\\\\d{1,12}([.]\\\\d{2})?$")
+          @maxLength(15)
+          scalar BudgetAmount extends ${base};
+
+          scalar Amount extends ${base};
+
+          ${formMeta("budget")}
+          model Budget { requested?: BudgetAmount; other?: Amount; }
+        `),
+      );
+      return json("forms/budget/schema.json");
+    };
+    const schema = await schemaFor("DecimalString");
+    expect(schema.properties).toEqual({
+      requested: { $ref: "#/$defs/BudgetAmount" },
+      other: { $ref: "#/$defs/Amount" },
+    });
+    expect(JSON.stringify(schema.$defs)).toEqual(
+      JSON.stringify({
+        BudgetAmount: {
+          type: "string",
+          maxLength: 15,
+          pattern: "^\\d{1,12}([.]\\d{2})?$",
+          description: "Enter the amount in dollars.",
+        },
+        Amount: { type: "string" },
+      }),
+    );
+    expect(JSON.stringify(schema)).toEqual(
+      JSON.stringify(await schemaFor("string")),
+    );
+  });
+});

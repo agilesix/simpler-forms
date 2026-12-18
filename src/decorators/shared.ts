@@ -133,19 +133,34 @@ export function literal(v: unknown): string | number | boolean | null {
  * `source` is a ModelProperty passed as `Model.prop` at the call site. It is reduced
  * to plain data here so no emitter ever handles a compiler object.
  */
-export function condition(source: ModelProperty, equals: unknown) {
-  const t = source.type as any;
+export function condition(source: ModelProperty | Model, equals: unknown) {
+  const field = sourceProperty(source);
+  const t = (field.kind === "ModelProperty" ? field.type : field) as any;
   return {
     operator: "equals" as const,
-    sourcePath: [source.name],
+    sourcePath: [field.name],
     sourceIsArray: t?.kind === "Model" && !!t.indexer,
     value: literal(equals),
   };
 }
 
+/**
+ * A condition source as a property: the field itself, or the last step of a `Path<[…]>`, as
+ * `Form.payee::type.name` resolves to `Person.name`. Layouts check the path's steps.
+ */
+function sourceProperty(source: ModelProperty | Model): ModelProperty | Model {
+  if (source.kind === "ModelProperty") return source;
+  const steps = source.templateMapper?.args[0];
+  const last =
+    steps && "kind" in steps && steps.kind === "Tuple"
+      ? steps.values[steps.values.length - 1]
+      : undefined;
+  return last?.kind === "ModelProperty" ? last : source;
+}
+
 /** `condition`, negated. The source and value are resolved identically. */
 export function negatedCondition(
-  source: ModelProperty,
+  source: ModelProperty | Model,
   equals: unknown,
   { requiresAnswer = false }: { requiresAnswer?: boolean } = {},
 ) {

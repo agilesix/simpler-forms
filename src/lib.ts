@@ -158,69 +158,7 @@ export const $lib = createTypeSpecLibrary({
     "mapping-target-undeclared": {
       severity: "error",
       messages: {
-        default: paramMessage`${"name"} is linked in mapping ${"mapping"} from ${"enumName"}, which no namespace declares with @Mapping.targets, so no emitter is known to produce it. Declare the program's mappings once, e.g. @Mapping.targets(${"enumName"}).`,
-      },
-    },
-    "mapping-transform-undeclared": {
-      severity: "error",
-      messages: {
-        default: paramMessage`${"name"} is transformed with ${"transform"} from ${"enumName"}, which no namespace declares with @Mapping.transforms, so no emitter is known to implement it. Declare the program's transformations once, e.g. @Mapping.transforms(${"enumName"}).`,
-      },
-    },
-    "mapping-match-and-transform": {
-      severity: "error",
-      messages: {
-        default: paramMessage`${"name"} has both @Mapping.match and @Mapping.transform. A property changes its value one way: spell a lookup out with @Mapping.match, or name a transformation.`,
-      },
-    },
-    "mapping-when-value": {
-      severity: "error",
-      messages: {
-        exists: paramMessage`@Mapping.when on ${"name"} tests whether ${"source"} is answered, so it takes no value.`,
-        in: paramMessage`@Mapping.when on ${"name"} tests whether ${"source"} is one of a list's entries, so its value is a list.`,
-        default: paramMessage`@Mapping.when on ${"name"} compares ${"source"} with ${"operator"}, so it needs a value.`,
-      },
-    },
-    "mapping-when-source": {
-      severity: "error",
-      messages: {
-        default: paramMessage`@Mapping.when on ${"name"} names a model as its source: name a field of the form, or one item of a list field with Item.`,
-      },
-    },
-    "mapping-duplicate": {
-      severity: "error",
-      messages: {
-        default: paramMessage`${"name"} has more than one @Mapping.to for mapping ${"mapping"}. A model or property corresponds to one thing per mapping.`,
-      },
-    },
-    "mapping-path-unresolved": {
-      severity: "error",
-      messages: {
-        default: paramMessage`@Mapping.path "${"path"}" on ${"name"} does not resolve: ${"reason"}.`,
-      },
-    },
-    "mapping-target-out-of-context": {
-      severity: "error",
-      messages: {
-        default: paramMessage`In mapping ${"mapping"}, ${"source"} is linked to ${"target"}, which is not a property of ${"context"}, the model its parent maps to. Link the parent to the model that holds it, or link this path from the composing model with @Mapping.path.`,
-      },
-    },
-    "mapping-type-mismatch": {
-      severity: "error",
-      messages: {
-        default: paramMessage`In mapping ${"mapping"}, ${"source"} is linked to ${"target"}, but ${"reason"}.`,
-      },
-    },
-    "mapping-cardinality-mismatch": {
-      severity: "error",
-      messages: {
-        default: paramMessage`In mapping ${"mapping"}, ${"source"} is ${"sourceShape"} but ${"target"} is ${"targetShape"}.`,
-      },
-    },
-    "mapping-target-duplicate": {
-      severity: "error",
-      messages: {
-        default: paramMessage`In mapping ${"mapping"}, both ${"first"} and ${"second"} are linked to ${"target"}. Each target property takes its value from one source.`,
+        default: paramMessage`${"name"} is a root of mapping ${"mapping"} from ${"enumName"}, which no namespace declares with @Mapping.targets, so no emitter is known to produce it. Declare the program's mappings once, e.g. @Mapping.targets(${"enumName"}).`,
       },
     },
     "mapping-from-unresolved": {
@@ -229,40 +167,40 @@ export const $lib = createTypeSpecLibrary({
         default: paramMessage`In mapping ${"mapping"}, ${"target"} is filled from ${"source"}, which is not a field of ${"context"}, the field its parent is filled from.`,
       },
     },
+    "mapping-from-if-without-else": {
+      severity: "error",
+      messages: {
+        default: paramMessage`${"target"} is filled from an If<> with no else. Pass the condition as @Mapping.from's second argument instead, which leaves the property out while the condition fails.`,
+      },
+    },
     "mapping-from-cardinality-mismatch": {
       severity: "error",
       messages: {
         default: paramMessage`In mapping ${"mapping"}, ${"target"} is ${"targetShape"} but ${"source"}, which fills it, is ${"sourceShape"}.`,
       },
     },
-    "mapping-from-select-not-a-list": {
+    "mapping-from-object-mismatch": {
       severity: "error",
       messages: {
-        default: paramMessage`In mapping ${"mapping"}, ${"target"} reads items of ${"source"} with Item or Slice, but ${"source"} is not a list.`,
+        default: paramMessage`In mapping ${"mapping"}, ${"target"} is ${"targetShape"} but ${"source"}, which fills it, is ${"sourceShape"}.`,
       },
     },
-    "mapping-otherwise-shape-mismatch": {
+    "mapping-else-shape-mismatch": {
       severity: "error",
       messages: {
-        default: paramMessage`In mapping ${"mapping"}, ${"target"} is filled from ${"source"} or, when its conditions fail, ${"otherwise"}, which is a different kind of field. Name an object where the other is an object, and a list where the other is a list.`,
+        default: paramMessage`In mapping ${"mapping"}, ${"target"} is filled from ${"source"} or, when its condition fails, ${"otherwise"}, which is a different kind of field. Name an object where the other is an object, and a list where the other is a list.`,
       },
     },
-    "mapping-otherwise-without-when": {
+    "mapping-from-object-value": {
       severity: "error",
       messages: {
-        default: paramMessage`In mapping ${"mapping"}, ${"target"} has @Mapping.otherwise but no @Mapping.when, so it always uses its @Mapping.from. Add the condition that chooses between them.`,
+        default: paramMessage`In mapping ${"mapping"}, ${"target"} is an object, so it can't be filled from a ${"template"}. Fill it from a field, and apply the ${"template"} to its properties.`,
       },
     },
-    "mapping-otherwise-without-from": {
+    "mapping-root-duplicate": {
       severity: "error",
       messages: {
-        default: paramMessage`In mapping ${"mapping"}, ${"target"} has @Mapping.otherwise but no @Mapping.from, so there's no field to use while its conditions hold. Add a @Mapping.from in the same mapping.`,
-      },
-    },
-    "mapping-from-select-on-model": {
-      severity: "error",
-      messages: {
-        default: paramMessage`In mapping ${"mapping"}, ${"target"} is a target model, filled from a form: Item and Slice name items of a list field, for a target property.`,
+        default: paramMessage`${"name"} is a root of ${"form"}'s mapping ${"mapping"}, but ${"other"} already is. Keep one @Mapping.for(${"mapping"}, ${"form"}).`,
       },
     },
     "mapping-from-wrapper": {
@@ -367,6 +305,119 @@ export const $lib = createTypeSpecLibrary({
         default: paramMessage`${"name"} has more than one @Formula. Keep one formula for this answer.`,
       },
     },
+    "expression-invalid": {
+      severity: "error",
+      messages: {
+        default: paramMessage`${"type"} isn't an expression. Use a field, a literal, a tuple, or an expression template such as Is or Sum.`,
+      },
+    },
+    "expression-field-unresolved": {
+      severity: "error",
+      messages: {
+        default: paramMessage`${"field"} isn't a field of ${"input"}. Name a field below one of its fields with Path, e.g. Path<[Form.applicant, Applicant.name]>.`,
+      },
+    },
+    "expression-type-route": {
+      severity: "error",
+      messages: {
+        default: paramMessage`${"route"} uses ::type, which expressions don't read. Name each property with Path, e.g. Path<[Form.applicant, Applicant.name]>.`,
+      },
+    },
+    "expression-path-invalid": {
+      severity: "error",
+      messages: {
+        default: `Path takes a tuple of one or more properties, e.g. Path<[Form.applicant, Applicant.name]>.`,
+      },
+    },
+    "expression-path-step-unrelated": {
+      severity: "error",
+      messages: {
+        default: paramMessage`${"step"} isn't a property of ${"type"}, the type of ${"previous"}. Each step of a Path is a property of the step before it.`,
+      },
+    },
+    "expression-path-through-list": {
+      severity: "error",
+      messages: {
+        default: paramMessage`Path can't continue past ${"previous"}, which is a list. Read its items with Each, Filter, or Item.`,
+      },
+    },
+    "expression-not-a-list": {
+      severity: "error",
+      messages: {
+        default: paramMessage`${"template"} reads a list, but ${"field"} isn't one.`,
+      },
+    },
+    "expression-in-not-a-list": {
+      severity: "error",
+      messages: {
+        default: `Is with "in" is true when the left side is one of a list's items, so its right side is a tuple, e.g. ["A", "B"], or a list field.`,
+      },
+    },
+    "expression-lookup-not-a-table": {
+      severity: "error",
+      messages: {
+        default: paramMessage`Lookup's In is a table, such as #{ a: "A" }, or a field whose value is an object. ${"table"} isn't an object.`,
+      },
+    },
+    "expression-lookup-entry-word": {
+      severity: "error",
+      messages: {
+        default: paramMessage`Lookup's In table has the key ${"key"}, which a runtime reads as an expression. Lookup returns an entry as data, so write keys without a leading $.`,
+      },
+    },
+    "expression-unreadable-as": {
+      severity: "error",
+      messages: {
+        default: paramMessage`Is reads both sides as ${"as"}, but ${"value"} can't be read as ${"as"}.`,
+        field: paramMessage`Is reads both sides as ${"as"}, but ${"field"} can be ${"value"}, which can't be read as ${"as"}.`,
+        result: paramMessage`Is reads both sides as ${"as"}, but ${"word"} gives a ${"value"}, which can't be read as ${"as"}.`,
+      },
+    },
+    "expression-as-conflict": {
+      severity: "error",
+      messages: {
+        default: paramMessage`${"field"} is a DecimalString, which Is compares as decimal, but it's given As.${"as"}. Remove As, or use As.decimal.`,
+      },
+    },
+    "expression-when-misplaced": {
+      severity: "error",
+      messages: {
+        default: `Use When<> only for a decorator's condition, such as @Mapping.from(F.name, When<F.flag>). Inside If<>, And<>, and Filter<>, write the condition without When<>.`,
+      },
+    },
+    "expression-condition-not-boolean": {
+      severity: "error",
+      messages: {
+        default: paramMessage`${"condition"} must be true or false, but it's ${"value"}.`,
+        field: paramMessage`${"condition"} must be true or false, but ${"field"} is ${"value"}.`,
+        fieldCan: paramMessage`${"condition"} must be true or false, but ${"field"} can be ${"value"}.`,
+        result: paramMessage`${"condition"} must be true or false, but ${"word"} gives ${"value"}.`,
+      },
+    },
+    "expression-slice-negative": {
+      severity: "error",
+      messages: {
+        default: paramMessage`Slice counts from the start of the list, so its bounds can't be negative, but it's given ${"bound"}. Use Item<…, -1> for the last item.`,
+      },
+    },
+    "expression-round-places-negative": {
+      severity: "error",
+      messages: {
+        default: paramMessage`Round's places can't be negative, but it's given ${"places"}.`,
+      },
+    },
+    "expression-too-few-values": {
+      severity: "error",
+      messages: {
+        default: paramMessage`${"template"} takes at least one value to subtract.`,
+      },
+    },
+    "expression-transform-undeclared": {
+      severity: "error",
+      messages: {
+        default: paramMessage`Transform names ${"transform"} from ${"enumName"}, which no namespace declares with @Mapping.transforms, so no emitter is known to implement it. Declare the program's transformations once, e.g. @Mapping.transforms(${"enumName"}).`,
+      },
+    },
     "formula-path-invalid": {
       severity: "error",
       messages: {
@@ -469,15 +520,8 @@ export const $lib = createTypeSpecLibrary({
     atLeastOneOf: {},
     formula: {},
     mappingTargets: {},
-    mappedTo: {},
-    mappingPaths: {},
-    mappedFrom: {},
+    mappingFor: {},
     mappingTransformSets: {},
-    mappingTransform: {},
-    mappingMatch: {},
-    mappingRequired: {},
-    mappingWhen: {},
-    mappingOtherwise: {},
   },
 } as const);
 

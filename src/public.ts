@@ -112,43 +112,42 @@ export {
   type FormulaSource,
 } from "./formula.js";
 
+// --- expressions ----------------------------------------------------------
+// An emitter resolves a decorator's argument against the model its fields are read from,
+// then writes it as `$`-JSON.
+export {
+  /** An expression read from a template, with each field's path relative to an input model. */
+  resolveExpression,
+  /** The `$`-JSON an expression writes, such as `{ "$get": "applicant.name" }`. */
+  expressionJson,
+  /** Every field an expression reads. */
+  expressionFields,
+  type Expression,
+  type ExpressionJsonOptions,
+  type ResolveExpressionOptions,
+  type FieldExpression,
+  type LiteralExpression,
+  type ListExpression,
+  type LiteralValue,
+  type ComparisonOperator,
+  type ComparisonType,
+} from "./expressions/index.js";
+export type { MappingSelection } from "./model.js";
+
 // --- mapping --------------------------------------------------------------
-// A mapping emitter takes the members it emits as an option, checks them against
-// `mappingTargets`, and resolves each form it emits once per member.
+// A mapping emitter takes the targets it emits as an option, checks them against
+// `mappingTargets`, and writes each form's `mappingDocument` once per target.
+export {
+  /** A form's mapping in one target, as a document shaped like the target. */
+  mappingDocument,
+  type MappingDocument,
+  type MappingDocumentOptions,
+  type MappingDocumentResult,
+} from "./mapping/index.js";
 export {
   /** Every member of every enum declared with `@Mapping.targets`. */
   mappingTargets,
-  modelMappedTo,
-  propMappedTo,
-  modelMappingPaths,
-  propMappedFrom,
-  propMappedFromLinks,
-  propTransform,
-  propMatch,
-  propMappingRequired,
-  propMappingConditions,
-  propMappingOtherwiseLinks,
-  declaredTransformSets,
-  type MappingLink,
-  type MappingPathLink,
-  type MappingFromLink,
-  type MappingSelection,
-  type MappingTransform,
-  type MappingMatch,
-  type MappingCondition,
 } from "./model.js";
-export {
-  /** A model's mapping in one target, resolved through every model it composes. */
-  resolveMapping,
-  type ResolvedMapping,
-  type MappingNode,
-  type MappingNodeKind,
-} from "./mapping.js";
-export {
-  /** A form's mapping read from the `@Mapping.from` links on its target: the same tree. */
-  resolveMappingFrom,
-  mappedFromRoot,
-} from "./mapping-from.js";
 
 // --- property casing ------------------------------------------------------
 // A target emitter writing its own artifacts uses these to name properties as this one does.

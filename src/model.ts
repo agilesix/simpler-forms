@@ -1,4 +1,5 @@
 import type {
+  DecoratorArgument,
   Enum,
   EnumMember,
   Model,
@@ -9,6 +10,7 @@ import type {
 } from "@typespec/compiler";
 import {
   getDoc,
+  getNamespaceFullName,
   getMaxLength,
   getMinLength,
   getMaxItems,
@@ -179,7 +181,8 @@ export const allLayouts = (p: Program) =>
 
 /** A `@UI.field` on a layout entry: the field it lays out, and the reference's syntax. */
 export interface LayoutFieldRef {
-  field: ModelProperty;
+  /** The field `@UI.field` names: a property, or a `Path<[…]>`. */
+  field: ModelProperty | Model;
   node: Node;
 }
 
@@ -319,69 +322,74 @@ function copiedFrom(prop: ModelProperty): ModelProperty[] {
 
 // --- mapping ----------------------------------------------------------------
 
-/** One `@Mapping.to`: in `mapping`, the decorated type corresponds to `mappedTo`. */
-export interface MappingLink {
+/** One `@Mapping.for`: `root` is the root of `form`'s mapping in `mapping`. */
+export interface MappingRoot {
   mapping: EnumMember;
-  mappedTo: Model | ModelProperty;
-}
-
-/** One `@Mapping.path`: in `mapping`, the dotted source path corresponds to `mappedTo`. */
-export interface MappingPathLink {
-  mapping: EnumMember;
-  sourcePath: string;
-  mappedTo: ModelProperty;
-}
-
-/** One `@Mapping.from`: in `mapping`, the decorated target takes its value from `source`. */
-export interface MappingFromLink {
-  mapping: EnumMember;
-  source: Model | ModelProperty;
-  /** Which items of the list field `source` the link reads, when it names one with `Item` or `Slice`. */
-  select?: MappingSelection;
+  root: Model;
+  form: Model;
 }
 
 /**
- * Which items of a list field a `@Mapping.from` link reads: one by `index` (`Mapping.Item`),
- * or those from `start` to `stop`, excluded (`Mapping.Slice`). A negative number counts back
- * from the end.
+ * Which items of a list field `Item` or `Slice` reads: one by `index`, where a negative index
+ * counts back from the end, or those from `start` to `stop`, excluded.
  */
 export type MappingSelection =
   { index: number } | { start: number; stop?: number };
 
-/** Every `@Mapping.from` on each target model and property, in every mapping. */
-export const allMappingFromLinks = (p: Program) =>
-  p.stateMap(stateKeys.mappedFrom) as Map<
-    Model | ModelProperty,
-    MappingFromLink[]
-  >;
-
-/** The fields a target property is filled from in `mapping`, one per form that fills it. */
-export const propMappedFrom = (
-  p: Program,
-  prop: ModelProperty,
-  mapping: EnumMember,
-) =>
-  ((g(p, stateKeys.mappedFrom, prop) as MappingFromLink[] | undefined) ?? [])
-    .filter(
-      (link) =>
-        link.mapping === mapping && link.source.kind === "ModelProperty",
-    )
-    .map((link) => link.source as ModelProperty);
+/** Every `@Mapping.for`, in declaration order on each root. */
+export const allMappingRoots = (p: Program): MappingRoot[] =>
+  [
+    ...(
+      p.stateMap(stateKeys.mappingFor) as Map<
+        Model,
+        Omit<MappingRoot, "root">[]
+      >
+    ).entries(),
+  ].flatMap(([root, links]) =>
+    // TypeSpec lists a property's decorators bottom to top.
+    [...links].reverse().map((link) => ({ ...link, root })),
+  );
 
 /**
- * The links a target property is filled from in `mapping`, one per form that fills it: each
- * field, and which of its items the link reads, if it names them with `Item` or `Slice`.
+ * The arguments of each application of `decorator`, such as `SimplerForms.Mapping.from`, on
+ * `target`, in the order the decorators run. TypeSpec keeps each application on the type, with
+ * each argument's syntax.
  */
-export const propMappedFromLinks = (
-  p: Program,
+export function getDecoratorArguments(
+  target: Type,
+  decorator: string,
+): DecoratorArgument[][] {
+  const applications = "decorators" in target ? target.decorators : [];
+  return applications
+    .filter(({ definition }) => {
+      if (!definition?.namespace) return false;
+      const namespace = getNamespaceFullName(definition.namespace);
+      return `${namespace}.${definition.name.slice(1)}` === decorator;
+    })
+    .map(({ args }) => args);
+}
+
+/** One `@Mapping.from`: the expression a target property is filled from, and its condition. */
+export interface MappingFromArguments {
+  value: DecoratorArgument;
+  condition?: DecoratorArgument;
+}
+
+/**
+ * The `@Mapping.from` applications on a target property, one per form that fills it, top to
+ * bottom as written.
+ */
+export const propMappingFrom = (
+  _p: Program,
   prop: ModelProperty,
-  mapping: EnumMember,
-) =>
-  (
-    (g(p, stateKeys.mappedFrom, prop) as MappingFromLink[] | undefined) ?? []
-  ).filter(
-    (link) => link.mapping === mapping && link.source.kind === "ModelProperty",
-  ) as (MappingFromLink & { source: ModelProperty })[];
+): MappingFromArguments[] =>
+  getDecoratorArguments(prop, "SimplerForms.Mapping.from")
+    .map(([value, condition]) => ({
+      value,
+      ...(condition ? { condition } : {}),
+    }))
+    // TypeSpec lists a property's decorators bottom to top.
+    .reverse();
 
 /** Every enum a namespace declares with `@Mapping.targets`: the mappings the program produces. */
 export const declaredMappingSets = (p: Program) =>
@@ -393,133 +401,10 @@ export const declaredTransformSets = (p: Program) =>
     p.stateMap(stateKeys.mappingTransformSets).values() as Iterable<Enum>,
   );
 
-/** A target property's `@Mapping.transform`: the transformation, by the name an emitter implements it under. */
-export interface MappingTransform {
-  /** The member's value, or its name when it has none. */
-  name: string;
-  member: EnumMember;
-  params?: Record<string, unknown>;
-}
-
-/** Every target property with a `@Mapping.transform`. */
-export const allTransformedProps = (p: Program) => [
-  ...(p.stateMap(stateKeys.mappingTransform).keys() as Iterable<ModelProperty>),
-];
-
-/** The transformation `@Mapping.transform` gives a target property, if any. */
-export function propTransform(
-  p: Program,
-  prop: ModelProperty,
-): MappingTransform | undefined {
-  const stored = g(p, stateKeys.mappingTransform, prop) as
-    { member: EnumMember; params?: Record<string, unknown> } | undefined;
-  if (!stored) return undefined;
-  const { member, params } = stored;
-  const name = typeof member.value === "string" ? member.value : member.name;
-  return { name, member, ...(params ? { params } : {}) };
-}
-
-/**
- * A target property's `@Mapping.match`: the value each listed value is written as, and what
- * an unlisted one is written as, a fixed `value` or a `field`'s, if anything.
- */
-export interface MappingMatch {
-  cases: Record<string, string | number | boolean>;
-  default?: { value: string | number | boolean } | { field: ModelProperty };
-}
-
-/** The lookup `@Mapping.match` gives a target property, if any. */
-export const propMatch = (p: Program, prop: ModelProperty) =>
-  g(p, stateKeys.mappingMatch, prop) as MappingMatch | undefined;
-
-/** Whether `@Mapping.required` writes a target property even when its value is empty. */
-export const propMappingRequired = (p: Program, prop: ModelProperty) =>
-  p.stateSet(stateKeys.mappingRequired).has(prop);
-
-/**
- * One of a target property's `@Mapping.when` conditions: the answer at `source` (or the
- * item `select` picks of it) compared with `value` by `operator`, a member name of
- * `SimplerForms.Operator`.
- */
-export interface MappingCondition {
-  source: ModelProperty;
-  select?: MappingSelection;
-  operator: "equals" | "notEquals" | "in" | "contains" | "exists";
-  value?: unknown;
-}
-
-/**
- * The conditions `@Mapping.when` gives a target property, all of which must hold, in the
- * order they're written. Decorators run from the bottom up, so they're stored reversed.
- */
-export const propMappingConditions = (p: Program, prop: ModelProperty) =>
-  [
-    ...((g(p, stateKeys.mappingWhen, prop) as MappingCondition[] | undefined) ??
-      []),
-  ].reverse();
-
-/**
- * The links `@Mapping.otherwise` gives a target property in `mapping`: the fields it's filled
- * from while any of its `@Mapping.when` conditions fails. Like `@Mapping.from`, a shared
- * target names one field per form; `resolveMappingFrom` picks the one in the form it walks.
- */
-export const propMappingOtherwiseLinks = (
-  p: Program,
-  prop: ModelProperty,
-  mapping: EnumMember,
-) =>
-  (
-    (g(p, stateKeys.mappingOtherwise, prop) as MappingFromLink[] | undefined) ??
-    []
-  ).filter(
-    (link) => link.mapping === mapping && link.source.kind === "ModelProperty",
-  ) as (MappingFromLink & { source: ModelProperty })[];
-
-/** Every `@Mapping.otherwise` on each target property, in every mapping. */
-export const allMappingOtherwiseLinks = (p: Program) =>
-  p.stateMap(stateKeys.mappingOtherwise) as Map<
-    ModelProperty,
-    MappingFromLink[]
-  >;
-
 /** Every member of a declared mapping set, in declaration order. */
 export const mappingTargets = (p: Program): EnumMember[] =>
   [...declaredMappingSets(p)].flatMap((e) => [...e.members.values()]);
 
-/** Every `@Mapping.to` on each model and property, in every mapping. */
-export const allMappingLinks = (p: Program) =>
-  p.stateMap(stateKeys.mappedTo) as Map<Model | ModelProperty, MappingLink[]>;
-
-/** Every `@Mapping.path` on each model, in every mapping. */
-export const allMappingPathLinks = (p: Program) =>
-  p.stateMap(stateKeys.mappingPaths) as Map<Model, MappingPathLink[]>;
-
-/** The model a model corresponds to in `mapping`; the first, if it is linked twice. */
-export const modelMappedTo = (p: Program, model: Model, mapping: EnumMember) =>
-  ((g(p, stateKeys.mappedTo, model) as MappingLink[] | undefined) ?? []).find(
-    (link) => link.mapping === mapping && link.mappedTo.kind === "Model",
-  )?.mappedTo as Model | undefined;
-
-/** The property a property corresponds to in `mapping`; the first, if it is linked twice. */
-export const propMappedTo = (
-  p: Program,
-  prop: ModelProperty,
-  mapping: EnumMember,
-) =>
-  ((g(p, stateKeys.mappedTo, prop) as MappingLink[] | undefined) ?? []).find(
-    (link) =>
-      link.mapping === mapping && link.mappedTo.kind === "ModelProperty",
-  )?.mappedTo as ModelProperty | undefined;
-
-/** A model's `@Mapping.path` links in `mapping`. */
-export const modelMappingPaths = (
-  p: Program,
-  model: Model,
-  mapping: EnumMember,
-) =>
-  (
-    (g(p, stateKeys.mappingPaths, model) as MappingPathLink[] | undefined) ?? []
-  ).filter((link) => link.mapping === mapping);
 export const propValidationConstraints = (p: Program, prop: ModelProperty) =>
   (g(p, stateKeys.validationConstraints, prop) as
     Record<string, unknown> | undefined) ?? {};

@@ -175,7 +175,9 @@ model PointOfContactLayout {
 ```
 
 - Its top-level properties are sections, in order, and a doc comment is a section's description.
-- A field reference places that field as its own model lays it out.
+- A field reference places that field as its own model lays it out. A reference to a nested
+  field names each step with `Path<[PointOfContact.address, Address.city]>`, or with
+  `PointOfContact.address::type.city`; both place the same field.
 - An entry typed as a model with `@UI.field(ref)` lays out that field's contents, listing only
   what changes and keeping the rest in their declared order. References inside it are relative
   to the field, so one entry model can serve several fields.
@@ -197,12 +199,12 @@ Which widgets your renderers provide, which tags and entities your question bank
 which representations your forms map to are yours to declare. Declare each set once, on a
 namespace, and the decorators that use them take its members:
 
-| Declare                  | Used by                        |
-| ------------------------ | ------------------------------ |
-| `@UI.widgets(Enum)`      | `@UI.widget`                   |
-| `@Meta.tags(Enum)`       | `@Meta.tag`                    |
-| `@Meta.entities(Enum)`   | `@Meta.question`'s `entity`    |
-| `@Mapping.targets(Enum)` | `@Mapping.to`, `@Mapping.from` |
+| Declare                  | Used by                     |
+| ------------------------ | --------------------------- |
+| `@UI.widgets(Enum)`      | `@UI.widget`                |
+| `@Meta.tags(Enum)`       | `@Meta.tag`                 |
+| `@Meta.entities(Enum)`   | `@Meta.question`'s `entity` |
+| `@Mapping.targets(Enum)` | `@Mapping.for`              |
 
 A member of an enum no namespace declares is an error. Where a member is emitted, its string
 value is used when it has one, and its name otherwise.
@@ -214,9 +216,12 @@ A mapping links a form to a TypeSpec model of that shape, the mapping target. Wi
 such as element names and namespaces stay on the target, in whatever vocabulary its
 representation uses.
 
-Declare the links on the target with `@Mapping.from`. The target's root names the form, and
-each property names the field it is filled from, relative to its parent's field. A target type
-shared by many forms is annotated once, against the questions that fill it:
+Declare the mapping on the target. `@Mapping.for` on the target's root names the mapping and
+the form, and each property's `@Mapping.from` names what it's filled from: a field, read
+relative to the field its parent is filled from, or an expression. A root reads the form
+itself, so its `@Mapping.from` names a field of the form or a path from one. A target type
+shared by many forms or mappings is annotated once, against the questions that fill it, and
+maps the same way wherever it's used:
 
 ```tsp
 @Mapping.targets(Target)
@@ -225,35 +230,47 @@ namespace Mappings {
 }
 
 model Name {
-  @Mapping.from(Mappings.Target.xml, Questions.PersonName.firstName) first: string;
-  @Mapping.from(Mappings.Target.xml, Questions.PersonName.lastName) last: string;
+  @Mapping.from(Questions.PersonName.firstName) first: string;
+  @Mapping.from(Questions.PersonName.lastName) last: string;
 }
 
-@Mapping.from(Mappings.Target.xml, Forms.PointOfContact)
+@Mapping.for(Mappings.Target.xml, Forms.PointOfContact)
 model Root {
-  @Mapping.from(Mappings.Target.xml, Forms.PointOfContact.name) contactName: Name;
-  @Mapping.from(Mappings.Target.xml, Forms.PointOfContact.notes) notes?: string;
+  @Mapping.from(Forms.PointOfContact.name) contactName: Name;
+  @Mapping.from(Forms.PointOfContact.notes) notes?: string;
+  @Mapping.from(Path<[Forms.PointOfContact.address, Questions.Address.state]>) state?: string;
 }
 ```
 
-A target can be filled from some of a list field's items. Name the field with `Mapping.Item`
-for one item, counting from 0 (`-1` is the last), or `Mapping.Slice` for a range, its end
-excluded. That fits a target that numbers its elements instead of repeating one:
+`Path<[…]>` reads a field inside a nested one. Each step is a property of the model of the step
+before it, and no step but the last is a list.
+A target that several forms fill repeats `@Mapping.for` once per form, and each property
+repeats `@Mapping.from` once per form: the one whose fields are in the form is used.
+
+A target can be filled from some of a list field's items. Name the field with `Item` for one
+item, counting from 0 (`-1` is the last), or `Slice` for a range, its end excluded. That fits
+a target that numbers its elements instead of repeating one:
 
 ```tsp
 model Root {
-  @Mapping.from(Mappings.Target.xml, Mapping.Item<Forms.Application.types, 0>) typeCode1: string;
-  @Mapping.from(Mappings.Target.xml, Mapping.Item<Forms.Application.types, 1>) typeCode2?: string;
-  @Mapping.from(Mappings.Target.xml, Mapping.Item<Forms.Application.sites, 0>) primarySite: Site;
-  @Mapping.from(Mappings.Target.xml, Mapping.Slice<Forms.Application.sites, 1>) otherSites?: Site[];
+  @Mapping.from(Item<Forms.Application.types, 0>) typeCode1: string;
+  @Mapping.from(Item<Forms.Application.types, 1>) typeCode2?: string;
+  @Mapping.from(Item<Forms.Application.sites, 0>) primarySite: Site;
+  @Mapping.from(Slice<Forms.Application.sites, 1>) otherSites?: Site[];
 }
 ```
 
-### Changing a value on its way through
+`Mapping.Item` and `Mapping.Slice` still compile to the same output, with a deprecation warning.
 
-A target property can change the value it reads. `@Mapping.transform` names a transformation
-the target emitter's runtime implements. The program declares the ones it uses in an enum, as
-it does its mappings, with the name the runtime implements each under as its value:
+### Expressions
+
+`@Mapping.from` takes any expression template: `Transform`, `Lookup`, `If`, `Is`,
+`Sum`, and the others in `lib/expressions.tsp`. Each writes one word of the `$`-JSON an
+emitter's runtime evaluates. The cases in `cases/expressions` show what each one does.
+
+`Transform` names a transformation the target emitter's runtime implements. The program
+declares the ones it uses in an enum, as it does its mappings, with the name the runtime
+implements each under as its value:
 
 ```tsp
 @Mapping.transforms(Transformation)
@@ -262,73 +279,103 @@ namespace Transforms {
 }
 
 model Root {
-  @Mapping.from(Mappings.Target.xml, Forms.Application.title)
-  @Mapping.transform(Transforms.Transformation.truncate, #{ max_length: 60 })
+  @Mapping.from(Transform<Transforms.Transformation.truncate, Forms.Application.title, #{ max_length: 60 }>)
   title: string;
 }
 ```
 
-A lookup can be spelled out instead, with `@Mapping.match`, so every emitter applies it the
-same way. A value it doesn't list is written as the default: a fixed value, or a field.
-Naming the field the property is filled from passes other values through unchanged:
+`Lookup` spells a table out, so every emitter applies it the same way. A value the table
+doesn't list is written as `Else`: a fixed value, or a field. Naming the field the property is
+filled from passes other values through unchanged. Without `Else`, the property is left out.
+`In` can also name a field whose value is an object, to look the value up in a table from the
+answers:
 
 ```tsp
 model Root {
-  @Mapping.from(Mappings.Target.xml, Forms.Application.agrees)
-  @Mapping.match(#{ `true`: "Y: Yes", `false`: "N: No" })
+  @Mapping.from(Lookup<Forms.Application.agrees, In = #{ `true`: "Y: Yes", `false`: "N: No" }>)
   agrees: string;
 
-  @Mapping.from(Mappings.Target.xml, Forms.Application.review)
-  @Mapping.match(#{ `b. … by the state`: "b. … by the State" }, Forms.Application.review)
+  @Mapping.from(Lookup<
+    Forms.Application.review,
+    In = #{ `b. … by the state`: "b. … by the State" },
+    Else = Forms.Application.review
+  >)
   stateReview: string;
+
+  @Mapping.from(Lookup<Forms.Application.sku, In = Forms.Application.catalogNames>)
+  productName?: string;
 }
 ```
 
-An empty value is left out of the target. `@Mapping.required` writes it anyway, as an empty
-element, for one the target requires but the form may leave unanswered:
+`If` fills the property from one field while a condition is true, and from another while it
+isn't. An `If` with no else is an error here; pass the condition in `When<…>` as
+`@Mapping.from`'s second argument to leave the property out instead. A model-typed property's own properties are read relative to whichever field
+applies:
 
 ```tsp
 model Root {
-  @Mapping.from(Mappings.Target.xml, Forms.Application.dateReceived)
-  @Mapping.required
-  dateReceived: plainDate;
-}
-```
-
-`@Mapping.when` writes a target property only while a condition holds, so an answer the
-form keeps after it stops applying, such as an explanation for an option the applicant has
-since changed, isn't written. It compares the answer at a field with a value, using an
-`Operator`: `equals`, `notEquals`, `in` (a list of values), `contains` (for a list answer) or
-`exists` (no value). Every condition on a property must hold:
-
-```tsp
-model Root {
-  @Mapping.from(Mappings.Target.xml, Forms.Application.revisionExplanation)
-  @Mapping.when(Forms.Application.applicationType, Operator.equals, "Revision")
-  @Mapping.when(Forms.Application.revisionCodes, Operator.contains, "E")
-  revisionOtherExplanation?: string;
-}
-```
-
-`@Mapping.otherwise` names a second field to fill the property from while any of its
-conditions fails. It follows `@Mapping.from`'s rules, so a model-typed property's own
-properties are read relative to whichever field applies:
-
-```tsp
-model Root {
-  @Mapping.from(Mappings.Target.xml, Forms.Contacts.projectDirector)
-  @Mapping.when(Forms.Contacts.sameAsProjectDirector, Operator.equals, true)
-  @Mapping.otherwise(Mappings.Target.xml, Forms.Contacts.pointOfContact)
+  @Mapping.from(If<
+    Forms.Contacts.sameAsProjectDirector,
+    Then = Forms.Contacts.projectDirector,
+    Else = Forms.Contacts.pointOfContact
+  >)
   contactPerson?: ContactPerson;
 }
 ```
 
-The same links can be declared from the form's side with `@Mapping.to`, plus `@Mapping.path`
-for nested paths. Every link is checked as it resolves, against the target's type and
-cardinality.
+### Conditions
 
-simpler-forms emits no mapping artifact itself: an emitter for the target format reads the
-links (see [Writing a target emitter](#writing-a-target-emitter)).
+`@Mapping.from` takes a condition in `When<…>` as its second argument and writes the target
+property only while the condition is true, so an answer the form keeps after it stops applying,
+such as an explanation for an option the applicant has since changed, isn't written. Combine
+conditions with `When<And<[…]>>`. A target that several forms fill gives each form's
+`@Mapping.from` its own condition:
+
+```tsp
+model Root {
+  @Mapping.from(
+    Forms.Application.revisionExplanation,
+    When<And<[
+      Is<Forms.Application.applicationType, "eq", "Revision">,
+      Is<"E", "in", Forms.Application.revisionCodes>
+    ]>>
+  )
+  revisionOtherExplanation?: string;
+}
+```
+
+`When<>` is only for a decorator's condition. Inside an expression, such as `If<>` or `And<>`,
+write the condition without it.
+
+`Is` compares values of the same JSON type, so `"100.00"` isn't `100`. Pass `As` to read both
+sides as one type first: `string`, `numeric`, `decimal`, `date`, or `datetime`. Compare money,
+which is a decimal string, with `As.decimal`, so `"100.0"` equals `"100.00"` and `"100.00"`
+isn't less than `"50.00"`. The comparison is false when either answer is `null` or missing.
+Any other value that can't be read as that type is an error. When that's known at compile
+time, such as a literal `"abc"` or a `boolean` field read `As.decimal`, it's reported as
+`expression-unreadable-as`:
+
+```tsp
+Is<Forms.Budget.requested, "lte", Forms.Budget.ceiling, As.decimal>
+```
+
+A money scalar that extends `DecimalString` makes this the default. `Is` compares a field of
+that type `As.decimal` without being told, and does the same for an `Each`, `Filter`, or `If`
+that reads that field. Any other `As` is reported as `expression-as-conflict`. A test against
+`null`, `""`, or `[]`, such as `Answered<>`, compares the answer as JSON instead.
+`DecimalString` has no `@pattern` or description, so a scalar that extends it emits the same
+JSON Schema as one that extends `string`:
+
+```tsp
+@pattern("^\\d{1,12}([.]\\d{2})?$")
+scalar BudgetAmount extends DecimalString;
+
+// { "$is": { "left": …, "operator": "lte", "right": …, "as": "decimal" } }
+Is<Forms.Budget.requested, "lte", Forms.Budget.ceiling>
+```
+
+simpler-forms emits no mapping artifact itself: an emitter for the target format reads each
+root and its properties' expressions (see [Writing a target emitter](#writing-a-target-emitter)).
 
 ## Options
 
@@ -362,8 +409,11 @@ library of its own, listed beside this one in `tspconfig.yaml`. It reads forms, 
 mappings through the package's JavaScript API:
 
 ```ts
-import { resolveForms, resolveMappingFrom } from "simpler-forms";
+import { mappingDocument, resolveForms } from "simpler-forms";
 ```
+
+`mappingDocument(program, form, target)` returns a form's mapping in one target as a document
+shaped like the target, each property written as `$`-JSON.
 
 That API, from `src/public.ts`, is the supported surface. Anything else in the package is
 internal and can change in any release.
