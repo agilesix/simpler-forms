@@ -57,8 +57,9 @@ extern dec for(target: Model, mapping: EnumMember, form: Model);
  * A field is read relative to the field the property's parent is filled from, or the form at
  * the root. Repeatable, once per form, for a target several forms fill: the first
  * `@Mapping.from` whose expression and condition have all their fields in the form is used,
- * and a false condition leaves the property out rather than trying the next one. An `If` with
- * no else is an error; pass its condition in `When<…>` instead.
+ * and a false condition leaves the property out rather than trying the next one. Inside a list
+ * item, the first one that reads only the item is used before one that reads the form. An `If`
+ * with no else is an error; pass its condition in `When<…>` instead.
  *
  * ```typespec
  * @Mapping.from(Form.title) title: string;

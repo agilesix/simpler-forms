@@ -149,6 +149,37 @@ describe("mappingDocument", () => {
     });
   });
 
+  it.each([
+    ["form field first", "F.title", "Forms.Contact.name"],
+    ["item field first", "Forms.Contact.name", "F.title"],
+  ])(
+    "prefers link that reads list item over one that reads form (%s)",
+    async (_, first, second) => {
+      const { result } = await document(`
+        model WireName {
+          @Mapping.from(${first})
+          @Mapping.from(${second})
+          name?: string;
+        }
+        @Mapping.for(xml, Forms.Example)
+        model Root {
+          form?: WireName;
+          @Mapping.from(F.contacts) contacts?: WireName[];
+        }
+      `);
+      expect(result.diagnostics).toEqual([]);
+      expect(result.document).toEqual({
+        form: { name: { $get: "title" } },
+        contacts: {
+          $each: {
+            items: { $get: "contacts" },
+            return: { name: { $get: "name" } },
+          },
+        },
+      });
+    },
+  );
+
   it("writes form field in list item's condition as $$INPUT field", async () => {
     const { result } = await document(`
       model WireContact {
