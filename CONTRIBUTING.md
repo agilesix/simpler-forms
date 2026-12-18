@@ -26,6 +26,7 @@ lib/            TypeSpec declarations: the decorator vocabulary
   ui.tsp          @UI.*: layouts, labels, widgets, conditions
   validation.tsp  @Validation.*
   mapping.tsp     @Mapping.*: links to other representations of a response
+  populate.tsp    @Populate.*: values written into a form's answers, and their stages
   expressions.tsp expression templates: Is, Sum, Each, …
   types.tsp       shared scalars and enums
 src/            the library implementation
@@ -35,6 +36,7 @@ src/            the library implementation
   mapping/        mappingDocument: a form's mapping in one target, shaped like the target
   expressions/    expression templates read as a typed tree and written as $-JSON
   conditions/     condition decorators as JSON Forms rules and JSON Schema if/then
+  populate/       @Populate.value: a form's populated values, with stages and order
   forms.ts        which @Meta.form models are published, and with which layout
   layout.ts       resolves a @UI.layout's references, placements and conditions
   validate.ts     $onValidate: cross-cutting checks reported as diagnostics

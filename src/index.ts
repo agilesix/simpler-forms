@@ -41,10 +41,11 @@ export const $decorators = {
     required: d.$required,
     notBefore: d.$notBefore,
   },
-  "SimplerForms.Formula": {
-    sum: d.$sum,
-    subtract: d.$subtract,
-    percentOf: d.$percentOf,
+  "SimplerForms.Populate": {
+    stages: d.$populateStages,
+    sources: d.$populateSources,
+    stage: d.$populateStage,
+    value: d.$populateValue,
   },
   "SimplerForms.Mapping": {
     targets: d.$targets,

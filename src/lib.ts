@@ -303,12 +303,6 @@ export const $lib = createTypeSpecLibrary({
         default: paramMessage`Encoded checkbox contract on ${"name"} is invalid: ${"reason"}.`,
       },
     },
-    "duplicate-formula": {
-      severity: "error",
-      messages: {
-        default: paramMessage`${"name"} has more than one @Formula. Keep one formula for this answer.`,
-      },
-    },
     "expression-invalid": {
       severity: "error",
       messages: {
@@ -422,40 +416,103 @@ export const $lib = createTypeSpecLibrary({
         default: paramMessage`Transform names ${"transform"} from ${"enumName"}, which no namespace declares with @Mapping.transforms, so no emitter is known to implement it. Declare the program's transformations once, e.g. @Mapping.transforms(${"enumName"}).`,
       },
     },
-    "formula-path-invalid": {
+    "populate-nested-overlap": {
       severity: "error",
       messages: {
-        default: paramMessage`${"name"} can't read ${"source"}: ${"reason"}.`,
+        default: paramMessage`${"name"} and ${"object"} each have a @Populate.value, and one is inside the other. Keep one of the two values.`,
       },
     },
-    "formula-source-unreachable": {
+    "populate-duplicate": {
       severity: "error",
       messages: {
-        default: paramMessage`${"name"} reads ${"model"}.${"field"}, but ${"model"} isn't ${"owner"} or a model that contains it.`,
+        default: paramMessage`${"name"} has more than one @Populate.value. Keep one value for this field.`,
       },
     },
-    "formula-block-mismatch": {
+    "populate-nested-field": {
       severity: "error",
       messages: {
-        default: paramMessage`${"name"} has the block type ${"block"}, so it's calculated field by field, but ${"source"} doesn't.`,
+        unknown: paramMessage`${"field"} isn't a field of ${"name"}'s type, ${"type"}. Name a field of ${"type"}, or a Path<[…]> from it.`,
+        scalar: paramMessage`${"name"} isn't an object, so @Populate.value can't name a field inside it. Leave out the field to write ${"name"} itself.`,
+        list: paramMessage`${"name"} is a list, so @Populate.value can't name a field in its items. Put @Populate.value on the item's field.`,
       },
     },
-    "formula-block-percent": {
+    "populate-registration-duplicate": {
       severity: "error",
       messages: {
-        default: paramMessage`${"name"} has the block type ${"block"}, and @Formula.percentOf takes a percentage of one amount, not of a block.`,
+        default: paramMessage`The program already declares @Populate.${"decorator"}(${"first"}). Declare it once.`,
       },
     },
-    "formula-reads-block": {
+    "populate-stages-missing": {
       severity: "error",
       messages: {
-        default: paramMessage`${"name"} is one value, but ${"source"} has the block type ${"block"}. Give ${"name"} that type to calculate it field by field.`,
+        default: paramMessage`${"name"} has a @Populate.value, but the program declares no stages. Declare them once on a namespace, e.g. @Populate.stages(Stage).`,
       },
     },
-    "formula-cycle": {
+    "populate-stage-missing": {
       severity: "error",
       messages: {
-        default: paramMessage`${"name"} reads itself through ${"cycle"}. Remove one of the formulas in the loop.`,
+        default: paramMessage`${"name"} is a @Populate.sources source without a stage. Add @Populate.stage with a member of ${"stages"}.`,
+      },
+    },
+    "populate-stage-unregistered": {
+      severity: "error",
+      messages: {
+        default: paramMessage`@Populate.stage on ${"name"} names ${"member"}, which isn't a member of the @Populate.stages enum${"stages"}.`,
+      },
+    },
+    "populate-stage-outside-sources": {
+      severity: "error",
+      messages: {
+        default: paramMessage`@Populate.stage on ${"name"} needs a property of the @Populate.sources model${"sources"}.`,
+      },
+    },
+    "populate-cycle": {
+      severity: "error",
+      messages: {
+        default: paramMessage`${"name"} reads itself through ${"cycle"}. Remove one of the values in the loop.`,
+      },
+    },
+    "populate-read-across-list": {
+      severity: "error",
+      messages: {
+        default: paramMessage`${"name"} is inside the list ${"list"} and reads ${"field"} from outside it, through another list. Read it from the item, or from a model outside every list.`,
+      },
+    },
+    "populate-money-needs-round": {
+      severity: "error",
+      messages: {
+        default: paramMessage`${"name"} is money, but its value is a number. Round it to cents with Round<…, 2>.`,
+      },
+    },
+    "populate-not-money": {
+      severity: "error",
+      messages: {
+        default: paramMessage`${"name"} is money, but its value isn't a number. Calculate it from money fields, or read a money field.`,
+      },
+    },
+    "populate-shape-mismatch": {
+      severity: "error",
+      messages: {
+        list: paramMessage`${"name"} is a list, but its value is a single value. Give it a list, such as Each<…> or a list field.`,
+        single: paramMessage`${"name"} is a single value, but its value is a list. Give it one value, such as Sum<…> or Item<…>.`,
+      },
+    },
+    "populate-list-of-lists": {
+      severity: "error",
+      messages: {
+        default: paramMessage`${"name"} is a list of lists, so the populated values inside it can't be filled. Put the inner list in a model field, such as rows?: Row[] with cells?: Cell[] in Row.`,
+      },
+    },
+    "populate-not-number": {
+      severity: "error",
+      messages: {
+        default: paramMessage`${"name"} is a number, but its value isn't a number. Calculate it from number fields, or read a number field.`,
+      },
+    },
+    "populate-not-whole": {
+      severity: "error",
+      messages: {
+        default: paramMessage`${"name"} is an integer, but its value can have decimals. Round it with Round<…, 0>.`,
       },
     },
     "date-order-source-invalid": {
@@ -512,7 +569,11 @@ export const $lib = createTypeSpecLibrary({
     validationConstraints: {},
     exclusiveValues: {},
     atLeastOneOf: {},
-    formula: {},
+    populateStages: {},
+    populateSources: {},
+    populateStage: {},
+    populateValue: {},
+    populateNestedValue: {},
     mappingTargets: {},
     mappingFor: {},
     mappingTransformSets: {},
