@@ -244,9 +244,20 @@ export function itemReadOnly(program: Program, prop: ModelProperty): string[] {
   );
 }
 
-/** Set `options.readonly` on the element bound to `scope`. */
+/** Set `options.readonly` on every Control in `node`, for a read-only object property. */
+export function markAllReadOnly(node: UiNode): UiNode {
+  if (node.type === "Control")
+    return { ...node, options: { ...(node.options ?? {}), readonly: true } };
+  if (!node.elements) return node;
+  return { ...node, elements: node.elements.map(markAllReadOnly) };
+}
+
+/**
+ * Set `options.readonly` on the element bound to `scope`, and on each Control inside it when
+ * `scope` is an object's.
+ */
 export function markReadOnly(node: UiNode, scope: string): UiNode {
-  if (node.scope === scope)
+  if (node.scope === scope || node.scope?.startsWith(`${scope}/`))
     return { ...node, options: { ...(node.options ?? {}), readonly: true } };
   if (!node.elements) return node;
   return {
@@ -296,7 +307,10 @@ export function propertyUi(
     // Add the rules after re-scoping the fields: their conditions name fields from the model
     // that declares the property.
     const rules = propRules(program, prop);
-    const ruled = rules.own.reduce(addElementRule, group);
+    const ruled = rules.own.reduce(
+      addElementRule,
+      propReadOnly(program, prop) ? markAllReadOnly(group) : group,
+    );
     return options.nestedFieldRules === false
       ? ruled
       : applyNestedFieldRules(ruled, rules);

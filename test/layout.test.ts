@@ -358,6 +358,54 @@ describe("@UI.layout", () => {
       ]);
     });
 
+    it("marks listed and flattened fields of a read-only object read-only", async () => {
+      const layout = await ui(`
+        @@UI.readOnly(Contacts.payee);
+        @UI.layout(Contacts)
+        model ContactsLayout {
+          @UI.field(Contacts.payee)
+          payee: { name: Person.name; @UI.flatten address: Person.address; };
+          manager: { manager: Contacts.manager; contacts: Contacts.contacts; };
+        }
+      `);
+      const controls = (node: Json): Json[] =>
+        node.type === "Control"
+          ? [node]
+          : (node.elements ?? []).flatMap(controls);
+      const payee = controls(layout.elements[0]);
+      expect(payee).toHaveLength(7);
+      expect(payee.every((control) => control.options?.readonly)).toBe(true);
+      expect(
+        controls(layout.elements[1]).some((c) => c.options?.readonly),
+      ).toBe(false);
+    });
+
+    it("marks each field of a nested read-only object read-only", async () => {
+      const layout = await ui(`
+        @@UI.readOnly(Contacts.payee, Person.address);
+        @UI.layout(Contacts)
+        model ContactsLayout {
+          @UI.field(Contacts.payee)
+          payee: { name: Person.name; @UI.flatten address: Person.address; };
+          manager: { manager: Contacts.manager; contacts: Contacts.contacts; };
+        }
+      `);
+      const controls = (node: Json): Json[] =>
+        node.type === "Control"
+          ? [node]
+          : (node.elements ?? []).flatMap(controls);
+      const readOnly = controls(layout.elements[0])
+        .filter((control) => control.options?.readonly)
+        .map((control) => control.scope);
+      expect(readOnly).toEqual([
+        `${P}/payee/properties/address/properties/street`,
+        `${P}/payee/properties/address/properties/country`,
+        `${P}/payee/properties/address/properties/state`,
+        `${P}/payee/properties/address/properties/county`,
+        `${P}/payee/properties/address/properties/province`,
+      ]);
+    });
+
     it("places a field's children without their group with @UI.flatten", async () => {
       const layout = await ui(`
         @UI.layout(Contacts)

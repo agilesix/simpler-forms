@@ -22,6 +22,7 @@ import {
   modelProperties,
   propHelpText,
   propLabel,
+  propReadOnly,
   propWidget,
   readBlock,
 } from "../model.js";
@@ -34,6 +35,7 @@ import {
   emitBlockUi,
   itemReadOnly,
   layoutSource,
+  markAllReadOnly,
   markReadOnly,
   propRules,
   propertyUi,
@@ -177,6 +179,12 @@ function build(
     }
     if (!ui) return [];
     ui = present(ui, node);
+    if (
+      ui.type !== "Control" &&
+      !isList(node.prop.type) &&
+      propReadOnly(program, node.prop)
+    )
+      ui = markAllReadOnly(ui);
     if (placesNestedFields(node))
       ui = applyNestedFieldRules(ui, rulesFor(node));
     for (const { scope, effect, condition } of node.targets ?? [])

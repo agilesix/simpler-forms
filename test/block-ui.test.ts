@@ -426,6 +426,75 @@ describe("emitBlockUi", () => {
     );
   });
 
+  describe("@UI.readOnly on a property that lays out as a Group", () => {
+    it("marks each control inside the Group read-only", async () => {
+      const ui = await formUi(
+        spec(`
+          model Business {
+            size?: string;
+            contact?: QuestionContact;
+          }
+          ${formMeta("read-only-group")}
+          model ReadOnlyGroup {
+            @UI.readOnly details?: Business;
+          }
+        `),
+      );
+
+      expect(ui.elements?.[0]?.elements).toEqual([
+        {
+          type: "Control",
+          scope: "#/properties/details/properties/size",
+          options: { readonly: true },
+        },
+        expect.objectContaining({
+          type: "Group",
+          elements: [
+            {
+              type: "Control",
+              scope: "#/properties/details/properties/contact/properties/name",
+              options: { readonly: true },
+            },
+            {
+              type: "Control",
+              scope: "#/properties/details/properties/contact/properties/email",
+              options: { readonly: true },
+            },
+          ],
+        }),
+      ]);
+    });
+  });
+
+  describe("@UI.readOnly on a nested object", () => {
+    it("marks each control inside the nested object read-only", async () => {
+      const ui = await formUi(
+        spec(`
+          model Business {
+            size?: string;
+            contact?: QuestionContact;
+          }
+          ${formMeta("read-only-nested")}
+          model ReadOnlyNested {
+            @UI.readOnly(Business.contact) details?: Business;
+          }
+        `),
+      );
+
+      const readOnly = (node: UiNode | undefined): string[] =>
+        node
+          ? [
+              ...(node.options?.readonly && node.scope ? [node.scope] : []),
+              ...(node.elements ?? []).flatMap(readOnly),
+            ]
+          : [];
+      expect(readOnly(ui)).toEqual([
+        "#/properties/details/properties/contact/properties/name",
+        "#/properties/details/properties/contact/properties/email",
+      ]);
+    });
+  });
+
   describe("@UI.widget", () => {
     const widgets = `
       @UI.widgets(Widget)
