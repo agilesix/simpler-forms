@@ -476,6 +476,19 @@ export const $lib = createTypeSpecLibrary({
         default: paramMessage`${"name"} is money, but its value isn't a number. Calculate it from money fields, or read a money field.`,
       },
     },
+    "populate-shape-mismatch": {
+      severity: "error",
+      messages: {
+        list: paramMessage`${"name"} is a list, but its value is a single value. Give it a list, such as Each<…> or a list field.`,
+        single: paramMessage`${"name"} is a single value, but its value is a list. Give it one value, such as Sum<…> or Item<…>.`,
+      },
+    },
+    "populate-list-of-lists": {
+      severity: "error",
+      messages: {
+        default: paramMessage`${"name"} is a list of lists, so the populated values inside it can't be filled. Put the inner list in a model field, such as rows?: Row[] with cells?: Cell[] in Row.`,
+      },
+    },
     "populate-not-whole": {
       severity: "error",
       messages: {

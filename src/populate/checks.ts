@@ -10,11 +10,12 @@ import {
   expressionFields,
   resolveExpression,
 } from "../expressions/index.js";
+import { withoutNull } from "../expressions/comparison-types.js";
 import { isList } from "../layout.js";
 import { reportDiagnostic, stateKeys } from "../lib.js";
 import { modelProperties } from "../model.js";
 import { resolveForms } from "../forms.js";
-import { numberKind, valueKind } from "./numbers.js";
+import { listItemKind, numberKind, valueKind, valueShape } from "./numbers.js";
 import { resolvePopulation } from "./population.js";
 import {
   declaredValue,
@@ -128,17 +129,30 @@ function checkRegistrations(
 const isSourceProperty = (prop: ModelProperty, sources: Model) =>
   modelProperties(sources).some((s) => s === prop || origin(s) === prop);
 
-/** Report a number that doesn't fit the populated field's type. */
+/**
+ * Report a value that doesn't fit the populated field's type: a list for a single field or the
+ * reverse, or a number that doesn't fit the field, or each item of a list field.
+ */
 function checkNumbers(
   p: Program,
   prop: ModelProperty,
   expression: Expression,
 ): void {
-  const type = isList(prop.type)
-    ? (prop.type as Model).indexer!.value
-    : prop.type;
+  const declared = withoutNull(prop.type);
+  const listField = isList(declared);
+  const shape = valueShape(expression);
+  if (shape !== "unknown" && (shape === "list") !== listField)
+    return reportDiagnostic(p, {
+      code: "populate-shape-mismatch",
+      messageId: listField ? "list" : "single",
+      target: prop,
+      format: { name: prop.name },
+    });
+  const type = listField ? (declared as Model).indexer!.value : prop.type;
   const field = numberKind(p, type);
-  const kind = valueKind(p, expression);
+  const kind = listField
+    ? listItemKind(p, expression)
+    : valueKind(p, expression);
   const code =
     field === "money"
       ? kind === "integer" || kind === "number"

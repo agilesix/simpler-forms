@@ -179,6 +179,20 @@ export function resolvePopulation(
     );
   };
 
+  const isListOfLists = (type: Type) =>
+    isList(type) && isList(withoutNull((type as Model).indexer!.value));
+  // Whether a type, or a model in it, has a populated field.
+  const containsPopulated = (type: Type, seen = new Set<Model>()): boolean => {
+    const inner = withoutNull(type);
+    if (inner.kind !== "Model") return false;
+    if (inner.indexer) return containsPopulated(inner.indexer.value, seen);
+    if (seen.has(inner)) return false;
+    seen.add(inner);
+    return modelProperties(inner).some(
+      (prop) => !!declaredValue(p, prop) || containsPopulated(prop.type, seen),
+    );
+  };
+
   const walk = (scopes: Scope[], list: Population["list"]) => {
     const scope = scopes.at(-1)!;
     for (const prop of modelProperties(scope.model)) {
@@ -186,6 +200,14 @@ export function resolvePopulation(
       const argument = declaredValue(p, prop);
       if (argument) place(prop, argument, path, scopes, list);
       const type = withoutNull(prop.type);
+      if (isListOfLists(type) && containsPopulated(type))
+        diagnostics.push(
+          createDiagnostic({
+            code: "populate-list-of-lists",
+            target: prop,
+            format: { name: names(path) },
+          }),
+        );
       const inner = behind(type);
       if (!inner || scopes.some((s) => s.model === inner)) continue;
       const listed = isList(type);

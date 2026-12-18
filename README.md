@@ -233,9 +233,10 @@ model Budget {
   names its stages and their order; simpler-forms doesn't fix a set.
 - **The order follows from what it reads.** A value that reads another populated field runs
   after it, and values that read each other in a loop are an error.
-- **The field's type decides how a number is written.** A money field (`@Meta.tag(money)`)
-  takes money, or a number rounded to cents with `Round<…, 2>`. An integer field takes a whole
-  number.
+- **The field's type decides how a number is written.** A money field, whose scalar extends
+  `DecimalString`, takes money, whole numbers added to money, or a number rounded to cents with
+  `Round<…, 2>`. An integer field takes a whole number. A list field takes a list, such as
+  `Each<…>`, and each item follows the same rules.
 - **Editability is the author's choice.** `@Populate.value` writes nothing to the JSON Schema
   or the UI schema. Add `@UI.readOnly` to keep the applicant from editing a value.
 

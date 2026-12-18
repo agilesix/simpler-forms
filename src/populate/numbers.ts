@@ -4,20 +4,23 @@ import {
   type Scalar,
   type Type,
 } from "@typespec/compiler";
-import { withoutNull } from "../expressions/comparison-types.js";
+import {
+  isDecimalString,
+  withoutNull,
+} from "../expressions/comparison-types.js";
 import { type Expression, type LiteralValue } from "../expressions/index.js";
 import { isList } from "../layout.js";
-import { typeTags } from "../model.js";
 
 /**
- * How a number is written into a field of this type: `money` for a scalar tagged
- * `@Meta.tag(money)`, `integer` for a whole-number scalar, `number` for any other numeric
+ * How a number is written into a field of this type: `money` for a scalar that extends
+ * `DecimalString`, `integer` for a whole-number scalar, `number` for any other numeric
  * scalar. Undefined for a type that isn't a number.
  */
 export type NumberKind = "money" | "integer" | "number";
 
 /** The `NumberKind` of a field's type, without `| null`, or undefined when it isn't a number. */
 export function numberKind(p: Program, type: Type): NumberKind | undefined {
+  if (isDecimalString(type)) return "money";
   const inner = withoutNull(type);
   const chain: Scalar[] = [];
   for (
@@ -26,7 +29,6 @@ export function numberKind(p: Program, type: Type): NumberKind | undefined {
     s = s.baseScalar
   )
     chain.push(s);
-  if (chain.some((s) => typeTags(p, s).includes("money"))) return "money";
   if (chain.some((s) => p.checker.isStdType(s, "integer"))) return "integer";
   if (chain.some((s) => p.checker.isStdType(s, "numeric"))) return "number";
   return undefined;
@@ -105,6 +107,39 @@ const fieldKind = (p: Program, type: Type): ValueKind =>
   numberKind(p, type) ??
   (withoutNull(type).kind === "Union" ? "unknown" : "other");
 
+/**
+ * Whether an expression gives a list or a single value: `unknown` when the types can't tell,
+ * such as a `Transform`, or an `If` whose branches differ.
+ */
+export function valueShape(e: Expression): "list" | "single" | "unknown" {
+  switch (e.kind) {
+    case "field":
+      return isList(withoutNull(e.property.type)) &&
+        !(e.select && "index" in e.select)
+        ? "list"
+        : "single";
+    case "each":
+    case "filter":
+    case "list":
+      return "list";
+    case "literal":
+      return Array.isArray(e.value) ? "list" : "single";
+    case "if": {
+      const then = valueShape(e.then);
+      return !e.else || valueShape(e.else) === then ? then : "unknown";
+    }
+    case "lookup":
+    case "transform":
+      return "unknown";
+    default:
+      return "single";
+  }
+}
+
+/** What each item of a list value is, for the checks on a list field. */
+export const listItemKind = (p: Program, e: Expression): ValueKind =>
+  join(itemKinds(p, e));
+
 /** The kinds of the values `Sum` or `Multiply` reads: a tuple's entries, or a list's items. */
 function itemKinds(p: Program, values: Expression): ValueKind[] {
   switch (values.kind) {
@@ -117,28 +152,43 @@ function itemKinds(p: Program, values: Expression): ValueKind[] {
     case "filter":
       return itemKinds(p, values.items);
     case "field": {
-      const type = values.property.type;
+      const type = withoutNull(values.property.type);
       if (!isList(type)) return [valueKind(p, values)];
       return [fieldKind(p, (type as Model).indexer!.value)];
     }
+    case "if":
+      return [
+        join([
+          ...itemKinds(p, values.then),
+          ...(values.else ? itemKinds(p, values.else) : []),
+        ]),
+      ];
     default:
       return ["unknown"];
   }
 }
+
+/** A string with at most two decimal places, such as `"0.00"`, is money. */
+const MONEY_LITERAL = /^-?\d+(\.\d{1,2})?$/;
 
 const literalKind = (value: LiteralValue): ValueKind =>
   typeof value === "number"
     ? Number.isInteger(value)
       ? "integer"
       : "number"
-    : "other";
+    : typeof value === "string" && MONEY_LITERAL.test(value)
+      ? "money"
+      : "other";
 
-/** What adding or subtracting values of these kinds produces. */
+/**
+ * What adding or subtracting values of these kinds produces. Money with whole numbers or
+ * numbers rounded to cents is still money, since the result has at most two places.
+ */
 function additive(all: ValueKind[]): ValueKind {
   if (all.includes("unknown")) return "unknown";
   if (!all.every((k) => NUMERIC.includes(k))) return "other";
-  if (all.length && all.every((k) => k === "money")) return "money";
-  if (all.includes("money") || all.includes("number")) return "number";
+  if (all.includes("number")) return "number";
+  if (all.includes("money")) return "money";
   return all.includes("rounded") ? "rounded" : "integer";
 }
 

@@ -57,8 +57,9 @@ extern dec stage(target: ModelProperty, stage: EnumMember);
  * @Populate.value(Path<[Sources.submission, Submission.date]>) dateSigned?: string;
  * ```
  *
- * The result field's type decides how a number is written. A money field
- * (`@Meta.tag(money)`) takes money, or a number rounded with `Round<…, 2>`, and an integer
- * field takes a whole number.
+ * The result field's type decides how a number is written. A money field, whose scalar
+ * extends `DecimalString`, takes money, whole numbers added to money, or a number rounded with
+ * `Round<…, 2>`, and an integer field takes a whole number. A list field takes a list, such as
+ * `Each<…>`, and each item follows the same rules.
  */
 extern dec value(target: ModelProperty, expr: unknown);

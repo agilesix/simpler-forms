@@ -29,7 +29,7 @@ const PROGRAM = `
   @Populate.sources(Sources)
   namespace Program {}
 
-  @Meta.tag(TagName.money) scalar Money extends string;
+  scalar Money extends DecimalString;
 `;
 
 /** The SF-424C's cost row: a total, the part that isn't allowable, and the allowable rest. */
@@ -495,6 +495,29 @@ describe("resolvePopulation", () => {
 });
 
 describe("$onValidate", () => {
+  it("reports populated values inside list of lists", async () => {
+    expectDiagnostics(
+      await diagnose(`
+        ${formMeta("grid")}
+        model Grid { cells?: Row[][]; }
+      `),
+      {
+        code: "simpler-forms/populate-list-of-lists",
+        message:
+          "cells is a list of lists, so the populated values inside it can't be filled. Put the inner list in a model field, such as rows?: Row[] with cells?: Cell[] in Row.",
+      },
+    );
+  });
+
+  it("accepts list of lists without populated values", async () => {
+    expectDiagnosticEmpty(
+      await diagnose(`
+        ${formMeta("grid")}
+        model Grid { codes?: string[][]; }
+      `),
+    );
+  });
+
   it.each([
     [
       "two values on one field",
@@ -667,7 +690,7 @@ describe("registrations", () => {
   const compileProgram = (program: string, body = "") =>
     Tester.diagnose(
       form(`
-        @Meta.tag(TagName.money) scalar Money extends string;
+        scalar Money extends DecimalString;
         ${program}
         ${body}
       `),
@@ -775,6 +798,20 @@ describe("numbers", () => {
     ["nullable money sum", "Money | null", "Sum<[Amounts.federal]>"],
     ["number into number", "float64", "Divide<Amounts.rate, 3>"],
     ["string into string", "string", "Amounts.label"],
+    ["money plus whole number", "Money", "Sum<[Amounts.federal, 0]>"],
+    [
+      "money minus integer",
+      "Money",
+      "Subtract<Amounts.federal, [Amounts.rate]>",
+    ],
+    ["money literal", "Money", '"0.00"'],
+    ["list of money", "Money[]", "Each<Amounts.lines, Row.total>"],
+    [
+      "nullable list of money",
+      "Money[] | null",
+      "Each<Amounts.lines, Row.total>",
+    ],
+    ["copy of list of objects", "Row[]", "Amounts.lines"],
   ])("accepts a value that fits its field (%s)", async (_, type, expr) => {
     expectDiagnosticEmpty(await check(type, expr));
   });
@@ -811,6 +848,42 @@ describe("numbers", () => {
       });
     },
   );
+
+  it.each([
+    [
+      "single value into list",
+      "Money[]",
+      "Sum<Each<Amounts.lines, Row.total>>",
+      "value is a list, but its value is a single value. Give it a list, such as Each<…> or a list field.",
+    ],
+    [
+      "list into single value",
+      "Money",
+      "Each<Amounts.lines, Row.total>",
+      "value is a single value, but its value is a list. Give it one value, such as Sum<…> or Item<…>.",
+    ],
+    [
+      "list field into string",
+      "string",
+      "Amounts.lines",
+      "value is a single value, but its value is a list. Give it one value, such as Sum<…> or Item<…>.",
+    ],
+  ])(
+    "reports value whose shape doesn't fit its field (%s)",
+    async (_, type, expr, message) => {
+      expectDiagnostics(await check(type, expr), {
+        code: "simpler-forms/populate-shape-mismatch",
+        message,
+      });
+    },
+  );
+
+  it("reports list of money whose items aren't money", async () => {
+    expectDiagnostics(
+      await check("Money[]", "Each<Amounts.lines, Amounts.label>"),
+      { code: "simpler-forms/populate-not-money" },
+    );
+  });
 
   it("reports nullable money field whose value isn't a number", async () => {
     expectDiagnostics(await check("Money | null", "Amounts.label"), {
