@@ -425,7 +425,7 @@ describe("rewrites of removed condition decorators", () => {
       it("requires nested field only, not its parent", async () => {
         const { schema } = await emit(
           application(
-            `@Validation.required(Revision.type, When<${isRevisionApplication}>)`,
+            `@Validation.required(Path<[Application.revision, Revision.type]>, When<${isRevisionApplication}>)`,
           ),
         );
         expect(schema.properties.application.allOf).toEqual([
@@ -440,7 +440,7 @@ describe("rewrites of removed condition decorators", () => {
         const { schema } = await emit(
           application(`
             @Validation.required(Application.revision, When<${isRevisionApplication}>)
-            @Validation.required(Revision.type, When<${isRevisionApplication}>)
+            @Validation.required(Path<[Application.revision, Revision.type]>, When<${isRevisionApplication}>)
           `),
         );
         expect(schema.properties.application.allOf).toEqual([
@@ -505,7 +505,7 @@ describe("@Validation.required with nested field and outer condition", () => {
 
   it("requires deeper nested field without requiring objects above it", async () => {
     const { schema } = await emit(
-      sub(`@Validation.required(Inner.t, When<F.flag>)`),
+      sub(`@Validation.required(Path<[Sub.inner, Inner.t]>, When<F.flag>)`),
     );
     expect(schema.allOf).toEqual([
       {
