@@ -4,6 +4,7 @@ import {
   type Scalar,
   type Type,
 } from "@typespec/compiler";
+import { withoutNull } from "../expressions/comparison-types.js";
 import { type Expression, type LiteralValue } from "../expressions/index.js";
 import { isList } from "../layout.js";
 import { typeTags } from "../model.js";
@@ -15,11 +16,12 @@ import { typeTags } from "../model.js";
  */
 export type NumberKind = "money" | "integer" | "number";
 
-/** The `NumberKind` of a field's type, or undefined when it isn't a number. */
+/** The `NumberKind` of a field's type, without `| null`, or undefined when it isn't a number. */
 export function numberKind(p: Program, type: Type): NumberKind | undefined {
+  const inner = withoutNull(type);
   const chain: Scalar[] = [];
   for (
-    let s: Scalar | undefined = type.kind === "Scalar" ? type : undefined;
+    let s: Scalar | undefined = inner.kind === "Scalar" ? inner : undefined;
     s;
     s = s.baseScalar
   )
@@ -76,7 +78,7 @@ export function valueKind(p: Program, e: Expression): ValueKind {
     case "round": {
       const kind = valueKind(p, e.value);
       if (kind === "money") return e.places <= 0 ? "integer" : kind;
-      if (kind === "integer") return kind;
+      if (kind === "integer") return e.places > 0 ? "rounded" : kind;
       if (kind !== "number" && kind !== "rounded") return kind;
       if (e.places <= 0) return "integer";
       return e.places <= 2 ? "rounded" : "number";
@@ -100,7 +102,8 @@ export function valueKind(p: Program, e: Expression): ValueKind {
 }
 
 const fieldKind = (p: Program, type: Type): ValueKind =>
-  numberKind(p, type) ?? (type.kind === "Union" ? "unknown" : "other");
+  numberKind(p, type) ??
+  (withoutNull(type).kind === "Union" ? "unknown" : "other");
 
 /** The kinds of the values `Sum` or `Multiply` reads: a tuple's entries, or a list's items. */
 function itemKinds(p: Program, values: Expression): ValueKind[] {

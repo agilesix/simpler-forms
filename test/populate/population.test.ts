@@ -163,6 +163,18 @@ describe("propPopulation", () => {
     expect(propPopulation(p, resolve(p, "Sig.copy"))!.stage.name).toBe("post");
   });
 
+  it("runs in stage of populated object on its path", async () => {
+    const p = await compile(`
+      model Signer {
+        @Populate.value(Path<[Sources.submission]>) submitted?: Submission;
+        @Populate.value(Path<[Signer.submitted, Submission.date]>) date?: string;
+      }
+    `);
+    expect(propPopulation(p, resolve(p, "Signer.date"))!.stage.name).toBe(
+      "post",
+    );
+  });
+
   it("leaves the field editable", async () => {
     const p = await compile("");
     expect(propReadOnly(p, resolve(p, "Row.allowable"))).toBe(false);
@@ -399,6 +411,72 @@ describe("resolvePopulation", () => {
     expect(copy.order).toBe(2);
   });
 
+  it.each([
+    ["total declared first", true],
+    ["list declared first", false],
+  ])(
+    "orders list total before row value that reads it (%s)",
+    async (_, totalFirst) => {
+      const total = `@Populate.value(Sum<Each<Share.lines, ShareLine.amount>>) total?: Money;`;
+      const lines = "lines?: ShareLine[];";
+      const p = await compile(`
+        ${formMeta("share")}
+        model Share { ${totalFirst ? `${total} ${lines}` : `${lines} ${total}`} }
+        model ShareLine {
+          amount?: Money;
+          @Populate.value(Round<Multiply<[Divide<ShareLine.amount, Share.total>, 100]>, 2>)
+          percent?: float64;
+        }
+      `);
+      const all = populations(p, "Share");
+      expect([all.total.order, all["lines.percent"].order]).toEqual([1, 2]);
+      expect(all.total.dependsOn).toEqual([]);
+    },
+  );
+
+  it("runs list total in its own stage when a row field runs later", async () => {
+    const p = await compile(`
+      ${formMeta("signed")}
+      model Signed {
+        lines?: SignedLine[];
+        @Populate.value(Sum<Each<Signed.lines, SignedLine.amount>>) total?: Money;
+        @Populate.value(Count<Signed.lines>) count?: int32;
+      }
+      model SignedLine {
+        amount?: Money;
+        @Populate.value(Path<[Sources.submission, Submission.date]>) signed?: string;
+      }
+    `);
+    const all = populations(p, "Signed");
+    expect([all.total.stage.name, all.count.stage.name]).toEqual([
+      "pre",
+      "pre",
+    ]);
+  });
+
+  it("returns values inside nullable object and nullable list", async () => {
+    const p = await compile(`
+      ${formMeta("nullable")}
+      model Nullable { detail?: Detail | null; lines?: Row[] | null; }
+      model Detail { a?: Money; @Populate.value(Detail.a) b?: Money; }
+    `);
+    expect(Object.keys(populations(p, "Nullable"))).toEqual([
+      "detail.b",
+      "lines.allowable",
+    ]);
+  });
+
+  it("gives money number kind to nullable money field", async () => {
+    const p = await compile(`
+      ${formMeta("nullable")}
+      model Nullable {
+        a?: Money;
+        @Populate.value(Sum<[Nullable.a]>) total?: Money | null;
+      }
+    `);
+    expect(populations(p, "Nullable").total.result.number).toBe("money");
+  });
+
   it("reports a path that starts at a model this place isn't inside", async () => {
     expectDiagnostics(
       await diagnose(`
@@ -445,6 +523,19 @@ describe("$onValidate", () => {
        }`,
       "expression-field-unresolved",
       "Other.amount isn't a field of Budget or Sources. Name a field below one of its fields with Path, e.g. Path<[Form.applicant, Applicant.name]>.",
+    ],
+    [
+      "values that read each other through populated object",
+      `model X { y?: string; }
+       model Loop {
+         d?: X;
+         e?: X;
+         @Populate.value(Path<[Loop.b, X.y]>) a?: string;
+         @Populate.value(Loop.c) b?: X;
+         @Populate.value(If<Exists<Loop.a>, Loop.d, Loop.e>) c?: X;
+       }`,
+      "populate-cycle",
+      "a reads itself through Loop.a -> Loop.b -> Loop.c -> Loop.a. Remove one of the values in the loop.",
     ],
     [
       "values that read each other",
@@ -523,6 +614,20 @@ describe("$onValidate", () => {
 
   it("accepts stages on copy of sources model", async () => {
     expectDiagnosticEmpty(await diagnose("model MoreSources is Sources;"));
+  });
+
+  it("accepts stages on model that registered sources model copies", async () => {
+    expectDiagnosticEmpty(
+      await Tester.diagnose(
+        form(`
+          enum Stage { pre }
+          model Organization { uei?: string; }
+          model Base { @Populate.stage(Stage.pre) organization: Organization; }
+          model Sources is Base;
+          @Populate.stages(Stage) @Populate.sources(Sources) namespace Program {}
+        `),
+      ),
+    );
   });
 
   it("accepts the patterns of the SF-424 budgets", async () => {
@@ -666,6 +771,8 @@ describe("numbers", () => {
     ["integer sum", "int32", "Sum<[Amounts.rate, 1]>"],
     ["number rounded to whole", "int32", "Round<Amounts.ratio>"],
     ["money rounded to whole", "int32", "Round<Amounts.federal, 0>"],
+    ["integer rounded to cents", "Money", "Round<Amounts.rate, 2>"],
+    ["nullable money sum", "Money | null", "Sum<[Amounts.federal]>"],
     ["number into number", "float64", "Divide<Amounts.rate, 3>"],
     ["string into string", "string", "Amounts.label"],
   ])("accepts a value that fits its field (%s)", async (_, type, expr) => {
@@ -704,6 +811,12 @@ describe("numbers", () => {
       });
     },
   );
+
+  it("reports nullable money field whose value isn't a number", async () => {
+    expectDiagnostics(await check("Money | null", "Amounts.label"), {
+      code: "simpler-forms/populate-not-money",
+    });
+  });
 
   it.each([
     ["money", "Amounts.federal"],

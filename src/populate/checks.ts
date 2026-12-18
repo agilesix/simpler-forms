@@ -124,8 +124,9 @@ function checkRegistrations(
       });
 }
 
+/** Whether `prop` is a property of `sources`, or the original of one in a copy made by `is`. */
 const isSourceProperty = (prop: ModelProperty, sources: Model) =>
-  modelProperties(sources).includes(prop);
+  modelProperties(sources).some((s) => s === prop || origin(s) === prop);
 
 /** Report a number that doesn't fit the populated field's type. */
 function checkNumbers(
@@ -161,12 +162,12 @@ function checkCycles(
   p: Program,
   values: Map<ModelProperty, PopulatedValue>,
 ): void {
-  // A value reads the property its path ends at in the model it starts from, so a path on
-  // a copy's own model reads the copy's property.
+  // A value reads each property on its path in the model it starts from, so a path on a
+  // copy's own model reads the copy's property, and Path<[F.b, X.y]> reads a populated b.
   const reads = (prop: ModelProperty) =>
-    expressionFields(values.get(prop)!.expression)
-      .map((f) => f.path.at(-1)!)
-      .filter((f) => values.has(f));
+    expressionFields(values.get(prop)!.expression).flatMap((f) =>
+      f.path.filter((step) => values.has(step)),
+    );
   const reported = new Set<string>();
   const done = new Set<ModelProperty>();
   const visit = (

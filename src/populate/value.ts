@@ -68,11 +68,14 @@ function populatedValue(
   let stage = inferStage(p, stages, sources);
   // Run in the latest stage among the populated fields it reads, too.
   for (const field of expressionFields(expression)) {
-    const read = field.path.at(-1)!;
-    if (field.input === populationSources(p) || path.includes(read)) continue;
-    const other = populatedValue(p, read, [...path, prop]);
-    if (other && members.indexOf(other.stage) > members.indexOf(stage))
-      stage = other.stage;
+    if (field.input === populationSources(p)) continue;
+    // Each step can be populated: `Path<[F.org, Organization.uei]>` reads a populated `org`.
+    for (const read of field.path) {
+      if (path.includes(read)) continue;
+      const other = populatedValue(p, read, [...path, prop]);
+      if (other && members.indexOf(other.stage) > members.indexOf(stage))
+        stage = other.stage;
+    }
   }
   return { expression, stage, sources };
 }

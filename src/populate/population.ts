@@ -14,6 +14,7 @@ import {
   resolveExpression,
 } from "../expressions/index.js";
 import { behind, isList } from "../layout.js";
+import { withoutNull } from "../expressions/comparison-types.js";
 import { createDiagnostic } from "../lib.js";
 import { modelProperties } from "../model.js";
 import { type NumberKind, numberKind } from "./numbers.js";
@@ -92,7 +93,7 @@ export function resolvePopulation(
   if (!stages) return { populations, diagnostics };
 
   /** The places each population reads, as keys of property names from the form. */
-  const reads = new Map<Population, string[]>();
+  const reads = new Map<Population, Read[]>();
 
   const place = (
     prop: ModelProperty,
@@ -152,8 +153,9 @@ export function resolvePopulation(
           ? field.path
           : [...list!.path, ...field.path];
     const found = sourcesRead(p, expression);
-    const type = isList(prop.type)
-      ? (prop.type as Model).indexer!.value
+    const declared = withoutNull(prop.type);
+    const type = isList(declared)
+      ? (declared as Model).indexer!.value
       : prop.type;
     const population: Population = {
       property: prop,
@@ -168,7 +170,13 @@ export function resolvePopulation(
       result: { type, ...optional("number", numberKind(p, type)) },
     };
     populations.push(population);
-    reads.set(population, placesRead(expression, absolute).map(names));
+    reads.set(
+      population,
+      placesRead(expression, absolute).map(({ path, whole }) => ({
+        key: names(path),
+        whole,
+      })),
+    );
   };
 
   const walk = (scopes: Scope[], list: Population["list"]) => {
@@ -177,9 +185,10 @@ export function resolvePopulation(
       const path = [...scope.path, prop];
       const argument = declaredValue(p, prop);
       if (argument) place(prop, argument, path, scopes, list);
-      const inner = behind(prop.type);
+      const type = withoutNull(prop.type);
+      const inner = behind(type);
       if (!inner || scopes.some((s) => s.model === inner)) continue;
-      const listed = isList(prop.type);
+      const listed = isList(type);
       walk(
         [...scopes, { model: inner, path, inList: scope.inList || listed }],
         listed ? { path, item: inner } : list,
@@ -196,9 +205,9 @@ export function resolvePopulation(
       for (const [key, other] of byKey)
         if (
           key !== own &&
-          (key === read ||
-            key.startsWith(`${read}.`) ||
-            read.startsWith(`${key}.`))
+          (key === read.key ||
+            read.key.startsWith(`${key}.`) ||
+            (read.whole && key.startsWith(`${read.key}.`)))
         )
           deps.add(other);
     population.dependsOn = [...deps];
@@ -297,29 +306,43 @@ function mapFields(
 }
 
 /**
+ * A place a value reads, as a key of property names from the form. `whole` is false for a
+ * list that `Each` with `Return`, `Filter`, or `Count` reads only item by item, so the value
+ * depends on the populated fields inside its items that it names, not on all of them.
+ */
+interface Read {
+  key: string;
+  whole: boolean;
+}
+
+/**
  * The places in the form each field of `e` reads, as properties from the form. `at` places a
  * field read in `e`'s own context; a field inside `Each` or `Filter` is placed below its list.
+ * `whole` is false for a list read only item by item, as `Read` describes.
  */
 function placesRead(
   e: Expression,
   at: (field: FieldExpression) => ModelProperty[] | undefined,
-): ModelProperty[][] {
-  const out: ModelProperty[][] = [];
+): { path: ModelProperty[]; whole: boolean }[] {
+  const out: { path: ModelProperty[]; whole: boolean }[] = [];
   const listAt = (items: Expression): ModelProperty[] | undefined => {
     if (items.kind === "field") return at(items);
     if (items.kind === "filter" || (items.kind === "each" && !items.return))
       return listAt(items.items);
     return undefined;
   };
-  const visit = (x: Expression | undefined) => {
+  const visit = (x: Expression | undefined, whole = true) => {
     if (!x) return;
     if (x.kind === "field") {
       const found = at(x);
-      if (found) out.push(found);
+      if (found) out.push({ path: found, whole });
       return;
     }
+    if (x.kind === "count") return visit(x.items, false);
     if (x.kind === "each" || x.kind === "filter") {
-      visit(x.items);
+      // `Filter` and `Each` without `Return` give the items themselves.
+      const items = x.kind === "each" && x.return ? false : whole;
+      visit(x.items, items);
       const list = listAt(x.items);
       const inner = x.kind === "each" ? x.return : x.where;
       if (list && inner)
@@ -328,7 +351,7 @@ function placesRead(
         );
       return;
     }
-    children(x).forEach(visit);
+    children(x).forEach((child) => visit(child));
   };
   visit(e);
   return out;
