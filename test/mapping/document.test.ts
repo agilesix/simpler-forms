@@ -558,6 +558,31 @@ describe("mappingDocument", () => {
     ).toEqual({});
   });
 
+  it.each([
+    [
+      "list of values filled from list of objects",
+      "@Mapping.from(F.contacts) value?: string[];",
+      "Root.value is a list of values but contacts, which fills it, is a list of objects.",
+    ],
+    [
+      "list of objects filled from list of values",
+      "@Mapping.from(F.codes) value?: WireAddress[];",
+      "Root.value is a list of objects but codes, which fills it, is a list of values.",
+    ],
+  ])("names what each list contains (%s)", async (_, property, message) => {
+    const [, diagnostics] = await Tester.compileAndDiagnose(
+      spec(`
+        model WireAddress { @Mapping.from(Forms.Address.state) state?: string; }
+        @Mapping.for(xml, Forms.Example)
+        model Root { ${property} }
+      `),
+    );
+    expectDiagnostics(diagnostics, {
+      code: "simpler-forms/mapping-from-object-mismatch",
+      message: `In mapping xml, ${message}`,
+    });
+  });
+
   it("writes object from field that allows null with paths below it", async () => {
     const { result } = await document(`
       model WireSponsor { @Mapping.from(Forms.Applicant.name) name?: string; }

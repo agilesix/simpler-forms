@@ -196,14 +196,21 @@ export function fillProblem(
     const shape = selectedShape(e);
     if (shape.array === to.array && !shape.object === !to.object)
       return undefined;
+    if (shape.array !== to.array)
+      return {
+        code: "mapping-from-cardinality-mismatch",
+        field: e,
+        targetShape: word(to),
+        sourceShape: word(shape),
+      };
+    // Name what each list contains, since both sides are lists.
+    const items = (shape: { object?: Model }) =>
+      shape.object ? "a list of objects" : "a list of values";
     return {
-      code:
-        shape.array !== to.array
-          ? "mapping-from-cardinality-mismatch"
-          : "mapping-from-object-mismatch",
+      code: "mapping-from-object-mismatch",
       field: e,
-      targetShape: word(to),
-      sourceShape: word(shape),
+      targetShape: to.array ? items(to) : word(to),
+      sourceShape: shape.array ? items(shape) : word(shape),
     };
   };
   if (expression.kind !== "if") return branch(expression);
