@@ -227,6 +227,8 @@ model Budget {
 }
 ```
 
+- **The stages and sources apply to the whole program.** Declare `@Populate.stages` and
+  `@Populate.sources` once, on any namespace. Every form uses them, whatever namespace it's in.
 - **The stage follows from what the value reads.** A value runs in the latest stage among the
   sources and populated fields it reads, or in the first stage when it reads only the form's
   answers. A program
@@ -311,8 +313,8 @@ A form has at most one layout.
 ## Your program's vocabulary
 
 Which widgets your renderers provide, which tags and entities your question bank uses, and
-which representations your forms map to are yours to declare. Declare each set once, on a
-namespace, and the decorators that use them take its members:
+which representations your forms map to are yours to declare. Declare each set on any
+namespace, and the decorators that use them take its members in every form in the program:
 
 | Declare                  | Used by                     |
 | ------------------------ | --------------------------- |

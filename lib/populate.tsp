@@ -9,7 +9,8 @@ using TypeSpec.Reflection;
  * Values written into a form's answers: formulas, values copied from other forms, and values
  * the program fills in, such as the organization or the submission date.
  *
- * A program registers its stages and its sources once, on a namespace:
+ * A program registers its stages and its sources once, on any namespace. They apply to every
+ * form in the program, whatever namespace the form is in:
  *
  * ```typespec
  * enum Stage { pre, post }
