@@ -436,7 +436,7 @@ describe("rewrites of removed condition decorators", () => {
         ]);
       });
 
-      it("requires parent too with second rule", async () => {
+      it("requires parent and nested field in one block with second rule", async () => {
         const { schema } = await emit(
           application(`
             @Validation.required(Application.revision, When<${isRevisionApplication}>)
@@ -446,9 +446,11 @@ describe("rewrites of removed condition decorators", () => {
         expect(schema.properties.application.allOf).toEqual([
           {
             if: revisionApplication,
-            then: { properties: { revision: { required: ["type"] } } },
+            then: {
+              required: ["revision"],
+              properties: { revision: { required: ["type"] } },
+            },
           },
-          { if: revisionApplication, then: { required: ["revision"] } },
         ]);
       });
     });
