@@ -112,6 +112,85 @@ describe("rule on field inside placed property", () => {
   });
 });
 
+describe("rule on object field inside placed property", () => {
+  /** Form `F` with `decorator` and a condition on `Sub.inner`, laid out by `layout`. */
+  const objectRuleUi = async (
+    layout: string,
+    decorator = "@UI.readOnly",
+  ): Promise<Json> => {
+    const [result, diagnostics] = await EmitTester.emit("simpler-forms")
+      .compileAndDiagnose(`
+      import "simpler-forms";
+      import "@typespec/json-schema";
+      using SimplerForms;
+
+      @JsonSchema.jsonSchema
+      namespace Forms {
+        model Inner { x?: string; y?: string; }
+        model Sub { s?: string; inner?: Inner; }
+
+        @Meta.form(#{ id: "f", formName: "F" })
+        model F {
+          flag?: boolean;
+          ${decorator}(Sub.inner, When<F.flag>)
+          sub?: Sub;
+        }
+
+        @UI.layout(F)
+        model L {
+          ${layout}
+        }
+      }
+    `);
+    expectDiagnosticEmpty(diagnostics);
+    return JSON.parse(result.outputs["forms/f/ui.json"]);
+  };
+
+  const flag = { scope: `${P}/flag`, schema: { const: true } };
+  const whole = "a: { flag: F.flag; sub: F.sub; };";
+  const flattened = "a: { flag: F.flag; @UI.flatten sub: F.sub; };";
+  const flattenedObject =
+    "a: { flag: F.flag; @UI.field(F.sub) sub: { s: Sub.s; @UI.flatten inner: Sub.inner; }; };";
+
+  it.each([
+    ["@UI.readOnly", "DISABLE", "property placed whole", whole],
+    ["@UI.readOnly", "DISABLE", "flattened property", flattened],
+    ["@UI.readOnly", "DISABLE", "flattened object field", flattenedObject],
+    ["@UI.enabled", "ENABLE", "flattened property", flattened],
+    ["@UI.visible", "SHOW", "flattened object field", flattenedObject],
+  ])(
+    "applies %s to each control inside the object (%s, %s)",
+    async (decorator, effect, _, layout) => {
+      const rule = { effect, condition: flag };
+      expect(rules(await objectRuleUi(layout, decorator))).toEqual({
+        [`${P}/sub/properties/inner/properties/x`]: rule,
+        [`${P}/sub/properties/inner/properties/y`]: rule,
+      });
+    },
+  );
+
+  /** The element whose children are the Controls bound to `inner`'s fields. */
+  const innerGroup = (node: Json): Json | undefined =>
+    node.elements?.[0]?.scope === `${P}/sub/properties/inner/properties/x`
+      ? node
+      : (node.elements ?? []).map(innerGroup).find(Boolean);
+
+  it.each([
+    ["property placed whole", whole],
+    ["flattened property", flattened],
+  ])("applies @UI.visible to the object's Group (%s)", async (_, layout) => {
+    const ui = await objectRuleUi(layout, "@UI.visible");
+    expect(innerGroup(ui)).toEqual({
+      type: "Group",
+      rule: { effect: "SHOW", condition: flag },
+      elements: [
+        { type: "Control", scope: `${P}/sub/properties/inner/properties/x` },
+        { type: "Control", scope: `${P}/sub/properties/inner/properties/y` },
+      ],
+    });
+  });
+});
+
 describe("visibility and enablement rules on one nested field", () => {
   /** Form `F` with `rules` on `sub`, laid out by `layout`. */
   const ruledUi = async (rules: string, layout: string): Promise<Json> => {
