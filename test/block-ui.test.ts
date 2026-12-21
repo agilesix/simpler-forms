@@ -495,6 +495,75 @@ describe("emitBlockUi", () => {
     });
   });
 
+  describe("condition on object field inside property's type", () => {
+    const objectRuleUi = (decorator: string) =>
+      formUi(
+        spec(`
+          model Business {
+            size?: string;
+            contact?: QuestionContact;
+          }
+          ${formMeta("object-rule")}
+          model ObjectRule {
+            isBusiness?: boolean;
+            ${decorator}(Business.contact, When<ObjectRule.isBusiness>)
+            details?: Business;
+          }
+        `),
+      );
+    const condition = {
+      scope: "#/properties/isBusiness",
+      schema: { const: true },
+    };
+
+    it.each([
+      { decorator: "@UI.enabled", effect: "ENABLE" },
+      { decorator: "@UI.readOnly", effect: "DISABLE" },
+    ])(
+      "emits the rule on each control inside the object ($decorator)",
+      async ({ decorator, effect }) => {
+        const ui = await objectRuleUi(decorator);
+
+        const ruled = (node: UiNode | undefined): string[] =>
+          node
+            ? [
+                ...(node.rule?.effect === effect && node.scope
+                  ? [node.scope]
+                  : []),
+                ...(node.elements ?? []).flatMap(ruled),
+              ]
+            : [];
+        expect(ruled(ui)).toEqual([
+          "#/properties/details/properties/contact/properties/name",
+          "#/properties/details/properties/contact/properties/email",
+        ]);
+      },
+    );
+
+    it("emits a visibility rule on the object's Group", async () => {
+      const ui = await objectRuleUi("@UI.visible");
+
+      expect(ui.elements?.[1]?.elements).toEqual([
+        { type: "Control", scope: "#/properties/details/properties/size" },
+        {
+          type: "Group",
+          label: "A person to contact.",
+          rule: { effect: "SHOW", condition },
+          elements: [
+            {
+              type: "Control",
+              scope: "#/properties/details/properties/contact/properties/name",
+            },
+            {
+              type: "Control",
+              scope: "#/properties/details/properties/contact/properties/email",
+            },
+          ],
+        },
+      ]);
+    });
+  });
+
   describe("@UI.widget", () => {
     const widgets = `
       @UI.widgets(Widget)

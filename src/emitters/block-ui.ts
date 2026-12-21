@@ -281,14 +281,37 @@ export function markReadOnly(node: UiNode, scope: string): UiNode {
 const scopeOf = (path: string[]) =>
   `#/${path.map((step) => `properties/${step}`).join("/")}`;
 
-/** Add `rule` to the element bound to `scope`, combined with any rule it has. */
+/**
+ * Add `rule` to the element bound to `scope`, combined with any rule it has, or to each element
+ * inside it when `scope` is an object's.
+ */
 export function addRule(node: UiNode, scope: string, rule: Rule): UiNode {
-  if (node.scope === scope) return addElementRule(node, rule);
+  if (node.scope === scope || node.scope?.startsWith(`${scope}/`))
+    return addElementRule(node, rule);
   if (!node.elements) return node;
+  // Add a visibility rule to a layout that contains only the object's controls, so its label
+  // hides with them.
+  const isVisibility = rule.effect === "SHOW" || rule.effect === "HIDE";
+  if (isVisibility && !node.scope && containsOnly(node, scope))
+    return addElementRule(node, rule);
   return {
     ...node,
     elements: node.elements.map((child) => addRule(child, scope, rule)),
   };
+}
+
+/** Whether `node` contains at least one scoped element and all of them are inside `scope`. */
+function containsOnly(node: UiNode, scope: string): boolean {
+  const scopes: string[] = [];
+  const collect = (child: UiNode): void => {
+    if (child.scope) scopes.push(child.scope);
+    else child.elements?.forEach(collect);
+  };
+  node.elements?.forEach(collect);
+  return (
+    scopes.length > 0 &&
+    scopes.every((s) => s === scope || s.startsWith(`${scope}/`))
+  );
 }
 
 /**
