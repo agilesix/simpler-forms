@@ -1,5 +1,98 @@
 # Changelog
 
+## [0.5.0](https://github.com/agilesix/simpler-forms/compare/v0.4.0...v0.5.0) (2026-12-21)
+
+
+### ⚠ BREAKING CHANGES
+
+* `@Formula.sum`, `subtract`, and `percentOf` are removed, with `propFormula`, `formulaBlock`, and `formulaBlockFields`. Rewrite 0.4.0 formulas as:
+    - `@Formula.sum(A.x, A.y)`: `@Populate.value(Sum<[A.x, A.y]>)`
+    - `@Formula.sum([A.lines, Line.x])`:
+      `@Populate.value(Sum<Each<A.lines, Line.x>>)`
+    - `@Formula.subtract(A.x, A.y)`: `@Populate.value(Subtract<A.x, [A.y]>)`
+    - `@Formula.percentOf(A.amount, A.rate)`:
+      `@Populate.value(Multiply<[A.amount, A.rate, 0.01]>)`
+    - A formula on a block answer: populate each field of the block
+    A program that uses `@Populate.value` declares its stages with
+    `@Populate.stages`.
+* the `*When` condition decorators are removed. Rewrite 0.4.0 conditions as:
+    - `@UI.visibleWhen(s, v)`, `@UI.enabledWhen(s, v)`,
+      `@UI.readOnlyWhen(s, v)`, and `@Validation.requiredWhen(s, v)`:
+      `@UI.visible(When<Is<s, "eq", v>>)`, and the same for the other three.
+      A boolean `s` with `v` true is `When<s>`
+    - `@Validation.requiredWhen(list, v)`:
+      `@Validation.required(When<Is<v, "in", list>>)`
+    - `@Validation.constraintsWhen(s, v, patch)`:
+      `@Validation.constraints(patch, When<Is<s, "eq", v>>)`
+    - Stacked conditions: one decorator with `When<And<[...]>>`, or
+      `When<Or<[...]>>` for stacked `@Validation.requiredWhen`
+    - `@UI.hiddenWhen(s, v)`:
+      `@UI.visible(When<And<[Answered<s>, Not<Is<s, "eq", v>>]>>)`
+    - `@UI.disabledWhen(s, v)`: `@UI.enabled(When<Not<Is<s, "eq", v>>>)`
+    - `@UI.enabledWhen(s, v, #{ whileUnanswered: true })`:
+      `@UI.enabled(When<Or<[Not<Answered<s>>, Is<s, "eq", v>]>>)`
+    - `@UI.enabledWhenAny(s, a, b)`: `@UI.enabled(When<Is<s, "in", [a, b]>>)`
+    - `@UI.enabledWhenCount(l, n)`:
+      `@UI.enabled(When<Is<Count<l>, "gte", n>>)`
+    - `@UI.enabledWhenCountOrPresent(l, n)`:
+      `@UI.enabled(When<Or<[Is<Count<l>, "gte", n>, Answered<field>]>>)`
+    - `@Validation.requiredWhenPath("a.b", v)`:
+      `@Validation.required(When<Is<Path<[M.a, A.b]>, "eq", v>>)`
+    - `@Validation.requiredPathWhen("t", "s", v)`:
+      `@Validation.required(T.t, When<Is<T.s, "eq", v>>)`. It requires `t`
+      only while its parent is present
+    - `@Validation.requiredPaths("a", "b")`: `@Validation.required(T.a)` and
+      `@Validation.required(T.b)`
+    - `@Validation.atLeastOnePathWhenPresent`: a list with
+      `@Validation.constraints(#{ minItems: 1 }, When<X>)`
+    - `@Validation.requiredPathWhenPositiveDecimalString` and
+      `@Validation.positiveDecimalStringWhenPathPresent`:
+      `When<Is<money, "gt", 0>>` on a `DecimalString` field
+    - The `Operator` enum: `Is<>` takes the operator as a string. exists is
+      `Answered<x>`, notEquals is `Not<Is<x, "eq", v>>`, and contains is
+      `Is<v, "in", x>`
+    Removed from the JS API: `ConditionOptions`, the `Condition` types,
+    `conditionSourceModel`, `propVisibleWhen` and the other `*When` readers,
+    and the `cardinality*` readers. Use `propVisibleRules`,
+    `propEnabledRules`, `propReadOnlyRules`, `propRequiredRules`, and
+    `propConstraintsRules` with `resolveCondition`.
+* `@Mapping.from` takes an expression and an optional `When<…>` condition, and the other mapping decorators are removed. Rewrite 0.4.0 mappings as:
+    - `@Mapping.from(target, Form)` on a root: `@Mapping.for(target, Form)`
+    - `@Mapping.from(target, source)` on a property: `@Mapping.from(source)`,
+      with `Path<[Form.applicant, Applicant.name]>` for a field below the
+      form's own fields
+    - `@Mapping.when(field, Operator.equals, value)`:
+      `@Mapping.from(source, When<Is<field, "eq", value>>)`. notEquals is
+      `Not<Is<field, "eq", value>>`, in is `Is<field, "in", [values]>`,
+      contains is `Is<value, "in", field>`, exists is `Answered<field>`, and
+      stacked conditions are `When<And<[...]>>`
+    - `@Mapping.otherwise(target, other)` with a condition:
+      `@Mapping.from(If<condition, Then = source, Else = other>)`
+    - `@Mapping.transform(T.x, params)`:
+      `@Mapping.from(Transform<T.x, source, params>)`
+    - `@Mapping.match(cases, default)`:
+      `@Mapping.from(Lookup<source, In = cases, Else = default>)`
+    - `@Mapping.to` and `@Mapping.path`: `@Mapping.from` on the target property
+    - `@Mapping.required`: removed
+    Removed from the JS API: `resolveMapping`, `resolveMappingFrom`,
+    `mappedFromRoot`, `modelMappedTo`, `propMappedTo`, `modelMappingPaths`,
+    `propMappedFrom`, `propMappedFromLinks`, `propTransform`, `propMatch`,
+    `propMappingRequired`, `propMappingConditions`,
+    `propMappingOtherwiseLinks`, `declaredTransformSets`, and their types.
+    Use `mappingDocument`.
+
+### Features
+
+* add expression condition decorators ([2a8d4e4](https://github.com/agilesix/simpler-forms/commit/2a8d4e4ee8a521f63d5d8ce0dddc61118fe03bf2))
+* add expression templates and `@Mapping.for` ([2b38b97](https://github.com/agilesix/simpler-forms/commit/2b38b97460d51cfe32ac7cbb251d73ceb68fcc43))
+* replace `@Formula` with `@Populate.value` ([a990b94](https://github.com/agilesix/simpler-forms/commit/a990b94eb101b30f72d0056c98b05b747c25ffee))
+
+
+### Bug Fixes
+
+* add a conditional rule on an object field to its controls ([#77](https://github.com/agilesix/simpler-forms/issues/77)) ([6cdb912](https://github.com/agilesix/simpler-forms/commit/6cdb91248c2d877c3accf3e8c2b569377a28d4ff)), refs [#74](https://github.com/agilesix/simpler-forms/issues/74)
+* merge a property's rules that share a condition ([#76](https://github.com/agilesix/simpler-forms/issues/76)) ([64a2539](https://github.com/agilesix/simpler-forms/commit/64a2539b16ac475d6127335f652d06131f2cd921)), refs [#75](https://github.com/agilesix/simpler-forms/issues/75)
+
 ## [0.4.0](https://github.com/agilesix/simpler-forms/compare/v0.3.2...v0.4.0) (2026-12-08)
 
 
