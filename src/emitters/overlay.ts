@@ -259,7 +259,12 @@ function nestedFieldAnnotations(
         nestUnder(condition.nestedField, { readOnly: true }),
       );
   }
-  return conditionals.length ? merge(always, { allOf: conditionals }) : always;
+  if (!conditionals.length) return always;
+  // Merge a property's rules that share an `if`, so a required parent and its nested field
+  // are in one block. Write a model's rules as one block each.
+  const allOf =
+    owner.kind === "Model" ? conditionals : mergeSharedConditions(conditionals);
+  return merge(always, { allOf });
 }
 
 /** `patch` at `path` inside an object's schema. */
@@ -431,8 +436,16 @@ function conditionalValidation(
     }
   }
   if (!conditionals.length) return undefined;
+  return { allOf: mergeSharedConditions(conditionals) };
+}
 
-  // Merge conditionals sharing an identical `if`, as the golden artifacts do.
+/**
+ * Merge the `then` blocks of conditionals with identical `if`s into one block. A consumer that
+ * moves a missing parent's error onto its required nested field needs one block that requires both.
+ */
+function mergeSharedConditions(
+  conditionals: Record<string, unknown>[],
+): Record<string, unknown>[] {
   const merged: Record<string, unknown>[] = [];
   for (const c of conditionals) {
     const twin = merged.find(
@@ -443,9 +456,9 @@ function conditionalValidation(
         twin.then as Record<string, unknown>,
         c.then as Record<string, unknown>,
       );
-    } else merged.push(c);
+    } else merged.push({ ...c });
   }
-  return { allOf: merged };
+  return merged;
 }
 
 function merge(
